@@ -61,7 +61,8 @@ pub struct ZipEntry {
     /// a directory entry: a zero-data entry `blobs/sha256` that carries it is
     /// a zero-byte file (FIX2).
     pub is_directory: bool,
-    /// True for a Unix symbolic-link entry.
+    /// True for a symbolic-link entry: the Unix file type `S_IFLNK` in the
+    /// high half of the external attributes, whatever the host (§11.9, S5/Z).
     pub is_symlink: bool,
     /// Compression method (0 stored, 8 deflated).
     pub method: u16,
@@ -107,7 +108,6 @@ struct CentralRecord {
     disk_start: u32,
     local_offset: u64,
     external_attributes: u32,
-    version_made_by: u16,
     zip64: bool,
 }
 
@@ -333,7 +333,6 @@ fn parse_central_directory(bytes: &[u8], end: &EndRecords) -> Result<Vec<Central
         }
         let field16 = |offset| u16_at(header, offset).ok_or(e::CONTAINER_ZIP);
         let field32 = |offset| u32_at(header, offset).ok_or(e::CONTAINER_ZIP);
-        let version_made_by = field16(4)?;
         let version_needed = field16(6)?;
         let flags = field16(8)?;
         let method = field16(10)?;
@@ -378,7 +377,6 @@ fn parse_central_directory(bytes: &[u8], end: &EndRecords) -> Result<Vec<Central
             }),
             local_offset: fields[2].unwrap_or(u64::from(local_offset32)),
             external_attributes,
-            version_made_by,
             zip64,
         });
         position = record_end;
@@ -494,12 +492,16 @@ fn remaining_rules(
         }
         let (data_start, span_end) = check_local_header(bytes, record)?;
         spans.push((to_usize(record.local_offset)?, span_end));
-        let host = record.version_made_by >> 8;
+        // §11.9 (S5/Z): an entry is a symbolic link when the file-type bits of
+        // the Unix mode in the high half of its external attributes say so
+        // (`S_IFLNK`), whatever host the "version made by" field names; a
+        // reader that honours the mode would create a link, so it is never
+        // taken for a regular file.
         let unix_mode = record.external_attributes >> 16;
         entries.push(ZipEntry {
             name: record.name.clone(),
             is_directory,
-            is_symlink: host == 3 && unix_mode & 0xF000 == 0xA000,
+            is_symlink: unix_mode & 0xF000 == 0xA000,
             method: record.method,
             crc32: record.crc32,
             compressed_size: record.compressed_size,
