@@ -2722,11 +2722,83 @@ def _build_s4_catalogue() -> None:
     )
 
 
+def _build_s5_catalogue() -> None:
+    """S5 (decision 2026-11-18 #20): the revocation layer and the zip symbolic link.
+
+    Every entry is ``exact_pinned``. X1 changed the Python verifier: the first entry
+    judges the keyset without the revocations of the ladder world again (the keyset on
+    its own, as before), the second takes the manifest keys from the keyset judged on
+    its own. X2 changed both verifiers; on the Python side the third entry judges every
+    revocation again in the last world, so a later revocation reaches the material an
+    earlier one is verified against (four older manifest-signature cases have that shape
+    too), and the fourth starts a world of the ladder from the previous world's outcomes,
+    which kept a trust cycle alive. X2's other half, X3 and Z changed the Rust verifier
+    only (reverse-verified there with cp + touch + cmp); the reference verifier already
+    gave the vectors' outcomes.
+    """
+    _add(
+        _lit("s5-keyset-without-world-revocations", "verifier.py", "s5.keyset-revocations",
+             "S5/X1: the keyset is judged without the revocations of the ladder world, so a "
+             "container revocation does not reach a keyset declaration (the Python reading "
+             "before the fix)",
+             "        timestamp_evidence_present=False,\n"
+             "        revocations=revocations,\n"
+             "    )\n"
+             "    if not views:\n",
+             "        timestamp_evidence_present=False,\n"
+             "        revocations=(),\n"
+             "    )\n"
+             "    if not views:\n",
+             (_KL + "container-revocation-reaches-keyset-declaration",
+              _C + "container-revocation-removes-keyset-manifest-material",
+              _KL + "trust-not-handed-on-after-container-revocation",
+              _KL + "untrusted-declaration-governs-no-window-after-container-revocation",
+              _KL + "mutual-trust-not-kept-from-earlier-world"),
+             exact_pinned=True),
+        _lit("s5-manifest-keys-from-keyset-alone", "container.py", "s5.manifest-keys",
+             "S5/X1: the manifest signature keys come from the keyset judged on its own "
+             "(the Python reading before the fix)",
+             "            internal.listing.records,\n"
+             "            internal.keyset_views,\n",
+             "            internal.listing.records,\n"
+             "            keyset_verified,\n",
+             (_C + "container-revocation-removes-keyset-manifest-material",),
+             exact_pinned=True),
+        _lit("s5-revocations-judged-in-last-world", "verifier.py", "s5.revocation-cutoff",
+             "S5/X2: every revocation is judged again with all valid revocations in force, "
+             "so a later revocation reaches the material of an earlier one's signer (no "
+             "cutoff on the key state)",
+             "    return worlds, decided\n",
+             "    for rung in rungs:\n"
+             "        attempt_record(rung, worlds[0] if id(rung) in keyset_ids else worlds[1])\n"
+             "    return worlds, decided\n",
+             (_KL + "revocation-judged-before-later-owner-revocation",
+              # Older cases with the same shape: human-2 compromises human-1, and
+              # human-2's keyset declaration is cosigned by its owner human-1, so
+              # with the compromise in force human-2 has no material for the
+              # revocation itself.
+              _C + "manifest-sig-compromised-key-beats-unknown-key",
+              _C + "manifest-sig-compromised-key-before-records-listing",
+              _C + "manifest-sig-compromised-key-only-entry",
+              _C + "manifest-sig-untrusted-receipt-keeps-unknown-key"),
+             exact_pinned=True),
+        _lit("s5-worlds-start-warm", "verifier.py", "s5.fresh-world",
+             "S5/X2: a world of the ladder starts from the outcomes the previous world "
+             "reached instead of from none",
+             "    for view in attempted:\n"
+             "        _reset_view(view)\n",
+             "",
+             (_KL + "mutual-trust-not-kept-from-earlier-world",),
+             exact_pinned=True),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
 _build_s3_fix2_catalogue()
 _build_s4_catalogue()
+_build_s5_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner

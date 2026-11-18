@@ -17697,6 +17697,376 @@ declare(
 )
 
 
+_S5 = "S5 (decision 2026-11-18 #20)"
+#: Between the recorded_at of org-1's keyset declaration (.002) and that of
+#: key-compromised's (.005): a retirement of human-1 from here reaches the owner
+#: cosignatures of the keyset declarations recorded at or after it.
+_S5_MID = "2026-11-01T00:00:00.005Z"
+
+
+def _s5_revocation(
+    revoked: str,
+    *,
+    reason: str,
+    effective_at: str,
+    recorded_at: str,
+    signers: Sequence[str],
+    record_id: str,
+) -> dict[str, Any]:
+    record = recordlib.key_revocation(
+        revoked,
+        reason=reason,
+        effective_at=effective_at,
+        recorded_at=recorded_at,
+        signer_name=signers[0],
+        record_id=record_id,
+    )
+    record["sigs"] = sorted(
+        (recordlib.sig_entry(record, name) for name in signers), key=lambda entry: entry["key"]
+    )
+    return record
+
+
+def _s5_container(records: Sequence[dict[str, Any]], manifest_signer: str) -> dict[str, bytes]:
+    return _wrap_internal(
+        recordlib.build_container(
+            records, created_at=recordlib.T3, manifest_signers=(manifest_signer,)
+        )
+    )
+
+
+def _s5_retire_human_1(recorded_at: str = recordlib.T1) -> dict[str, Any]:
+    return _s5_revocation(
+        "human-1",
+        reason="retired",
+        effective_at=_S5_MID,
+        recorded_at=recorded_at,
+        signers=("org-1",),
+        record_id="rev-human-1",
+    )
+
+
+
+def _s5_cosigned_by_fresh_key(
+    record_id: str, key_name: str, cosigner_name: str, recorded_at: str
+) -> dict[str, Any]:
+    """A fresh key's declaration, self-signed and cosigned by another fresh key."""
+    record = derived_declaration(
+        record_id=record_id, key_name=key_name, cosigners=(), recorded_at=recorded_at
+    )
+    unsigned = {name: value for name, value in record.items() if name != "sigs"}
+    private, _public, key_id = derived_key(cosigner_name)
+    signatures = list(record["sigs"]) + [_derived_signature(private, key_id, unsigned)]
+    signatures.sort(key=lambda entry: entry["key"])
+    record["sigs"] = signatures
+    return record
+
+declare(
+    "key-lifecycle",
+    "container-revocation-reaches-keyset-declaration",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    notices=("N_KEY_UNDECLARED",),
+    build=lambda case_dir: _s5_container(
+        [
+            _s5_retire_human_1(),
+            record_signed_by("program-1", "note-program-1", recorded_at=recordlib.T2),
+        ],
+        "org-1",
+    ),
+    args=("--keys", "@keyset"),
+    records=[
+        {"id": "rev-human-1", "verdict": "valid", "errors": []},
+        {"id": "note-program-1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S5 + ", S5/X1 (§9.4, §5.3): the container retires human-1 from "
+    "2026-11-01T00:00:00.005Z, signed by org-1 (valid). program-1's keyset declaration is "
+    "cosigned by its owner human-1 at .008, after that time, so the cosignature fails §9.4 "
+    "and the declaration supplies no material: a note signed by program-1 is unverifiable "
+    "E_KEY_UNKNOWN (N_KEY_UNDECLARED). The revocation is in the container and the "
+    "declaration in the keyset; §9.4 collects the revocations of the whole verification "
+    "context, and the keyset is part of it. The Python verifier judged the keyset on its "
+    "own and found the note valid.",
+)
+
+declare(
+    "container",
+    "container-revocation-removes-keyset-manifest-material",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    build=lambda case_dir: _s5_container([_s5_retire_human_1()], "program-1"),
+    args=("--keys", "@keyset"),
+    records=[{"id": "rev-human-1", "verdict": "valid", "errors": []}],
+    notes=_S5 + ", S5/X1 (§9.4, §5.3, §11.3): as "
+    "key-lifecycle/container-revocation-reaches-keyset-declaration, with the manifest "
+    "signed by program-1 and no other record. The container's valid revocation of human-1 "
+    "makes program-1's keyset declaration supply no material, also for the manifest "
+    "signature: E_KEY_UNKNOWN at step (5), the record pipeline still runs. The Python "
+    "verifier took the manifest key from the keyset judged on its own and found the "
+    "container valid.",
+)
+
+declare(
+    "key-lifecycle",
+    "revocation-judged-before-later-owner-revocation",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _s5_container(
+        [
+            _s5_revocation(
+                "program-1",
+                reason="retired",
+                effective_at=recordlib.T1,
+                recorded_at=recordlib.T1,
+                signers=("program-1",),
+                record_id="rev-program-1",
+            ),
+            _s5_retire_human_1(recorded_at=recordlib.T2),
+        ],
+        "org-1",
+    ),
+    args=("--keys", "@keyset"),
+    records=[
+        {"id": "rev-program-1", "verdict": "valid", "errors": []},
+        {"id": "rev-human-1", "verdict": "valid", "errors": []},
+    ],
+    notes=_S5 + ", S5/X2 (§9.5, decided by principle): program-1 retires itself at T1 "
+    "(valid: the revoked key signs a retired revocation). Later, at T2, org-1 retires "
+    "human-1 from 2026-11-01T00:00:00.005Z, which takes the material of program-1's keyset "
+    "declaration (owner cosignature at .008). §9.5 judges the first revocation against the "
+    "key state of the revocations ordered before it, the material included: the later "
+    "revocation is ignored, program-1 has its material and both revocations are valid. "
+    "Without the cutoff on the material, the first would be E_KEY_UNKNOWN; the Rust "
+    "verifier gave that.",
+)
+
+declare(
+    "key-lifecycle",
+    "revocation-signer-material-from-earlier-world",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _s5_container(
+        [
+            _s5_revocation(
+                "human-1",
+                reason="retired",
+                effective_at=recordlib.T2,
+                recorded_at=recordlib.T2,
+                signers=("human-1", "key-new"),
+                record_id="rev-0",
+            ),
+            _s5_revocation(
+                "human-1",
+                reason="other",
+                effective_at=recordlib.T3,
+                recorded_at=recordlib.T3,
+                signers=("key-new",),
+                record_id="rev-1",
+            ),
+        ],
+        "org-1",
+    ),
+    args=("--keys", "@keyset"),
+    records=[
+        {"id": "rev-0", "verdict": "valid", "errors": []},
+        {"id": "rev-1", "verdict": "valid", "errors": []},
+    ],
+    notes=_S5 + ", S5/X2 (§9.4, §9.5): human-1 retires itself from T2, cosigned by "
+    "key-new; key-new then revokes human-1 ('other') at T3, alone. key-new's keyset "
+    "declaration is cosigned by its owner key-old, whose keyset declaration human-1 "
+    "cosigned at .003, before T2: key-new keeps its material whatever the revocations do, "
+    "so both revocations are valid (key-new is declared human). The Rust verifier found "
+    "the second E_KEY_UNKNOWN: deciding whether the first revocation was valid, it "
+    "needed key-new's material while that material's admission was still being decided, "
+    "and kept the cycle guard's provisional answer.",
+)
+
+declare(
+    "key-lifecycle",
+    "trust-not-handed-on-after-container-revocation",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN", "E_KEY_UNTRUSTED"),
+    notices=("N_KEY_UNDECLARED", "N_SELF_ATTESTED_ROOT_KEY"),
+    build=lambda case_dir: _s5_container(
+        [
+            _s5_retire_human_1(),
+            derived_declaration(
+                record_id="decl-fresh",
+                key_name="s5-fresh",
+                cosigners=("key-compromised",),
+                recorded_at=recordlib.T2,
+            ),
+            derived_declaration(
+                record_id="decl-fresh-again",
+                key_name="s5-fresh",
+                cosigners=(),
+                recorded_at=recordlib.T3,
+            ),
+        ],
+        "org-1",
+    ),
+    args=("--keys", "@keyset"),
+    records=[
+        {"id": "rev-human-1", "verdict": "valid", "errors": []},
+        {"id": "decl-fresh", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "decl-fresh-again", "verdict": "unverifiable", "errors": ["E_KEY_UNTRUSTED"]},
+    ],
+    notes=_S5 + ", S5/X3 (§5.3, §9.1 rule 4): the container retires human-1 from "
+    "2026-11-01T00:00:00.005Z, which takes the material of key-compromised's keyset "
+    "declaration (owner cosignature at .005). A fresh key is declared human twice: first "
+    "cosigned by key-compromised (E_KEY_UNKNOWN, N_KEY_UNDECLARED), then self-signed only. "
+    "The first declaration is not semantically valid, so it establishes no trust, and "
+    "the second is not 'already trusted' through it: E_KEY_UNTRUSTED with "
+    "N_SELF_ATTESTED_ROOT_KEY. The Rust verifier built its trust closure on the signature "
+    "equations alone and found the second declaration valid.",
+)
+
+declare(
+    "key-lifecycle",
+    "untrusted-declaration-governs-no-window-after-container-revocation",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN", "E_KEY_UNTRUSTED"),
+    notices=("N_KEY_UNDECLARED", "N_SELF_ATTESTED_ROOT_KEY"),
+    build=lambda case_dir: _s5_container(
+        [
+            _s5_retire_human_1(),
+            derived_declaration(
+                record_id="decl-fresh-early",
+                key_name="s5-fresh-window",
+                cosigners=(),
+                valid_from=recordlib.T3,
+                recorded_at=recordlib.T1,
+            ),
+            derived_declaration(
+                record_id="decl-fresh",
+                key_name="s5-fresh-window",
+                cosigners=("key-compromised",),
+                recorded_at=recordlib.T2,
+            ),
+        ],
+        "org-1",
+    ),
+    args=("--keys", "@keyset"),
+    records=[
+        {"id": "rev-human-1", "verdict": "valid", "errors": []},
+        {"id": "decl-fresh-early", "verdict": "unverifiable", "errors": ["E_KEY_UNTRUSTED"]},
+        {"id": "decl-fresh", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S5 + ", S5/X3 (§5.3: declarations that are not semantically valid never govern "
+    "the window): as trust-not-handed-on-after-container-revocation, the container retires "
+    "human-1 and so takes the material of key-compromised's keyset declaration. A fresh key "
+    "is declared human first self-signed only, valid from 2026-11-04T09:10:11.012Z and "
+    "recorded before that, then cosigned by key-compromised. The second declaration is not "
+    "semantically valid (E_KEY_UNKNOWN), so the first is untrusted (E_KEY_UNTRUSTED, "
+    "N_SELF_ATTESTED_ROOT_KEY) and governs no window: neither declaration's self-signature "
+    "is outside a window. The Rust verifier took the window from the trust closure on the "
+    "signature equations, in which the first declaration was trusted through the second, "
+    "and reported E_KEY_EXPIRED for both.",
+)
+
+declare(
+    "key-lifecycle",
+    "mutual-trust-not-kept-from-earlier-world",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN", "E_KEY_UNTRUSTED"),
+    notices=("N_KEY_UNDECLARED", "N_SELF_ATTESTED_ROOT_KEY"),
+    build=lambda case_dir: _s5_container(
+        [
+            _s5_retire_human_1(),
+            derived_declaration(
+                record_id="decl-x-self",
+                key_name="s5-mutual-x",
+                cosigners=(),
+                recorded_at=recordlib.T0,
+            ),
+            derived_declaration(
+                record_id="decl-x",
+                key_name="s5-mutual-x",
+                cosigners=("key-compromised",),
+                recorded_at=recordlib.T1,
+            ),
+            _s5_cosigned_by_fresh_key("decl-y-by-x", "s5-mutual-y", "s5-mutual-x", recordlib.T2),
+            derived_declaration(
+                record_id="decl-y-self",
+                key_name="s5-mutual-y",
+                cosigners=(),
+                recorded_at=recordlib.T3,
+            ),
+        ],
+        "org-1",
+    ),
+    args=("--keys", "@keyset"),
+    records=[
+        {"id": "rev-human-1", "verdict": "valid", "errors": []},
+        {"id": "decl-x-self", "verdict": "unverifiable", "errors": ["E_KEY_UNTRUSTED"]},
+        {"id": "decl-x", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "decl-y-by-x", "verdict": "unverifiable", "errors": ["E_KEY_UNTRUSTED"]},
+        {"id": "decl-y-self", "verdict": "unverifiable", "errors": ["E_KEY_UNTRUSTED"]},
+    ],
+    notes=_S5 + ", S5/X2 (§9.5, §5.3 least fixed point): before the container's revocation "
+    "is decided, key-compromised trusts a fresh key X (decl-x), X trusts a fresh key Y "
+    "(decl-y-by-x, X's material from its self-signed decl-x-self) and decl-y-self is "
+    "already trusted through it. The revocation retires human-1, which takes the material "
+    "of key-compromised's keyset declaration; in that world decl-x is E_KEY_UNKNOWN and X "
+    "is untrusted, and Y's two declarations only vouch for each other, so both are "
+    "E_KEY_UNTRUSTED. Each world of the §9.5 ladder is judged from no outcomes at all; a "
+    "world that started from the previous world's outcomes kept Y trusted through the "
+    "cycle.",
+)
+
+declare(
+    "container",
+    "symlink-mode-dos-host-readable-entry",
+    "container",
+    "container.zip",
+    "invalid",
+    errors=("E_CONTAINER_ENTRY",),
+    notices_absent=("N_READABLE_PRESENT",),
+    build=lambda case_dir: {
+        "container.zip": _zip_standard(extra=(("readable/link", b"x", 0, _SYMLINK_ATTR),))[0]
+    },
+    records=[],
+    notes=_S5 + ", S5/Z (§11.9, decided by principle): as "
+    "container/readable-symlink-entry, with the readable/ entry's 'version made by' naming "
+    "MS-DOS (host 0) instead of Unix. Its external attributes still carry the Unix "
+    "symbolic-link mode, so it is a symbolic link: E_CONTAINER_ENTRY, and no readable/ "
+    "entry passed its checks (no N_READABLE_PRESENT). The Rust verifier took only a Unix "
+    "host's mode for a link and found the container valid.",
+)
+
+declare(
+    "container",
+    "symlink-mode-dos-host-records-entry",
+    "container",
+    "container.zip",
+    "invalid",
+    errors=("E_CONTAINER_ENTRY",),
+    build=lambda case_dir: {
+        "container.zip": _zip_standard(
+            extra=(("records/link.json", b"x", 0, _SYMLINK_ATTR),)
+        )[0]
+    },
+    records=[],
+    notes=_S5 + ", S5/Z (§11.9, decided by principle): a records/ entry whose external "
+    "attributes carry the Unix symbolic-link mode and whose 'version made by' names MS-DOS "
+    "(host 0) is a symbolic link: E_CONTAINER_ENTRY at step (1), before any member is "
+    "read. The Rust verifier read it as a regular file and reported "
+    "E_MANIFEST_RECORD_EXTRA.",
+)
+
+
 def build_expected(case: Case, files: dict[str, bytes]) -> dict[str, Any]:
     expected: dict[str, Any] = {
         "id": case.id,
