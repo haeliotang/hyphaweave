@@ -6,6 +6,89 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## S5: the revocation layer and the zip symbolic link — 2026-11-18 — DRAFT, UNRELEASED
+
+Decision 2026-11-18 #20 (the founder can overturn every item; rulings S5/X2 and S5/Z are
+**decided by principle**). The directed differential of the S4 round left two older
+families of disagreement between the reference verifiers in the revocation layer (X1,
+X2), and the narrow review of S3-FIX2 one in the reading of a zip symbolic link (Z). This
+round settles them, and a third family (X3) that the X1 fix exposed. The `format`
+identifier is unchanged; no error code is added; the registry stays at revision 8. No
+conclusion of the frozen candidate set changes and no existing main vector changes.
+
+### Wire-visible changes (specification and the Python verifier)
+
+- **A container revocation reaches the signatures of keyset declarations (§9.4, §5.3;
+  S5/X1).** The Python verifier judged the `--keys` keyset on its own, so a keyset
+  declaration whose owner cosignature was made by a key that a container revocation
+  retired before the cosignature still supplied material, governed a window and
+  established trust. §9.4 collects every valid revocation of the verification context and
+  §5.3 makes such a declaration supply nothing, so the text already decided it; §9.4 now
+  says so in one sentence. **Python changed**: the keyset is judged again in every key
+  state of the §9.5 ladder (below), and the manifest signature and the previous link read
+  the keyset judged that way.
+- **The key state at a revocation's cutoff is the whole key state (§9.5; S5/X2).** §9.5
+  judges a revocation "against the key state produced by prior valid revocations"; which
+  declarations supply material, govern a window and establish trust follows from §9.4 too,
+  so §9.5 now says that this is also decided with the earlier revocations only: the
+  revocations of the context are decided one at a time in ascending `(recorded_at, record
+  digest)` order, each against the key state that holds exactly the valid revocations
+  before it, and every other record and the manifest signatures against the key state
+  that holds all of them. A revocation record target is judged against the keyset's
+  earlier revocations. **Both verifiers changed.** The Python verifier judged every
+  record, revocations included, in one fixed point with every valid revocation in force,
+  so a later revocation could remove the material an earlier one is verified against;
+  each world of the ladder now starts from no outcomes, so a world's outcome does not
+  depend on the outcomes an earlier world reached. H1 computed admissions without the
+  cutoff and memoised reports that read a cycle guard's provisional answer
+  (`probe245 rev1-keynew-only`: H1 `E_KEY_UNKNOWN`, Python valid); it now decides the
+  revocations on the same ladder before any admission, and a report that read a
+  provisional answer for a computation further up is not memoised. Ruling S5/X2.
+- **A zip entry whose Unix mode is a symbolic link is one, whatever host made it
+  (§11.9; S5/Z).** H1 required the "version made by" host byte to be Unix (3) as well; an
+  entry with mode `0xA000` from an MS-DOS host passed as a regular file in H1 and was
+  `E_CONTAINER_ENTRY` in Python. **Rust changed.** Ruling S5/Z.
+
+### Fix (Rust verifier)
+
+- **Trust and windows only from declarations that pass §9.4 (§5.3, §9.1 rule 4; S5/X3).**
+  H1 built its trust closure on the signature equations alone, so a declaration whose
+  trusting cosignature fails §9.4 (for example after a container revocation, now that the
+  keyset is judged with it) still made another declaration of its key "already trusted",
+  and an untrusted declaration still governed its key's window. H1 now builds the closure
+  again, from the keyset roots, over the declarations §5.3 admits in each world of the
+  ladder, takes the governing window from that closure, and settles the admissions again
+  under those windows until the closure stops changing. §5.3 already says it
+  ("Declarations that are not themselves semantically valid never govern the window or
+  establish trust"); the reference verifier already did it. Embedders of an earlier H1 may
+  have seen a valid declaration where the answer is `E_KEY_UNTRUSTED`, or `E_KEY_EXPIRED`
+  from a window no declaration governs.
+
+### Vectors, tests and gates
+
+- **Vectors**: 9 new main cases (815 → 824). No existing case changes.
+  - `key-lifecycle/container-revocation-reaches-keyset-declaration` and
+    `container/container-revocation-removes-keyset-manifest-material` (S5/X1);
+  - `key-lifecycle/revocation-judged-before-later-owner-revocation`,
+    `key-lifecycle/revocation-signer-material-from-earlier-world` (`probe245
+    rev1-keynew-only`) and `key-lifecycle/mutual-trust-not-kept-from-earlier-world`
+    (S5/X2);
+  - `key-lifecycle/trust-not-handed-on-after-container-revocation` and
+    `key-lifecycle/untrusted-declaration-governs-no-window-after-container-revocation`
+    (S5/X3);
+  - `container/symlink-mode-dos-host-readable-entry` and
+    `container/symlink-mode-dos-host-records-entry` (S5/Z).
+- **Ablation catalogue**: four `exact_pinned` S5 entries in `tools/anti_verification.py`
+  turn the Python changes off: the keyset judged without the revocations of the world,
+  the manifest keys taken from the keyset judged on its own, every revocation judged again
+  with all revocations in force (four older manifest-signature cases have the same shape
+  and are pinned by it as well), and a world that starts from the previous world's
+  outcomes. The anchor of the older `keyset-revocations` entry follows the changed Python
+  line. The H1 changes are reverse-verified on the Rust side (cp + touch + cmp).
+- **Wording**: the §4.4 S4 paragraph cites §9.2 rule 4 for "a rotation does not give the
+  new key a class", and the S3-FIX2 entry below says which of its five ablation entries
+  do what.
+
 ## S4: two disagreements in the signature layer — 2026-11-18 — DRAFT, UNRELEASED
 
 Decision 2026-11-18 #4 (the founder can overturn every item; the ruling is **decided by
@@ -141,12 +224,12 @@ conclusion of the frozen candidate set changes and no existing main vector chang
     `readable-duplicate-after-symlink-zip` (`E_CONTAINER_ENTRY`, the notice absent).
   The S3-FIX1 directory-entry cases all carried the attribute *and* a final `/`, so neither
   of the two mixed shapes was covered (narrow review low-3).
-- **Ablation catalogue**: five `exact_pinned` S3-FIX2 entries in `tools/anti_verification.py`
-  turn the Python reading off: the attribute makes a directory entry again (the eight
+- **Ablation catalogue**: five `exact_pinned` S3-FIX2 entries in `tools/anti_verification.py`.
+  Three turn the Python reading off: the attribute makes a directory entry again (the eight
   attribute cases above go red), a final `/` needs the attribute as well (the two cases
   without it, and the older `zip-slash-name-with-data` and
   `previous-zip-rule4-directory-with-data`), and the attribute rejects only a non-zero
-  uncompressed size (`zip-dos-attribute-deflated-empty`). Two more turn N2 off in Python:
+  uncompressed size (`zip-dos-attribute-deflated-empty`). The other two turn N2 off in Python:
   the entry checks stop at the first failing entry (the two `readable-notice-after-*` cases
   go red), and a failing entry's name is forgotten (`readable-duplicate-after-symlink-zip`).
   The anchor of the older `zip-dos-directory-data` entry follows the changed Python line.
