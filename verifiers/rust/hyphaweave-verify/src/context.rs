@@ -238,6 +238,15 @@ pub(crate) struct Slot {
     /// Memoised admission of a `weave.key.rotated` record as a material
     /// source when its verdict is not `valid` (§5.3, S2-FIX1/Q2).
     pub admission: Option<bool>,
+    /// The record-evaluation depth ([`World::running`]) of this record's
+    /// evaluation while it is in progress: a cycle guard that hands out a
+    /// provisional answer for it reports how far up that answer reaches
+    /// (S5/X2).
+    pub running_depth: usize,
+    /// A key revocation whose report was decided on the §9.5 ladder
+    /// ([`World::settle_revocations`]); it is kept across the reset between
+    /// two ladder worlds (S5/X2).
+    pub ladder_decided: bool,
 }
 
 /// Memoisation state of one record verdict.
@@ -267,6 +276,8 @@ impl Slot {
             eval: EvalState::Pending,
             lifecycle_failed: Vec::new(),
             admission: None,
+            running_depth: 0,
+            ladder_decided: false,
         }
     }
 
@@ -340,6 +351,14 @@ pub struct World {
     /// id)` (§4.1, §6.3, §10.3: "the same `origin` and `id`").
     pub(crate) by_origin_id: HashMap<IdentityKey, Vec<usize>>,
     pub(crate) trusted: BTreeMap<String, TrustedKey>,
+    /// The trust closure on the declarations' signature equations alone
+    /// (`build_trust`), from which each ladder world's trust is refined
+    /// ([`World::refine_trust`], S5/X3).
+    pub(crate) trusted_base: BTreeMap<String, TrustedKey>,
+    /// Each slot's declaration issue under [`World::trusted_base`].
+    pub(crate) decl_issue_base: Vec<DeclIssue>,
+    /// Set while [`World::refine_trust`] runs.
+    pub(crate) trust_refining: bool,
     /// Keyset declarations' class/window pins by key id (§5.3, T4).
     pub(crate) keyset_pins: BTreeMap<String, KeysetPin>,
     /// Governing class by key id (§5.3, U4).
@@ -369,6 +388,24 @@ pub struct World {
     /// cycle guard (a declaration or record already being decided further
     /// up); such a result depends on its caller and is not memoised.
     pub(crate) admission_provisional: bool,
+    /// The smallest record-evaluation depth whose in-progress computation a
+    /// cycle guard has handed out a provisional answer for, since the
+    /// innermost record evaluation began (`usize::MAX`: none). A record
+    /// evaluation at depth `d` that read such an answer for a depth below
+    /// `d` depends on a computation still running further up, so its report
+    /// is not memoised (S5/X2).
+    pub(crate) provisional_low: usize,
+    /// Depth of each declaration whose admission is being decided, parallel
+    /// to `admitting`.
+    pub(crate) admitting_depth: Vec<usize>,
+    /// Depth at which the exempt evaluation of `exempt_subject` started.
+    pub(crate) exempt_depth: usize,
+    /// Progress of the §9.5 revocation ladder ([`World::settle_revocations`]).
+    pub(crate) revocation_phase: AdmissionPhase,
+    /// The valid key revocations of the current ladder world, by revoked key
+    /// id (slot indices): the revocations ordered before the one being
+    /// decided while the ladder runs, every valid one afterwards (S5/X2).
+    pub(crate) valid_revocations: BTreeMap<String, Vec<usize>>,
     /// Records whose evaluation is in progress.
     pub(crate) running: usize,
     /// Memoised Ed25519 equations by (public key, signature, message): the
@@ -446,6 +483,9 @@ impl World {
             evidence: ChainEvidence::none(),
             by_origin_id: HashMap::new(),
             trusted: BTreeMap::new(),
+            trusted_base: BTreeMap::new(),
+            decl_issue_base: Vec::new(),
+            trust_refining: false,
             keyset_pins: BTreeMap::new(),
             governing_class: BTreeMap::new(),
             rotation_candidates: Vec::new(),
@@ -457,6 +497,11 @@ impl World {
             admission_scc: Vec::new(),
             admission_scc_unknown: false,
             admission_provisional: false,
+            provisional_low: usize::MAX,
+            admitting_depth: Vec::new(),
+            exempt_depth: 0,
+            revocation_phase: AdmissionPhase::Pending,
+            valid_revocations: BTreeMap::new(),
             running: 0,
             equations: RefCell::new(HashMap::new()),
         };
@@ -567,9 +612,12 @@ impl World {
         match &self.slots[index].eval {
             EvalState::Done(report) => return (**report).clone(),
             EvalState::Running => {
-                // Not constructible from a conforming digest-reference graph;
-                // never panic on hostile input.
+                // A record whose evaluation needs itself (a rotation whose
+                // material a declaration it depends on needs, for example):
+                // the cycle guard's answer is "not valid" (§5.3, the least
+                // fixed point), provisional up to that record's depth.
                 self.admission_provisional = true;
+                self.provisional_low = self.provisional_low.min(self.slots[index].running_depth);
                 let mut report = self.empty_report(index);
                 report.verdict = Verdict::Unverifiable;
                 report.errors.push(e::SIG_UNVERIFIABLE);
@@ -577,27 +625,41 @@ impl World {
             }
             EvalState::Pending => {}
         }
+        self.settle_revocations_if_clean();
+        if let EvalState::Done(report) = &self.slots[index].eval {
+            // Decided on the §9.5 ladder just now.
+            return (**report).clone();
+        }
         self.settle_admissions_if_clean();
         self.slots[index].eval = EvalState::Running;
         self.running += 1;
+        let depth = self.running;
+        self.slots[index].running_depth = depth;
         // §9.4 (S2-FIX3/F79) and §5.3: the internal computation order never
-        // decides an outcome. While the admission pass settles a strongly
-        // connected component, a record evaluated on its behalf (a revocation
-        // whose signer a declaration's cosignature check needs) may read a
-        // member of that component that is not settled yet, taken as not
-        // admitted; such a report depends on the pass, so it is handed back
-        // but not memoised, and the record is evaluated again when it is next
-        // needed. Before this (S4), a container whose manifest key was the
-        // subject of a revocation signed by a key whose declaration that
-        // manifest key cosigns (as its owner) kept the revocation's
-        // `E_KEY_UNKNOWN` from the pass. A cycle guard's provisional answer is
-        // deliberately not treated the same way: re-evaluating such reports
-        // was tried and turned outcomes that agreed with the reference
-        // verifier into disagreements.
+        // decides an outcome, so a report is memoised only when it is final.
+        // Two things make it provisional. (1) While the admission pass settles
+        // a strongly connected component, a record evaluated on its behalf
+        // may read a member of that component that is not settled yet, taken
+        // as not admitted (S4); `admission_scc_unknown` marks that. (2) A
+        // cycle guard (a record, a declaration's admission or a rotation's
+        // exempt evaluation already in progress further up) answers "not
+        // valid" for the computation in progress; a report that read such an
+        // answer for a computation above this record depends on how that
+        // computation ends, so it is handed back but not memoised, and the
+        // record is evaluated again when it is next needed (S5/X2: before
+        // this, such a report was memoised and kept an `E_KEY_UNKNOWN` that
+        // only held while its caller was undecided). An answer about this
+        // record itself or about a computation it started does not count:
+        // this record is the root of that cycle and its report is the least
+        // fixed point. Key revocations no longer take part in such cycles:
+        // they are decided beforehand, in order (`settle_revocations`).
         let outer_unknown = std::mem::replace(&mut self.admission_scc_unknown, false);
+        let outer_low = std::mem::replace(&mut self.provisional_low, usize::MAX);
         let report = crate::record::evaluate_normalized(self, index);
-        let tentative = self.admission_scc_unknown;
+        let low = self.provisional_low;
+        let tentative = self.admission_scc_unknown || low < depth;
         self.admission_scc_unknown |= outer_unknown;
+        self.provisional_low = outer_low.min(if low < depth { low } else { usize::MAX });
         self.running -= 1;
         self.slots[index].eval = if tentative {
             EvalState::Pending
@@ -605,6 +667,99 @@ impl World {
             EvalState::Done(Box::new(report.clone()))
         };
         report
+    }
+
+    /// Runs [`World::settle_revocations`] once, when nothing is being decided
+    /// (no record, declaration or exempt evaluation in progress).
+    pub(crate) fn settle_revocations_if_clean(&mut self) {
+        if self.revocation_phase == AdmissionPhase::Pending
+            && self.running == 0
+            && self.admitting.is_empty()
+            && self.exempt_subject.is_none()
+            && self.admission_phase != AdmissionPhase::Running
+        {
+            self.settle_revocations();
+        }
+    }
+
+    /// The §9.5 ladder (S5/X2). §9.5 judges a revocation record R "against
+    /// the key state produced by prior valid revocations", and "the effect of
+    /// later records is ignored". The key state is more than the revocation
+    /// list of R's signing key: which declarations supply material, govern a
+    /// window and establish trust follows from §9.4 too (§5.3), so from every
+    /// revocation. The key revocations of the context (keyset and target
+    /// alike, §9.4) are therefore decided one at a time in ascending
+    /// `(recorded_at, record digest)` order, each in the world whose key state
+    /// holds exactly the valid revocations ordered before it: every other
+    /// memo (record reports, admissions, rotation admissions) belongs to one
+    /// world and is dropped when a valid revocation joins the key state. The
+    /// last world holds every valid revocation; the other records, the
+    /// manifest signature and the previous link are judged in it. The order
+    /// is total and a world only reads earlier decisions, so no outcome
+    /// depends on the internal computation order (§9.4, S2-FIX3/F79), and no
+    /// admission computation ever evaluates a revocation record.
+    pub(crate) fn settle_revocations(&mut self) {
+        self.revocation_phase = AdmissionPhase::Running;
+        let mut rungs: Vec<(OrderKey, usize)> = (0..self.slots.len())
+            .filter(|&index| matches!(self.slots[index].body, Some(KindBody::KeyRevoked(_))))
+            .filter_map(|index| self.order_key(index).map(|order| (order, index)))
+            .collect();
+        rungs.sort_by(|left, right| {
+            if order_less(&left.0, &right.0) {
+                std::cmp::Ordering::Less
+            } else if order_less(&right.0, &left.0) {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        });
+        self.valid_revocations.clear();
+        for (_, index) in rungs {
+            let report = self.evaluate(index);
+            let valid = report.verdict == Verdict::Valid;
+            self.slots[index].eval = EvalState::Done(Box::new(report));
+            self.slots[index].ladder_decided = true;
+            if !valid {
+                continue;
+            }
+            let Some(KindBody::KeyRevoked(body)) = self.slots[index].body.as_ref() else {
+                continue;
+            };
+            let key = body.key.clone();
+            self.valid_revocations.entry(key).or_default().push(index);
+            self.reset_world();
+        }
+        self.revocation_phase = AdmissionPhase::Done;
+    }
+
+    /// Starts a new ladder world: the trust closure goes back to the one on
+    /// the signature equations alone (refined again for the new world,
+    /// S5/X3), and every memo of the previous world is dropped.
+    fn reset_world(&mut self) {
+        self.trusted = self.trusted_base.clone();
+        for (slot, issue) in self.slots.iter_mut().zip(&self.decl_issue_base) {
+            slot.decl_issue = *issue;
+        }
+        self.reset_memos();
+    }
+
+    /// Drops the memos of the current world: record reports other than the
+    /// decided revocations, declaration and rotation admissions, and the
+    /// §9.4 failures recorded for rotations.
+    fn reset_memos(&mut self) {
+        for slot in &mut self.slots {
+            if !slot.ladder_decided {
+                slot.eval = EvalState::Pending;
+            }
+            slot.admission = None;
+            slot.lifecycle_failed.clear();
+        }
+        self.admission_final.fill(None);
+        self.admission_scc.fill(false);
+        self.admission_phase = AdmissionPhase::Pending;
+        self.admission_scc_unknown = false;
+        self.admission_provisional = false;
+        self.provisional_low = usize::MAX;
     }
 
     /// A report skeleton for one slot with whatever metadata is known.
@@ -921,6 +1076,27 @@ impl World {
         // the key id. The governing validity window needs §5.3 admission,
         // which needs §9.4 and so record evaluation; it is decided where
         // material is used (`governing_window`, H1-S4), as admission is.
+        self.mark_keyset_material();
+        self.trusted_base = self.trusted.clone();
+        self.decl_issue_base = self.slots.iter().map(|slot| slot.decl_issue).collect();
+        self.collect_rotation_candidates();
+        Ok(())
+    }
+
+    /// A slot's declaration issue under the trust closure on the signature
+    /// equations alone (`build_trust`; while that closure is being built, the
+    /// issue it has reached so far). Whether a keyset declaration supplies
+    /// material reads this one (S5/X3).
+    fn base_issue(&self, index: usize) -> DeclIssue {
+        self.decl_issue_base
+            .get(index)
+            .copied()
+            .unwrap_or(self.slots[index].decl_issue)
+    }
+
+    /// Step (4) of [`World::build_trust`]: a trusted key's material comes
+    /// from the keyset when the keyset declares the key id.
+    fn mark_keyset_material(&mut self) {
         let pinned: Vec<String> = self.keyset_pins.keys().cloned().collect();
         for entry in self.trusted.values_mut() {
             entry.from_keyset = false;
@@ -930,8 +1106,60 @@ impl World {
                 entry.from_keyset = true;
             }
         }
-        self.collect_rotation_candidates();
-        Ok(())
+    }
+
+    /// S5/X3 (§5.3: declarations that are not semantically valid "never
+    /// govern the window or establish trust"; §9.1 rule 4). The trust
+    /// closure of `build_trust` checks the equations of the signatures only;
+    /// whether a declaration's other signatures pass §9.4 (its §5.3
+    /// admission) depends on the revocations of the ladder world. Once the
+    /// world's admissions are settled, the closure is built again from the
+    /// keyset roots over the admitted declarations only: a declaration whose
+    /// owner or trusting cosignature fails §9.4, or whose other signature has
+    /// no material, neither becomes trusted nor makes another declaration of
+    /// its key "already trusted", and each declaration's own issue (its
+    /// reported §9.1 rule 3/4 outcome) and the trusted material of ordinary
+    /// signatures follow that closure, and so does the governing window
+    /// (`settle_windows` settles the admissions again under it). Admission
+    /// does not read trust directly (a cosignature on a declaration may use
+    /// an untrusted declaration's material, and the same key gives the same
+    /// equation); the keyset's own material keeps the issue of the equation
+    /// closure, as before (`decl_issue_base`).
+    fn refine_trust(&mut self) {
+        self.trust_refining = true;
+        let candidates: Vec<usize> = (0..self.slots.len())
+            .filter(|&index| self.slots[index].decl.is_some())
+            .collect();
+        let admitted: Vec<bool> = candidates
+            .iter()
+            .map(|&index| self.declaration_admitted(index))
+            .collect();
+        self.trusted.clear();
+        for pass_keyset_only in [true, false] {
+            let mut changed = true;
+            while changed {
+                changed = false;
+                for (position, &index) in candidates.iter().enumerate() {
+                    if !admitted[position]
+                        || (pass_keyset_only && self.slots[index].source != SlotSource::Keyset)
+                    {
+                        continue;
+                    }
+                    let Some(key) = self.decl_key(index) else {
+                        continue;
+                    };
+                    let already = self.trusted.contains_key(&key);
+                    if self.try_trust_candidate(index) && !already {
+                        changed = true;
+                    }
+                }
+            }
+        }
+        for &index in &candidates {
+            self.slots[index].decl_issue = self.candidate_issue(index);
+        }
+        self.mark_keyset_material();
+        self.trust_refining = false;
     }
 
     /// The declaration-resolution order key of a slot.
@@ -1158,7 +1386,7 @@ impl World {
                     return None;
                 }
                 let from_keyset = slot.source == SlotSource::Keyset;
-                if from_keyset && slot.decl_issue != DeclIssue::None {
+                if from_keyset && self.base_issue(index) != DeclIssue::None {
                     return None;
                 }
                 // §5.3 "Material for a signature check" (S2-FIX5): only a
@@ -1228,8 +1456,9 @@ impl World {
             self.admission_scc_unknown = true;
             return false;
         }
-        if self.admitting.contains(&index) {
+        if let Some(position) = self.admitting.iter().position(|&member| member == index) {
             self.admission_provisional = true;
+            self.provisional_low = self.provisional_low.min(self.admitting_depth[position]);
             return false;
         }
         let outer_unknown = std::mem::replace(&mut self.admission_scc_unknown, false);
@@ -1247,11 +1476,46 @@ impl World {
     /// record is being decided (so no cycle guard can give it a provisional
     /// answer).
     fn settle_admissions_if_clean(&mut self) {
+        // Admissions read the key state of a ladder world, so the §9.5
+        // ladder is settled first (S5/X2). Every path to a signature check
+        // passes through here or through `evaluate`.
+        self.settle_revocations_if_clean();
         if self.admission_phase == AdmissionPhase::Pending
             && self.running == 0
             && self.admitting.is_empty()
             && self.exempt_subject.is_none()
         {
+            self.settle_admissions();
+            if !self.trust_refining {
+                self.settle_windows();
+            }
+        }
+    }
+
+    /// S5/X3: the trust closure, the governing windows and the admissions
+    /// of one ladder world, brought to agreement. A window is governed only
+    /// by a semantically valid declaration (§5.3), trusted included, and
+    /// admission reads windows (a cosignature outside its key's window fails
+    /// §9.4), so after the closure is refined (`refine_trust`) the admissions
+    /// are settled again under the windows it gives, until the closure no
+    /// longer changes. The bound is never reached on a context with a fixed
+    /// point; where the windows and the closure keep undoing each other the
+    /// last refinement stands (deterministic, but no least fixed point
+    /// exists there).
+    fn settle_windows(&mut self) {
+        let bound = 2 * self.slots.len() + 3;
+        for round in 0..bound {
+            let before: Vec<DeclIssue> = self.slots.iter().map(|slot| slot.decl_issue).collect();
+            self.refine_trust();
+            let unchanged = self
+                .slots
+                .iter()
+                .map(|slot| slot.decl_issue)
+                .eq(before.iter().copied());
+            if unchanged || round + 1 == bound {
+                return;
+            }
+            self.reset_memos();
             self.settle_admissions();
         }
     }
@@ -1386,6 +1650,7 @@ impl World {
         };
         let message = digest::record_signature_message(&digest_string);
         self.admitting.push(index);
+        self.admitting_depth.push(self.running);
         let mut admitted = true;
         for entry in entries
             .iter()
@@ -1414,6 +1679,7 @@ impl World {
             }
         }
         self.admitting.pop();
+        self.admitting_depth.pop();
         admitted
     }
 
@@ -1515,6 +1781,7 @@ impl World {
             if self.exempt_subject == Some(index) {
                 // Re-entry while the exempt evaluation runs.
                 self.admission_provisional = true;
+                self.provisional_low = self.provisional_low.min(self.exempt_depth);
             }
             return admitted;
         }
@@ -1523,6 +1790,7 @@ impl World {
         };
         if self.exempt_subject.is_some() {
             self.admission_provisional = true;
+            self.provisional_low = self.provisional_low.min(self.exempt_depth);
             return false;
         }
         if !self.slots[index].lifecycle_failed.contains(&body.new_key) {
@@ -1531,6 +1799,7 @@ impl World {
         // Guard against re-entry while the exempt evaluation runs.
         self.slots[index].admission = Some(false);
         self.exempt_subject = Some(index);
+        self.exempt_depth = self.running;
         let report = crate::record::evaluate_normalized(self, index);
         self.exempt_subject = None;
         let admitted = report.verdict == Verdict::Valid;
@@ -1542,6 +1811,7 @@ impl World {
     pub(crate) fn slot_is_valid(&mut self, index: usize) -> bool {
         if matches!(self.slots[index].eval, EvalState::Running) {
             self.admission_provisional = true;
+            self.provisional_low = self.provisional_low.min(self.slots[index].running_depth);
             return false;
         }
         self.evaluate(index).verdict == Verdict::Valid
@@ -1876,21 +2146,25 @@ impl World {
     /// Collects every **valid** key revocation of `key_id` in the verification
     /// context, keyset records included, independent of record order (S2). With
     /// a cutoff (the revocation record being judged), only revocations ordered
-    /// strictly before it count (§9.5, T9/U3).
+    /// strictly before it count (§9.5, T9/U3). The valid revocations are those
+    /// of the current §9.5 ladder world ([`World::settle_revocations`], S5/X2):
+    /// this never evaluates a revocation record.
     pub(crate) fn key_revocation_state(
         &mut self,
         key_id: &str,
         cutoff: Option<&OrderKey>,
     ) -> RevocationState {
-        let mut candidates: Vec<usize> = Vec::new();
-        for (index, slot) in self.slots.iter().enumerate() {
-            let Some(KindBody::KeyRevoked(body)) = slot.body.as_ref() else {
-                continue;
-            };
-            if body.key == key_id {
-                candidates.push(index);
-            }
-        }
+        // Reached only through `evaluate` or an admission, both of which
+        // settle the ladder first.
+        debug_assert!(
+            self.revocation_phase != AdmissionPhase::Pending,
+            "the revocation ladder is settled before any key state is read"
+        );
+        let candidates = self
+            .valid_revocations
+            .get(key_id)
+            .cloned()
+            .unwrap_or_default();
         let mut state = RevocationState::default();
         for index in candidates {
             if let Some(cutoff) = cutoff {
@@ -1899,10 +2173,7 @@ impl World {
                     _ => continue,
                 }
             }
-            if !self.slot_is_valid(index) {
-                continue;
-            }
-            let Some(KindBody::KeyRevoked(body)) = self.slots[index].body.clone() else {
+            let Some(KindBody::KeyRevoked(body)) = self.slots[index].body.as_ref() else {
                 continue;
             };
             let slot = match body.reason {
@@ -2131,6 +2402,8 @@ impl World {
             if matches {
                 if matches!(self.slots[index].eval, EvalState::Running) {
                     self.admission_provisional = true;
+                    self.provisional_low =
+                        self.provisional_low.min(self.slots[index].running_depth);
                     continue;
                 }
                 return self.evaluate(index).verdict == Verdict::Invalid;
