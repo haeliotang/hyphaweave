@@ -797,8 +797,9 @@ the record being verified** (the definition of a declared key in step 5 above), 
 by that record, and whose self-signature is valid, has a valid signature by a key declared
 `human` and does not carry the notice; whether that declaration, or any other declaration
 of the key, is trusted is not part of the test, and the explicit public key of a
-`weave.key.rotated` record is not a declaration [S4/H1] decided by principle (Inceptless
-decision 2026-11-18 #4).
+`weave.key.rotated` record is not a declaration: it is material, and a rotation does not
+give the new key a class (§9.2 rule 4: "a separate declaration publishes the new key's
+class") [S4/H1] decided by principle (Inceptless decision 2026-11-18 #4).
 
 ### 4.5 `weave.erased` placeholder — special shape
 
@@ -1839,7 +1840,15 @@ for counter-signatures (§5.1) [Q30] decided (Inceptless decision 2026-11-10 #34
 The verifier collects **every** valid revocation in the verification context, including
 `weave.key.revoked` records supplied through the `--keys` keyset and records inside the
 container. The effect is independent of record order and of whether a revocation sits in the
-keyset or in the container [S2] decided (Inceptless decision 2026-11-11 #2; S2). A
+keyset or in the container [S2] decided (Inceptless decision 2026-11-11 #2; S2). It is
+also independent of where the **signature** sits: the keyset is part of the verification
+context, so a container revocation reaches the signatures of keyset records exactly as it
+reaches those of container records. A keyset declaration whose owner cosignature (or any
+other signature but its subject key's) fails §9.4 because of a revocation in the container
+supplies no material, governs no window and establishes no trust (§5.3), and a signature
+whose key has no other source is `unverifiable` `E_KEY_UNKNOWN`; a keyset declaration is
+not judged on the keyset alone [S5/X1] (Inceptless decision 2026-11-18 #20; the text
+above and §5.3 already decide it). A
 revocation record that is not valid — for example one signed by a key that an earlier
 revocation already revoked (§9.5), or one whose signature fails its equation — has no effect
 on any signature, the manifest signature included: for the manifest signature, which
@@ -1984,6 +1993,22 @@ was already revoked does not take effect (T9):
 - **Mutual revocations** therefore resolve deterministically: the earlier
   `(recorded_at, record digest)` revocation is valid and takes effect, the later one is
   invalid.
+- **The key state at the cutoff is the whole key state.** Which declarations and rotations
+  supply material, govern a window and establish trust follows from §9.4 too (§5.3), so it
+  is also decided with the prior valid revocations only: a revocation ordered after R never
+  removes the material R's signatures are verified against, whether that material comes
+  from the keyset or from the container (a keyset declaration whose owner a later
+  revocation retires still supplies its key's material for R). Equivalently, the
+  revocations of the verification context are decided one at a time in ascending
+  `(recorded_at, record digest)` order, each against the key state that holds exactly the
+  valid revocations before it, every other record of the context judged again in that
+  state; the key state that holds every valid revocation is the one against which every
+  other record, the manifest signature (§11.3) and a supplied previous container's
+  manifest signature (§11.5) are judged. The order is total and each decision reads only
+  earlier ones, so the outcome never depends on the internal computation order (§9.4). A
+  record target that is itself a `weave.key.revoked` record is not part of its own
+  context and is judged against the keyset's valid revocations ordered before it
+  [S5/X2] decided by principle (Inceptless decision 2026-11-18 #20).
 
 Likewise, a `weave.key.declared` record
 that supplies its own key is verifiable from its own `public_key` even though it may be the
@@ -2603,7 +2628,12 @@ with `/` separators. It MUST NOT contain absolute paths, `..` segments, duplicat
 names, symbolic links, or entries that escape the root; per the closed registry these are
 `E_CONTAINER_ENTRY` (layout and entry-safety violations), as are unknown files under
 `signatures/` or `previous/`. Content layout problems keep their content codes
-(`E_MANIFEST_*`).
+(`E_MANIFEST_*`). An entry is a **symbolic link** when the file-type bits of the Unix mode
+in the high 16 bits of its central-directory external file attributes are `S_IFLNK`
+(`(external_attributes >> 16) & 0xF000 == 0xA000`), **whatever host system** the high
+byte of its "version made by" field names: a reader that honours the mode creates a link
+from such an entry, so it is never taken for a regular file [S5/Z] decided by principle
+(Inceptless decision 2026-11-18 #20).
 
 The verifier parses the archive structure itself from the bytes; the verdict MUST NOT depend
 on the behaviour of a standard-library zip reader, which differs between library versions.
@@ -4236,6 +4266,21 @@ changed.
 | ruling | topic | normative location |
 |---|---|---|
 | S4/H1 | "declared `human`" in the `N_NO_HUMAN_SIGNATURE` condition is the key's governing class (§5.3), taken from the structurally valid declarations of the verification context including the record being verified; trust is not part of the test, and rotation material is not a declaration | §4.4, registry |
+
+The following rows are fixed under Inceptless decision **2026-11-18 #20** (the S5 round:
+the older disagreements between the reference verifiers in the revocation layer that the
+directed differential of the S4 round found, and the reading of a zip symbolic link),
+**decided by principle**; the founder can overturn each on its own. Two more families of
+the round need no ruling: §9.4 and §5.3 already decide that a container revocation
+reaches the signatures of keyset records (S5/X1, stated in §9.4; only the Python verifier
+changed), and §5.3 already says that a declaration that is not semantically valid
+(§9.4 included) never governs the window or establishes trust (S5/X3; only the Rust
+verifier changed).
+
+| ruling | topic | normative location |
+|---|---|---|
+| S5/X2 | the key state against which §9.5 judges a revocation R is the whole key state at R's cutoff: material, governing windows and trust are decided with the valid revocations ordered before R only, so a later revocation never removes the material R's signatures are verified against (keyset declarations included); the revocations are decided one at a time in ascending `(recorded_at, record digest)` order, and every other record and the manifest signatures are judged with all valid revocations; a revocation record target is judged against the keyset's earlier revocations | §9.5 |
+| S5/Z | a zip entry is a symbolic link when the file-type bits of the Unix mode in the high half of its external attributes are `S_IFLNK`, whatever host the "version made by" field names | §11.9 |
 
 ### A.2 PROVISIONAL implementation shapes
 

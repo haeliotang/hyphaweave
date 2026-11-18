@@ -88,6 +88,13 @@
 > Decision 2026-11-18 #4 (S4, decided by principle) adds no code and keeps revision 8: it
 > states that "declared `human`" in the `N_NO_HUMAN_SIGNATURE` condition is the governing
 > class of the key, the record being verified included (S4/H1).
+> Decision 2026-11-18 #20 (S5, decided by principle) adds no code and keeps revision 8: a
+> container revocation reaches keyset signatures (`E_KEY_UNKNOWN` for a key whose keyset
+> declaration loses its material, S5/X1); a revocation is judged against the whole key
+> state of the valid revocations ordered before it, material included
+> (`E_KEY_REVOKE_SIGNER`, `E_KEY_REVOKED` and `E_KEY_UNKNOWN` on revocation records,
+> S5/X2); and a zip entry whose Unix mode is a symbolic link is one whatever its host byte
+> (`E_CONTAINER_ENTRY`, S5/Z).
 
 > Every code is a fixed ASCII identifier. Human-readable messages are not part of the
 > format and MUST NOT be used for machine decisions (they may change without a format
