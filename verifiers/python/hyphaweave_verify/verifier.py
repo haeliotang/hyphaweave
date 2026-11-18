@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import os
 import stat
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -222,8 +222,17 @@ class Context:
         *,
         verified_timestamps: tuple[VerifiedTimestamp, ...] = (),
         timestamp_evidence_present: bool = False,
+        revocations: tuple[KeyRevocation, ...] | None = None,
     ) -> None:
         self.views: list[RecordView] = []
+        #: S5/X2 (§9.5): the valid key revocations of this context, decided one
+        #: at a time in ascending ``(recorded_at, record digest)`` order by
+        #: :func:`verify_record_set`. When set, the key state takes its
+        #: revocations from here and never from the verdicts of the revocation
+        #: records registered in the context, so a revocation record is judged
+        #: against the key state of the revocations ordered before it only,
+        #: key material and declaration admission included.
+        self.revocations = revocations
         self.key_state = KeyState()
         self.grant_state = GrantState()
         self.consent_revocations: dict[str, list[ConsentRevocation]] = {}
@@ -262,6 +271,8 @@ class Context:
     def rebuild(self) -> None:
         """Recompute lifecycle state from records whose current verdict is valid."""
         self.key_state = KeyState()
+        for revocation in self.revocations or ():
+            self.key_state.add_revocation(revocation)
         self.grant_state = GrantState()
         self.consent_revocations = {}
         self._declared_material = {}
@@ -430,7 +441,7 @@ class Context:
             self.key_state.add_declaration(view.key_declaration)
         if view.key_rotation is not None:
             self.key_state.add_rotation(view.key_rotation)
-        if view.key_revocation is not None:
+        if view.key_revocation is not None and self.revocations is None:
             self.key_state.add_revocation(view.key_revocation)
         if view.grant_record is not None:
             self.grant_state.add(view.grant_record)
@@ -1398,6 +1409,188 @@ def _has_human_signature(view: RecordView, context: Context) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _is_key_revocation(view: RecordView) -> bool:
+    """Whether a record is a ``weave.key.revoked`` record (a rung of the §9.5 ladder)."""
+    value = view.loaded.value
+    return isinstance(value, dict) and value.get("kind") == kinds.KIND_REVOKED
+
+
+def _ladder_order(view: RecordView) -> tuple[Any, ...]:
+    """The §9.5 order of a revocation record: ``(recorded_at, record digest)``.
+
+    A record whose ``recorded_at`` is not a TS literal cannot be valid, so it
+    revokes nothing; it is placed after every other revocation.
+    """
+    value = view.loaded.value
+    recorded_at = value.get("recorded_at") if isinstance(value, dict) else None
+    digest = view.loaded.digest or ""
+    try:
+        return (0, timestamp_sort_key(recorded_at), digest)
+    except ValueError:
+        return (1, (), digest)
+
+
+def _reset_view(view: RecordView) -> None:
+    """Return *view* to the state of a record not yet attempted."""
+    fresh = RecordView(loaded=view.loaded)
+    for item in fields(RecordView):
+        setattr(view, item.name, getattr(fresh, item.name))
+
+
+def _settle_world(
+    members: list[RecordView],
+    fixed_views: list[RecordView],
+    rungs: frozenset[int],
+    *,
+    verified_timestamps: tuple[VerifiedTimestamp, ...],
+    timestamp_evidence_present: bool,
+    revocations: tuple[KeyRevocation, ...],
+) -> Context:
+    """The fixed point of every record except the revocation records, under one key state.
+
+    ``revocations`` is the set of valid key revocations of this world; the
+    revocation records themselves (``rungs``, by ``id()``) are registered for
+    reference resolution but not re-evaluated here (:func:`_verify_on_ladder`
+    decides them). Returns the context the last pass was judged against.
+
+    Every other member starts from no outcome, as in a single verification
+    without revocation records: a world's outcome is a function of its key
+    state, never of the outcomes an earlier world of the ladder reached.
+    """
+    attempted = [view for view in members if id(view) not in rungs]
+    for view in attempted:
+        _reset_view(view)
+    max_passes = 2 * len(attempted) + 3
+    previous: tuple[Any, ...] | None = None
+    context = Context(
+        verified_timestamps=verified_timestamps,
+        timestamp_evidence_present=timestamp_evidence_present,
+        revocations=revocations,
+    )
+    for _ in range(max_passes):
+        context = Context(
+            verified_timestamps=verified_timestamps,
+            timestamp_evidence_present=timestamp_evidence_present,
+            revocations=revocations,
+        )
+        for view in fixed_views:
+            context.register(view)
+        for view in members:
+            context.register(view)
+        context.rebuild()
+        for view in attempted:
+            attempt_record(view, context)
+        snapshot = tuple(view.state_signature() for view in attempted)
+        if snapshot == previous:
+            break
+        previous = snapshot
+    return context
+
+
+def _settle_worlds(
+    keyset_views: list[RecordView],
+    views: list[RecordView],
+    rungs: frozenset[int],
+    *,
+    verified_timestamps: tuple[VerifiedTimestamp, ...],
+    timestamp_evidence_present: bool,
+    revocations: tuple[KeyRevocation, ...],
+) -> tuple[Context, Context]:
+    """One world of the ladder: the keyset settled alone, then the set with the keyset fixed.
+
+    Both hold the same valid revocations. The keyset is judged on its own
+    records, as before S5, and without the container's timestamp evidence
+    (a receipt covers the records of the manifest it is over, §9.4); what
+    S5/X1 changes is that the revocations of the world reach it, the
+    container's included.
+    """
+    keyset_context = _settle_world(
+        keyset_views,
+        [],
+        rungs,
+        verified_timestamps=(),
+        timestamp_evidence_present=False,
+        revocations=revocations,
+    )
+    if not views:
+        return keyset_context, keyset_context
+    context = _settle_world(
+        views,
+        keyset_views,
+        rungs,
+        verified_timestamps=verified_timestamps,
+        timestamp_evidence_present=timestamp_evidence_present,
+        revocations=revocations,
+    )
+    return keyset_context, context
+
+
+def _verify_on_ladder(
+    keyset_views: list[RecordView],
+    views: list[RecordView],
+    *,
+    verified_timestamps: tuple[VerifiedTimestamp, ...],
+    timestamp_evidence_present: bool,
+    cutoff: tuple[Any, ...] | None = None,
+) -> tuple[tuple[Context, Context], list[tuple[tuple[Any, ...], KeyRevocation]]]:
+    """S5/X1, S5/X2 (§9.4, §9.5): verify the keyset and a set with the revocations decided in order.
+
+    §9.5 judges a revocation record R "against the key state produced by
+    prior valid revocations", and "the effect of later records is ignored".
+    The key state is more than the revocation list of R's signing key: which
+    declarations supply material, govern a window and establish trust
+    depends on §9.4 too (§5.3), and so on every revocation. So the key
+    revocations of the verification context (the keyset's and the set's
+    alike, §9.4) are decided one at a time in ascending ``(recorded_at,
+    record digest)`` order: each is judged in the world whose key state holds
+    exactly the valid revocations ordered before it — every other record,
+    keyset declarations included, judged again in that world — and a valid
+    one joins the key state of every later world. The last world holds every
+    valid revocation and is the one the other records are reported from. The
+    order is total and every world only reads earlier decisions, so the
+    outcome never depends on the internal computation order (§9.4,
+    S2-FIX3/F79). A revocation from the keyset is judged in the keyset's half
+    of its world, one from the set in the set's half.
+
+    With ``cutoff`` (a record target that is itself a revocation, which is
+    not part of its own context) the returned world holds only the
+    revocations ordered strictly before it.
+    """
+    rungs = sorted(
+        (view for view in keyset_views + views if _is_key_revocation(view)), key=_ladder_order
+    )
+    rung_ids = frozenset(id(view) for view in rungs)
+    keyset_ids = frozenset(id(view) for view in keyset_views)
+    decided: list[tuple[tuple[Any, ...], KeyRevocation]] = []
+    worlds: tuple[Context, Context] | None = None
+    for rung in rungs:
+        if cutoff is not None and not _ladder_order(rung) < cutoff:
+            break
+        if worlds is None:
+            worlds = _settle_worlds(
+                keyset_views,
+                views,
+                rung_ids,
+                verified_timestamps=verified_timestamps,
+                timestamp_evidence_present=timestamp_evidence_present,
+                revocations=tuple(revocation for _, revocation in decided),
+            )
+        attempt_record(rung, worlds[0] if id(rung) in keyset_ids else worlds[1])
+        if rung.verdict == "valid" and rung.key_revocation is not None:
+            decided.append((_ladder_order(rung), rung.key_revocation))
+            worlds = None
+    if worlds is None:
+        worlds = _settle_worlds(
+            keyset_views,
+            views,
+            rung_ids,
+            verified_timestamps=verified_timestamps,
+            timestamp_evidence_present=timestamp_evidence_present,
+            revocations=tuple(revocation for _, revocation in decided),
+        )
+    return worlds, decided
+
+
 def verify_record_set(
     loaded: Iterable[LoadedRecord],
     *,
@@ -1405,28 +1598,48 @@ def verify_record_set(
     timestamp_evidence_present: bool = False,
     context_views: Iterable[RecordView] = (),
 ) -> list[RecordView]:
-    """Verify every record of a set (a container or an external keyset)."""
-    views = [RecordView(loaded=record) for record in loaded]
-    fixed_context_views = list(context_views)
-    max_passes = 2 * len(views) + 3
-    previous: tuple[Any, ...] | None = None
-    for _ in range(max_passes):
-        context = Context(
-            verified_timestamps=verified_timestamps,
-            timestamp_evidence_present=timestamp_evidence_present,
-        )
-        for view in fixed_context_views:
-            context.register(view)
-        for view in views:
-            context.register(view)
-        context.rebuild()
-        for view in views:
-            attempt_record(view, context)
-        snapshot = tuple(view.state_signature() for view in views)
-        if snapshot == previous:
-            break
-        previous = snapshot
+    """Verify every record of a set (a container or an external keyset).
+
+    ``context_views`` are the views of the local keyset; their records are
+    judged again together with the set (:func:`verify_record_set_with_context`).
+    """
+    views, _context = verify_record_set_with_context(
+        loaded,
+        [view.loaded for view in context_views],
+        verified_timestamps=verified_timestamps,
+        timestamp_evidence_present=timestamp_evidence_present,
+    )
     return views
+
+
+def verify_record_set_with_context(
+    loaded: Iterable[LoadedRecord],
+    context_records: Iterable[LoadedRecord] = (),
+    *,
+    verified_timestamps: tuple[VerifiedTimestamp, ...] = (),
+    timestamp_evidence_present: bool = False,
+) -> tuple[list[RecordView], list[RecordView]]:
+    """Verify a record set together with the keyset; return both sets of views.
+
+    S5/X1 (§5.3, §9.4): the keyset is part of the verification context, and
+    §9.4 collects every valid revocation of that context, so a revocation in
+    the container affects the signatures of keyset records exactly like those
+    of container records — a keyset declaration whose owner cosignature is
+    made by a key revoked before its ``recorded_at`` supplies no material,
+    whichever side the revocation sits on. The keyset records are therefore
+    judged again here, in every world of the ladder (:func:`_verify_on_ladder`),
+    and their views returned for the container steps that read the keyset's
+    key state (the manifest signature, the previous link).
+    """
+    context_views = [RecordView(loaded=record) for record in context_records]
+    views = [RecordView(loaded=record) for record in loaded]
+    _verify_on_ladder(
+        context_views,
+        views,
+        verified_timestamps=verified_timestamps,
+        timestamp_evidence_present=timestamp_evidence_present,
+    )
+    return views, context_views
 
 
 def verify_single_record(
@@ -1436,7 +1649,24 @@ def verify_single_record(
     verified_timestamps: tuple[VerifiedTimestamp, ...] = (),
     timestamp_evidence_present: bool = False,
 ) -> tuple[RecordView, list[RecordView]]:
-    """Verify one record target against an external context (the ``--keys`` keyset)."""
+    """Verify one record target against an external context (the ``--keys`` keyset).
+
+    The target is not part of its own context. A target that is itself a key
+    revocation is judged in the world of the keyset revocations ordered
+    before it (§9.5, S5/X2); any other target sees every valid revocation.
+    """
+    target_view = RecordView(loaded=target)
+    if _is_key_revocation(target_view):
+        resolved_context = [RecordView(loaded=record) for record in context_records]
+        worlds, _decided = _verify_on_ladder(
+            resolved_context,
+            [],
+            verified_timestamps=verified_timestamps,
+            timestamp_evidence_present=timestamp_evidence_present,
+            cutoff=_ladder_order(target_view),
+        )
+        attempt_record(target_view, worlds[0])
+        return target_view, resolved_context
     resolved_context = verify_record_set(
         context_records,
         verified_timestamps=verified_timestamps,
@@ -1449,7 +1679,6 @@ def verify_single_record(
     for view in resolved_context:
         context.register(view)
     context.rebuild()
-    target_view = RecordView(loaded=target)
     attempt_record(target_view, context)
     return target_view, resolved_context
 

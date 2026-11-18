@@ -887,8 +887,8 @@ def _build_catalogue() -> None:
            ("key-lifecycle/redeclare-window-attack",)),
         _m("keyset-revocations", "verifier.py", "verifier.context.keyset-revocations",
            "ignore revocations supplied by the local keyset",
-           r'if view\.key_revocation is not None:\n\s*self\.key_state\.add_revocation\(view\.key_revocation\)',
-           'if view.key_revocation is not None and view.loaded.source != "keyset":  # ablation: keyset revocations ignored\n            self.key_state.add_revocation(view.key_revocation)',
+           r'if rung\.verdict == "valid" and rung\.key_revocation is not None:',
+           'if rung.verdict == "valid" and rung.key_revocation is not None and rung.loaded.source != "keyset":  # ablation: keyset revocations ignored',
            ("key-lifecycle/keyset-revocation",)),
         _m("revocations-all-effective", "keys.py", "keys.revocations.all",
            "consider only one revocation record instead of every effective revocation",
@@ -986,14 +986,22 @@ def _build_catalogue() -> None:
            "ignore the deterministic prior-revocation order for a key.revoked record's signatures",
            r'        if prior_order is not None:',
            '        if False:  # ablation: revocation order filter disabled',
-           ("key-lifecycle/mutual-revocation-order-a", "key-lifecycle/mutual-revocation-order-b")),
+           ("key-lifecycle/mutual-revocation-order-a", "key-lifecycle/mutual-revocation-order-b"),
+           equivalent_reason="S5/X2 (§9.5): every key.revoked record is judged on the ladder, in a "
+           "world whose key state holds only the valid revocations ordered before it (a "
+           "record target that is a revocation likewise), so the per-signature prior-order "
+           "filter never removes a revocation and cannot change any verdict"),
         _m("key-revocation-prior-order-record", "verifier.py", "verifier.revocation.prior-order",
            "judge a key.revoked record's signatures without the prior-revocation order (U3)",
            r'                    prior_order=\(\n                        revocation_prior_order\n                        if envelope\.kind == kinds\.KIND_REVOKED\n                        else None\n                    \),',
            '                    prior_order=None,  # ablation: no prior-revocation order for revocation records',
            ("key-lifecycle/self-revocation-after-retirement",
             "key-lifecycle/backdated-self-compromise-ineffective",
-            "key-lifecycle/revocation-signed-by-retired-key")),
+            "key-lifecycle/revocation-signed-by-retired-key"),
+           equivalent_reason="S5/X2 (§9.5): every key.revoked record is judged on the ladder, in a "
+           "world whose key state holds only the valid revocations ordered before it (a "
+           "record target that is a revocation likewise), so the per-signature prior-order "
+           "filter never removes a revocation and cannot change any verdict"),
         _m("grant-record-depth", "grants.py", "grants.chain.depth-record",
            "count a grant record's own link in its parent-chain depth (T8)",
            r'validate_grant_chain\(parent, context, envelope\.recorded_at, depth=0, seen=frozenset\(\{digest\}\)\)',

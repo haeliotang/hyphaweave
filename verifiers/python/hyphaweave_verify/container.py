@@ -621,6 +621,9 @@ class _InternalRecordState:
     timestamp_evidence_present: bool
     listing: "_RecordListing"
     views: list[verifier.RecordView]
+    #: S5/X1 (§5.3, §9.4): the keyset records judged again together with the
+    #: container's records, so the container's revocations reach them.
+    keyset_views: list[verifier.RecordView]
 
 
 def _records_without_material(
@@ -901,11 +904,11 @@ def verify_container(
         # valid there (and the keyset's valid revocations) affect the manifest
         # signature. The same record views are reported at step (7).
         present_listing = _load_container_records(container_input)
-        internal_record_views = verifier.verify_record_set(
+        internal_record_views, internal_keyset_views = verifier.verify_record_set_with_context(
             present_listing.records,
+            [view.loaded for view in keyset_verified],
             verified_timestamps=verified_timestamps,
             timestamp_evidence_present=timestamp_evidence_present,
-            context_views=keyset_verified,
         )
         internal_state.append(
             _InternalRecordState(
@@ -914,6 +917,7 @@ def verify_container(
                 timestamp_evidence_present=timestamp_evidence_present,
                 listing=present_listing,
                 views=internal_record_views,
+                keyset_views=internal_keyset_views,
             )
         )
         return internal_state[0]
@@ -942,7 +946,7 @@ def verify_container(
         internal = _internal_record_state()
         manifest_candidates, manifest_candidate_sources = _candidate_manifest_keys(
             internal.listing.records,
-            keyset_verified,
+            internal.keyset_views,
             withheld=_records_without_material(internal.views),
         )
         manifest_signature_keys, manifest_unknown_key = _judge_manifest_signatures(
@@ -982,7 +986,7 @@ def verify_container(
     present_listing = internal.listing
     internal_record_views = internal.views
     manifest_key_state = _candidate_key_state(
-        present_listing.records, keyset_verified, internal_record_views
+        present_listing.records, internal.keyset_views, internal_record_views
     )
     # S2 for the manifest signature: judge it with the manifest timestamp chain.
     try:
@@ -1137,7 +1141,7 @@ def verify_container(
             container_input,
             previous_container,
             _PreviousLinkContext.build(
-                listing.records, keyset_verified, record_views
+                listing.records, internal.keyset_views, record_views
             )
             if previous_container is not None
             else None,
