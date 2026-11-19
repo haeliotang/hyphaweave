@@ -6,6 +6,117 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## S5-FIX1: the first revision of the S5 round — 2026-11-19 — DRAFT, UNRELEASED
+
+Decision 2026-11-19 #7 (the founder can overturn every item; rulings S5-FIX1/W, S5-FIX1/K
+and S5-FIX1/X are **decided by principle**). The two reviews of S5 found that the S5
+changes left new disagreements between the reference verifiers on inputs its vectors did
+not cover — records moved into the keyset, keys with rotation material only — and that
+H1's window/trust loop was not a fixed-point computation: its outcome depended on the
+parity of an iteration bound. The `format` identifier is unchanged; no error code is
+added; the registry stays at revision 8. No conclusion of the frozen candidate set
+changes and no expectation of an existing main vector changes.
+
+### Wire-visible changes
+
+- **Governing windows and semantic validity are decided by a defined computation (§5.3;
+  S5-FIX1/W).** Only a semantically valid declaration governs a window, and a signature
+  outside its key's window fails §9.4, so the two depend on each other. A window
+  hypothesis H (context declarations taken as semantically valid for the windows only)
+  fixes the windows; everything else is the least fixed point under them. From the empty
+  hypothesis, each outcome's semantically valid context declarations are the next
+  hypothesis, until one repeats: a hypothesis its outcome confirms is the result; a cycle
+  leaves the declarations whose validity differs across it undecided — no material (for
+  the manifest signature and the previous link too), no window, no trust, reported
+  `unverifiable` `E_KEY_UNTRUSTED` — and the computation starts again. No iteration bound
+  decides an outcome. **Both verifiers changed.** H1 refined its
+  closure from the equation closure downwards and kept the last phase at a bound of
+  `2n+3` (a three-record context came out self-contradictory, and `2n+4` gave another
+  answer); the Python verifier iterated the whole record set and stopped at a pass bound.
+- **A keyset key keeps its keyset window (§5.3 S1, §9.4; S5-FIX1/K).** When a container
+  revocation takes the material of a keyset declaration (S5/X1), a container declaration of
+  the same key may supply the material, but the window stays the keyset declaration's. The
+  S5 sentence of §9.4 said such a declaration "governs no window"; it now says the
+  opposite, as §5.3 does. **Python changed** (it let the container declaration govern).
+- **A keyset record is judged in the whole verification context (§9.4; S5-FIX1/X).** The
+  container's declarations supply material for keyset signatures, and a trusted receipt
+  over the container's manifest rescues them under §9.4 exactly as it rescues a container
+  record's. **Python changed**: S5 had judged the keyset half of each world on its own,
+  without the container's declarations and receipts; the keyset and the container are now
+  judged together.
+- **Rotation material names no class for §9.3 (S5-FIX1/R).** A `key-compromise`
+  revocation whose only valid signatures are by keys with rotation material alone is
+  `E_KEY_REVOKE_SIGNER`. **Rust changed**: H1 took the rotation's `actor.type` for the
+  key's class; S5 made such revocations reachable, and H1 then accepted them.
+- **The manifest signature's window (§5.3, §11.3; S5-FIX1/M).** The Python verifier judged
+  the manifest signature and the previous link with a key state whose windows came from
+  every structurally valid declaration; both now use the key state of the last world, so
+  only semantically valid declarations govern (the rule of S5/X3). **Python changed.**
+- **`N_KEY_TOFU` follows the material (§14.9).** When a keyset declaration supplies no
+  material and a context declaration does, the key is accepted through the context; H1
+  looked only at whether the keyset declared the key id. **Rust changed.**
+
+### Fix (both verifiers, no wire change)
+
+- H1's §9.4 key-state read no longer relies on a `debug_assert` that the §9.5 ladder is
+  settled: it settles the ladder or, should that ever be impossible, fails closed in every
+  build (review B low 3).
+- The Python per-signature prior-revocation filter, dead since S5/X2 judges every
+  revocation in the world of the revocations before it, is removed. The T9/U3 cases
+  (`mutual-revocation-order-a`/`-b` and the others) were pinned by no single ablation once
+  the ladder took the filter's place (review B low 4); a new single-point ablation, the
+  ladder decided in descending order, pins them.
+- H1's admission of a strongly connected component of cosigning declarations no longer
+  forces a member to "not admitted" when another member was left provisional: the rule
+  "only unsettled members kept each other out, none is grounded" does not follow while a
+  member's answer is still open, so every unsettled member is left for on-demand
+  computation. With the trust closure grown from empty (S5-FIX1/W) a declaration whose
+  cosigner's material came through a rotation record was forced out this way (rot_3
+  `r00056` of review A's rotation generator); the Python verifier already admitted it.
+
+### Vectors, tests and gates
+
+- **Vectors**: 14 new main cases (824 → 838). No existing expectation changes; the note of
+  `key-lifecycle/revocation-signer-material-from-earlier-world` (S5, `probe245`) now says
+  that in H1 it is pinned jointly by the §9.5 ladder and the rule that a provisional
+  answer is not memoised: only turning off both makes it red.
+  - `key-lifecycle/window-hypothesis-consistent-state`,
+    `key-lifecycle/window-hypothesis-cycle-fails-closed`,
+    `key-lifecycle/undecided-declaration-with-trusted-cosigner` and
+    `container/manifest-signer-from-undecided-declaration` (S5-FIX1/W);
+  - `key-lifecycle/keyset-window-kept-against-wider-container-window` and
+    `key-lifecycle/keyset-window-kept-against-narrower-container-window` (S5-FIX1/K);
+  - `key-lifecycle/receipt-rescues-keyset-owner-cosignature`,
+    `container/receipt-rescues-keyset-manifest-material` and
+    `key-lifecycle/keyset-revocation-signed-by-container-declared-key` (S5-FIX1/X);
+  - `key-lifecycle/compromise-revocation-by-rotation-material-key` (S5-FIX1/R);
+  - `container/manifest-window-from-semantically-valid-declaration` (S5-FIX1/M);
+  - `key-lifecycle/cosigning-component-settled-on-demand` (the H1 component fix above);
+  - `key-lifecycle/rotation-material-from-expired-key-not-memoised` (review A's witness of
+    the S5/X2 rule that a cycle guard's provisional answer is not memoised; red on S5's H1
+    without that rule, pinned by the window search since this revision) and
+    `key-lifecycle/admission-settled-again-under-refined-windows` (the S5/X3 settling of
+    admissions under the windows of the refined closure, which had no witness).
+- **Ablation catalogue**: nine `exact_pinned` S5-FIX1 entries — eight turn a Python change
+  of the revision off (the keyset judged apart, its revocations judged apart, the keyset
+  window pinned only while admitted, windows from the previous pass, a cycle kept at its
+  last phase, an undecided declaration's material for the manifest, an undecided
+  declaration judged by its cosigners, the manifest window from every structurally valid
+  declaration), and one decides the ladder in descending order (the T9/U3 pin above). The S5/X1 entry now restores the S5 split world without
+  revocations; the S5/X2 entry's pinned set follows the manifest key state of the last
+  world (three S5 manifest cases leave it, the trust hand-on cases and `probe245` join it);
+  the two dead prior-order entries are removed; the anchors of `keyset-window-authority`,
+  `fix3-f79-valid-revocations` and `record-self-attested-root-notice` follow the changed
+  Python lines.
+- **Defensive code on the Rust side**: the S4 SCC guards R2 and R3 have no witness — since
+  S5/X2 no admission computation evaluates a revocation record, and no generated corpus
+  (directed, rotation, keyset-split) reaches them; they stay as defensive code, documented
+  at their call sites. The S5 guard that keeps a cycle guard's provisional answer out of
+  the memo lost its witness in this revision: every round of the window search clears the
+  memos and settles again, so `rotation-material-from-expired-key-not-memoised` is now
+  pinned by the window search, not by that guard alone (its note says so); the guard stays
+  as defensive code.
+
 ## S5: the revocation layer and the zip symbolic link — 2026-11-18 — DRAFT, UNRELEASED
 
 Decision 2026-11-18 #20 (the founder can overturn every item; rulings S5/X2 and S5/Z are
@@ -60,7 +171,9 @@ conclusion of the frozen candidate set changes and no existing main vector chang
   ladder, takes the governing window from that closure, and settles the admissions again
   under those windows until the closure stops changing. §5.3 already says it
   ("Declarations that are not themselves semantically valid never govern the window or
-  establish trust"); the reference verifier already did it. Embedders of an earlier H1 may
+  establish trust"); the reference verifier already did it for record signatures, but not
+  for the manifest signature, whose key state took the window from every structurally
+  valid declaration (corrected in S5-FIX1, above). Embedders of an earlier H1 may
   have seen a valid declaration where the answer is `E_KEY_UNTRUSTED`, or `E_KEY_EXPIRED`
   from a window no declaration governs.
 

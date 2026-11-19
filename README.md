@@ -46,7 +46,8 @@ Read this before using anything in this repository:
   (decision 2026-11-16 #44) with its revisions S3-FIX1 and S3-FIX2 (decisions 2026-11-17
   #5 and 2026-11-18 #2 and #3), the S4 round on two disagreements in the signature
   layer (decision 2026-11-18 #4) and the S5 round on the revocation layer and the zip
-  symbolic link (decision 2026-11-18 #20): each passes all 824 main vectors and the
+  symbolic link (decision 2026-11-18 #20) with its revision S5-FIX1 (decision 2026-11-19
+  #7): each passes all 838 main vectors and the
   202 candidate regression vectors, and their reports are byte-identical on every case (the
   gate-3 allow list is empty). Passing the same vectors is necessary but not sufficient
   evidence that the format is implementable from the text alone.
