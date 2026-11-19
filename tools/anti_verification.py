@@ -351,7 +351,8 @@ def _build_catalogue() -> None:
            'notice=None,  # ablation: self-attested-root notice suppressed',
            ("key-lifecycle/backdated-container-root",
             "container/self-attested-root-untrusted",
-            "key-lifecycle/declared-human-self-attested-valid")),
+            "key-lifecycle/declared-human-self-attested-valid"),
+           occurrences=2, replace_all=True),
         # ------------------------------------------------------------------------ grants
         _m("grant-revoke-as-authority", "grants.py", "grants.parent.action",
            "accept a weave.grant revoke record as an authorising grant",
@@ -880,10 +881,10 @@ def _build_catalogue() -> None:
            r'if governing_class is not None and governing_class != key_type:',
            'if False:  # ablation: key-class conflict accepted',
            ("key-lifecycle/redeclare-class-conflict",)),
-        _m("keyset-window-authority", "keys.py", "keys.declaration.keyset-authority",
+        _m("keyset-window-authority", "verifier.py", "verifier.windows.keyset-authority",
            "allow a backdated in-context declaration to override the keyset window",
-           r'if current_from_keyset and not new_from_keyset:\n\s*return',
-           'if False:  # ablation: in-context re-declaration may override the keyset window\n            return',
+           r'            if facts is None or facts\[0\] in windows:\n                continue',
+           '            if facts is None:  # ablation: an in-context declaration may override the keyset window\n                continue',
            ("key-lifecycle/redeclare-window-attack",)),
         _m("keyset-revocations", "verifier.py", "verifier.context.keyset-revocations",
            "ignore revocations supplied by the local keyset",
@@ -982,26 +983,6 @@ def _build_catalogue() -> None:
            ("sig/unknown-alg",)),
 
         # ------------------------------------------------------- S1-FIX1 T2/T3/T9/T10/T12/T13/T14/T15/T16
-        _m("key-revocation-prior-order", "keys.py", "keys.revocation.deterministic-order",
-           "ignore the deterministic prior-revocation order for a key.revoked record's signatures",
-           r'        if prior_order is not None:',
-           '        if False:  # ablation: revocation order filter disabled',
-           ("key-lifecycle/mutual-revocation-order-a", "key-lifecycle/mutual-revocation-order-b"),
-           equivalent_reason="S5/X2 (§9.5): every key.revoked record is judged on the ladder, in a "
-           "world whose key state holds only the valid revocations ordered before it (a "
-           "record target that is a revocation likewise), so the per-signature prior-order "
-           "filter never removes a revocation and cannot change any verdict"),
-        _m("key-revocation-prior-order-record", "verifier.py", "verifier.revocation.prior-order",
-           "judge a key.revoked record's signatures without the prior-revocation order (U3)",
-           r'                    prior_order=\(\n                        revocation_prior_order\n                        if envelope\.kind == kinds\.KIND_REVOKED\n                        else None\n                    \),',
-           '                    prior_order=None,  # ablation: no prior-revocation order for revocation records',
-           ("key-lifecycle/self-revocation-after-retirement",
-            "key-lifecycle/backdated-self-compromise-ineffective",
-            "key-lifecycle/revocation-signed-by-retired-key"),
-           equivalent_reason="S5/X2 (§9.5): every key.revoked record is judged on the ladder, in a "
-           "world whose key state holds only the valid revocations ordered before it (a "
-           "record target that is a revocation likewise), so the per-signature prior-order "
-           "filter never removes a revocation and cannot change any verdict"),
         _m("grant-record-depth", "grants.py", "grants.chain.depth-record",
            "count a grant record's own link in its parent-chain depth (T8)",
            r'validate_grant_chain\(parent, context, envelope\.recorded_at, depth=0, seen=frozenset\(\{digest\}\)\)',
@@ -2188,7 +2169,9 @@ def _build_s2_catalogue() -> None:
         _lit("fix3-f79-valid-revocations", "container.py", "fix3.f79.manifest",
              "F79: let every revocation record whose body parses affect the manifest "
              "signature, valid or not",
-             "        if view.verdict == \"valid\" and view.key_revocation is not None:\n",
+             "    manifest_key_state = internal.context.key_state\n",
+             "    manifest_key_state = internal.context.key_state\n"
+             "    for view in internal_record_views:\n"
              "        envelope = view.envelope\n"
              "        if (\n"
              "            view.key_revocation is None\n"
@@ -2197,16 +2180,14 @@ def _build_s2_catalogue() -> None:
              "        ):\n"
              "            try:\n"
              "                body = envelope.body\n"
-             "                state.add_revocation(keys_module.KeyRevocation(\n"
+             "                manifest_key_state.add_revocation(keys_module.KeyRevocation(\n"
              "                    key_id=body[\"key\"], reason=body[\"reason\"],\n"
              "                    effective_at=body[\"effective_at\"],\n"
              "                    effective_at_ms=keys_module._timestamp_ms(body[\"effective_at\"]),\n"
              "                    recorded_at=envelope.recorded_at,\n"
              "                    record_digest=view.digest or \"\"))\n"
              "            except Exception:\n"
-             "                pass\n"
-             "            continue\n"
-             "        if view.verdict == \"valid\" and view.key_revocation is not None:\n",
+             "                pass\n",
              (_KL + "mutual-revocation-order-a-manifest-after-both",
               "container/manifest-sig-invalid-compromise-revocation-not-counted",
               "container/manifest-sig-invalid-compromise-revocation-keeps-unknown-key")),
@@ -2250,7 +2231,9 @@ def _build_s2_catalogue() -> None:
         _lit("fix4-f83-manifest-material", "container.py", "fix4.f83.manifest",
              "F83: verify the manifest signature with material from records that supply "
              "none under §5.3",
-             "            withheld=_records_without_material(internal.views),\n",
+             "            withheld=_records_without_material(\n"
+             "                internal.views, excluded=internal.context.window_excluded\n"
+             "            ),\n",
              "            withheld=frozenset(),\n",
              ("container/manifest-signer-declaration-owner-altered",
               "container/manifest-signer-declaration-key-type-absent",
@@ -2258,7 +2241,11 @@ def _build_s2_catalogue() -> None:
         _lit("fix4-f83-previous-material", "container.py", "fix4.f83.previous",
              "F83: verify a supplied previous's signature with material from a declaration "
              "whose other signature did not pass",
-             "            withheld=_records_without_material(record_views, rotations=False),\n",
+             "            withheld=_records_without_material(\n"
+             "                record_views,\n"
+             "                rotations=False,\n"
+             "                excluded=final_context.window_excluded if final_context is not None else frozenset(),\n"
+             "            ),\n",
              "            withheld=frozenset(),\n",
              ("container/previous-signer-owner-declaration-body-absent",)),
         _lit("fix4-f83-declaration", "container.py", "fix4.f83.manifest",
@@ -2722,6 +2709,40 @@ def _build_s4_catalogue() -> None:
     )
 
 
+#: The S5-FIX1 joint judgement of the keyset and the set in one world (verifier.py).
+_S5_JOINT_WORLD = (
+    "    return _settle_world(\n"
+    "        keyset_views + views,\n"
+    "        rungs,\n"
+    "        verified_timestamps=verified_timestamps,\n"
+    "        timestamp_evidence_present=timestamp_evidence_present,\n"
+    "        revocations=revocations,\n"
+    "    )\n"
+)
+
+
+def _s5_keyset_apart(keyset_revocations: str) -> str:
+    """The keyset settled on its own (no receipts, no set declarations), then held fixed."""
+    return (
+        "    keyset_context = _settle_world(\n"
+        "        keyset_views,\n"
+        "        rungs,\n"
+        "        verified_timestamps=(),\n"
+        "        timestamp_evidence_present=False,\n"
+        "        revocations=%s,\n"
+        "    )\n"
+        "    if not views:\n"
+        "        return keyset_context\n"
+        "    return _settle_world(\n"
+        "        keyset_views + views,\n"
+        "        rungs | frozenset(id(view) for view in keyset_views),\n"
+        "        verified_timestamps=verified_timestamps,\n"
+        "        timestamp_evidence_present=timestamp_evidence_present,\n"
+        "        revocations=revocations,\n"
+        "    )\n" % keyset_revocations
+    )
+
+
 def _build_s5_catalogue() -> None:
     """S5 (decision 2026-11-18 #20): the revocation layer and the zip symbolic link.
 
@@ -2738,17 +2759,11 @@ def _build_s5_catalogue() -> None:
     """
     _add(
         _lit("s5-keyset-without-world-revocations", "verifier.py", "s5.keyset-revocations",
-             "S5/X1: the keyset is judged without the revocations of the ladder world, so a "
-             "container revocation does not reach a keyset declaration (the Python reading "
-             "before the fix)",
-             "        timestamp_evidence_present=False,\n"
-             "        revocations=revocations,\n"
-             "    )\n"
-             "    if not views:\n",
-             "        timestamp_evidence_present=False,\n"
-             "        revocations=(),\n"
-             "    )\n"
-             "    if not views:\n",
+             "S5/X1: the keyset is judged on its own and without the revocations of the "
+             "ladder world, so a container revocation does not reach a keyset declaration "
+             "(the Python reading before the fix)",
+             _S5_JOINT_WORLD,
+             _s5_keyset_apart("()"),
              (_KL + "container-revocation-reaches-keyset-declaration",
               _C + "container-revocation-removes-keyset-manifest-material",
               _KL + "trust-not-handed-on-after-container-revocation",
@@ -2770,16 +2785,17 @@ def _build_s5_catalogue() -> None:
              "cutoff on the key state)",
              "    return worlds, decided\n",
              "    for rung in rungs:\n"
-             "        attempt_record(rung, worlds[0] if id(rung) in keyset_ids else worlds[1])\n"
+             "        attempt_record(rung, worlds)\n"
              "    return worlds, decided\n",
              (_KL + "revocation-judged-before-later-owner-revocation",
-              # Older cases with the same shape: human-2 compromises human-1, and
-              # human-2's keyset declaration is cosigned by its owner human-1, so
-              # with the compromise in force human-2 has no material for the
-              # revocation itself.
-              _C + "manifest-sig-compromised-key-beats-unknown-key",
-              _C + "manifest-sig-compromised-key-before-records-listing",
-              _C + "manifest-sig-compromised-key-only-entry",
+              _KL + "revocation-signer-material-from-earlier-world",
+              # Older cases with the same shape: a later revocation takes the material
+              # of the key that signed an earlier one. Since S5-FIX1 the manifest
+              # signature reads the key state of the last world, which this mutation
+              # does not touch, so of the four manifest cases of S5 only the one whose
+              # records carry the outcome stays red.
+              _KL + "declaration-cosigner-retired-trust-not-handed-on",
+              _KL + "declaration-cosigner-retired-trust-not-handed-on-twice",
               _C + "manifest-sig-untrusted-receipt-keeps-unknown-key"),
              exact_pinned=True),
         _lit("s5-worlds-start-warm", "verifier.py", "s5.fresh-world",

@@ -76,6 +76,10 @@ class _DeclaredContext:
         # The trusted keys of this fake come from records other than the one judged.
         return key_id in self._trusted
 
+    def window_cycle_excluded(self, record_digest: str, source: str) -> bool:
+        # S5-FIX1/W: this fake leaves no declaration undecided.
+        return False
+
     def is_declared_key(self, key_id: str) -> bool:
         return self._material is not None
 

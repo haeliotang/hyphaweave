@@ -121,33 +121,20 @@ def test_compromise_revocation_ignores_claimed_recorded_at() -> None:
     )
 
 
-def test_self_revocation_is_exempt_only_from_its_own_effect() -> None:
-    """U3: R's own effect is excluded by the strict prior-order comparison.
+def test_self_revocation_is_judged_without_its_own_effect() -> None:
+    """U3/S5-X2: R is judged in the ladder world that holds only earlier revocations.
 
-    A self-revocation whose signature is evaluated with ``prior_order`` equal to
-    its own order is not invalidated by itself, so a fresh key's self-revocation
-    is valid evidence.
+    The key state against which a revocation record's signatures are judged
+    holds the valid revocations ordered before it, never the record itself
+    (``verifier._verify_on_ladder``), so a fresh key's self-revocation is
+    valid evidence: its own retirement is simply not in that key state.
     """
-    own_digest = "sha256:" + "04" * 32
     state = keys.KeyState()
-    state.add_revocation(
-        keys.KeyRevocation(
-            key_id=HUMAN_1,
-            reason="retired",
-            effective_at=T1,
-            effective_at_ms=_ms(T1),
-            recorded_at=T2,
-            record_digest=own_digest,
-        )
-    )
-    own_order = (keys.timestamp_sort_key(T2), own_digest)
-    # The strict "<" comparison excludes the record's own revocation, so this
-    # fresh key's self-revocation is valid evidence.
-    state.check_signature_effects(HUMAN_1, T2, prior_order=own_order)
+    state.check_signature_effects(HUMAN_1, T2)
 
 
 def test_already_revoked_key_cannot_emit_valid_self_revocation() -> None:
-    """U3: only *earlier* revocations are excluded from R's own evaluation."""
+    """U3: an earlier valid retirement is in the key state that judges R."""
     state = keys.KeyState()
     retirement = keys.KeyRevocation(
         key_id=HUMAN_1,
@@ -158,11 +145,8 @@ def test_already_revoked_key_cannot_emit_valid_self_revocation() -> None:
         record_digest="sha256:" + "03" * 32,
     )
     state.add_revocation(retirement)
-    self_revocation_order = (keys.timestamp_sort_key(T2), "sha256:" + "04" * 32)
     require_code(
-        lambda: state.check_signature_effects(
-            HUMAN_1, T2, prior_order=self_revocation_order
-        ),
+        lambda: state.check_signature_effects(HUMAN_1, T2),
         "E_KEY_REVOKED",
     )
 
