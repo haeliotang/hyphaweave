@@ -2768,7 +2768,10 @@ def _build_s5_catalogue() -> None:
               _C + "container-revocation-removes-keyset-manifest-material",
               _KL + "trust-not-handed-on-after-container-revocation",
               _KL + "untrusted-declaration-governs-no-window-after-container-revocation",
-              _KL + "mutual-trust-not-kept-from-earlier-world"),
+              _KL + "mutual-trust-not-kept-from-earlier-world",
+              # S5-FIX1/K: the keyset half judged apart also governs keyset windows apart.
+              _KL + "keyset-window-kept-against-wider-container-window",
+              _KL + "keyset-window-kept-against-narrower-container-window"),
              exact_pinned=True),
         _lit("s5-manifest-keys-from-keyset-alone", "container.py", "s5.manifest-keys",
              "S5/X1: the manifest signature keys come from the keyset judged on its own "
@@ -2809,12 +2812,137 @@ def _build_s5_catalogue() -> None:
     )
 
 
+def _build_s5_fix1_catalogue() -> None:
+    """S5-FIX1 (decision 2026-11-19 #7): the first revision of the S5 round.
+
+    Every entry is ``exact_pinned``. Eight turn one Python change of the revision off:
+    the keyset judged apart from the set again, and its revocations judged in the world
+    of the keyset alone (S5-FIX1/X); the window of a keyset key taken from its keyset
+    declaration only while that declaration passes (S5-FIX1/K); the governing windows
+    taken from the outcome of the previous pass instead of a window hypothesis, a cycle of
+    hypotheses accepted at its last phase instead of leaving its declarations undecided,
+    an undecided declaration still supplying the manifest signature's material, and an
+    undecided declaration judged by its cosigners (S5-FIX1/W); and the manifest signer's window taken from every structurally valid
+    declaration (S5-FIX1/M). The ninth decides the §9.5 ladder in descending order: with
+    the per-signature prior-order filter removed, it is the single-point pin of the T9/U3
+    cases (review B low 4). S5-FIX1/R, the Rust side of W and the N_KEY_TOFU source
+    changed the Rust verifier only (reverse-verified there with cp + touch + cmp).
+    """
+    _add(
+        _lit("s5fix1-keyset-judged-apart", "verifier.py", "s5fix1.joint-world",
+             "S5-FIX1/X: the keyset is judged on its own (with the world's revocations) "
+             "and then held fixed, so the set's receipts and declarations do not reach "
+             "keyset signatures (the Python reading before the revision)",
+             _S5_JOINT_WORLD,
+             _s5_keyset_apart("revocations"),
+             (_KL + "receipt-rescues-keyset-owner-cosignature",
+              _C + "receipt-rescues-keyset-manifest-material"),
+             exact_pinned=True),
+        _lit("s5fix1-keyset-rungs-judged-apart", "verifier.py", "s5fix1.joint-world-rungs",
+             "S5-FIX1/X: a keyset revocation is judged in the world of the keyset alone, so "
+             "a key that only the set declares cannot sign it (the Python reading before the "
+             "revision)",
+             "        attempt_record(rung, worlds)\n",
+             "        attempt_record(\n"
+             "            rung,\n"
+             "            worlds\n"
+             "            if rung.loaded.source != \"keyset\"\n"
+             "            else _settle_world(\n"
+             "                keyset_views,\n"
+             "                rung_ids,\n"
+             "                verified_timestamps=(),\n"
+             "                timestamp_evidence_present=False,\n"
+             "                revocations=tuple(revocation for _, revocation in decided),\n"
+             "            ),\n"
+             "        )\n",
+             (_KL + "keyset-revocation-signed-by-container-declared-key",),
+             exact_pinned=True),
+        _lit("s5fix1-ladder-reversed", "verifier.py", "s5fix1.ladder-order",
+             "S5/X2, T9/U3 (§9.5): the revocations are decided in descending instead of "
+             "ascending (recorded_at, digest) order; the single-point pin of the T9/U3 cases "
+             "now that the per-signature prior-order filter is removed",
+             "        (view for view in keyset_views + views if _is_key_revocation(view)), "
+             "key=_ladder_order\n",
+             "        (view for view in keyset_views + views if _is_key_revocation(view)), "
+             "key=_ladder_order, reverse=True\n",
+             (_KL + "mutual-revocation-order-a",
+              _KL + "mutual-revocation-order-b",
+              _KL + "self-revocation-after-retirement",
+              _KL + "backdated-self-compromise-ineffective",
+              _KL + "revocation-signed-by-retired-key",
+              _KL + "mutual-revocation-order-a-manifest-after-both",
+              _KL + "revocation-judged-before-later-owner-revocation"),
+             exact_pinned=True),
+        _lit("s5fix1-keyset-window-while-admitted", "verifier.py", "s5fix1.keyset-window",
+             "S5-FIX1/K: a keyset declaration pins its key's window only while it passes, "
+             "so a container declaration takes the window over once a container "
+             "revocation takes the keyset declaration's material",
+             "            facts = _structural_declaration_window(view)\n"
+             "            if facts is not None:\n"
+             "                windows[facts[0]] = facts[2]\n",
+             "            facts = _structural_declaration_window(view)\n"
+             "            if facts is not None and (\n"
+             "                view.verdict == \"valid\" or view.admitted_declaration is not None\n"
+             "            ):\n"
+             "                windows[facts[0]] = facts[2]\n",
+             (_KL + "keyset-window-kept-against-wider-container-window",
+              _KL + "keyset-window-kept-against-narrower-container-window"),
+             exact_pinned=True),
+        _lit("s5fix1-windows-from-previous-pass", "verifier.py", "s5fix1.window-hypothesis",
+             "S5-FIX1/W: the governing windows come from the declarations valid in the "
+             "previous pass (the Python reading before the revision) instead of the window "
+             "hypothesis",
+             "        self.key_state.windows = self._governing_windows()\n",
+             "        self.key_state.windows = None\n",
+             (_KL + "window-hypothesis-cycle-fails-closed",
+              _C + "manifest-signer-from-undecided-declaration",
+              _KL + "keyset-window-kept-against-wider-container-window",
+              _KL + "keyset-window-kept-against-narrower-container-window"),
+             exact_pinned=True),
+        _lit("s5fix1-cycle-kept-at-last-phase", "verifier.py", "s5fix1.window-cycle",
+             "S5-FIX1/W: a cycle of window hypotheses is accepted at its last phase "
+             "instead of leaving its declarations undecided",
+             "                excluded = excluded | undecided\n"
+             "                break\n",
+             "                return context\n",
+             (_KL + "window-hypothesis-cycle-fails-closed",
+              _C + "manifest-signer-from-undecided-declaration"),
+             exact_pinned=True),
+        _lit("s5fix1-undecided-reported-by-cosigner", "keys.py", "s5fix1.undecided-report",
+             "S5-FIX1/W: an undecided human or organization declaration is judged by its "
+             "cosignatures like any other, so a trusted cosigner makes it valid",
+             "            if context.window_cycle_excluded(record_digest, source) and not signer_rules_deferred:\n",
+             "            if False:  # ablation: undecided declarations judged by their cosigners\n",
+             (_KL + "undecided-declaration-with-trusted-cosigner",),
+             exact_pinned=True),
+        _lit("s5fix1-undecided-material-for-manifest", "container.py", "s5fix1.undecided-material",
+             "S5-FIX1/W: a declaration the window search left undecided still supplies the "
+             "material for the manifest signature when its subject key alone signs it",
+             "            and verifier._declaration_identity(view) in excluded\n",
+             "            and False\n",
+             (_C + "manifest-signer-from-undecided-declaration",),
+             exact_pinned=True),
+        _lit("s5fix1-manifest-window-structural", "container.py", "s5fix1.manifest-window",
+             "S5-FIX1/M: the manifest signer's window comes from every structurally valid "
+             "declaration (the Python reading before the revision)",
+             "    manifest_key_state = internal.context.key_state\n",
+             "    manifest_key_state = internal.context.key_state\n"
+             "    internal.context.window_hypothesis = frozenset(\n"
+             "        verifier._declaration_identity(view) for view in internal_record_views\n"
+             "    )\n"
+             "    manifest_key_state.windows = internal.context._governing_windows()\n",
+             (_C + "manifest-window-from-semantically-valid-declaration",),
+             exact_pinned=True),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
 _build_s3_fix2_catalogue()
 _build_s4_catalogue()
 _build_s5_catalogue()
+_build_s5_fix1_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner
