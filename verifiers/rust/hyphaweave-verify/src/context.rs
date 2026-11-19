@@ -1616,11 +1616,16 @@ impl World {
     /// valid (§5.3): their issue is `None` under the refined trust closure
     /// and they are admitted as material sources. Keyset declarations are
     /// left out: a keyset key's window is its keyset declaration's whatever
-    /// happens (S1).
+    /// happens (S1). So are the declarations the search already left
+    /// undecided: they establish no trust, so they are never semantically
+    /// valid, and leaving them out by construction keeps every cycle's
+    /// undecided set new, so the search ends whatever a single check answers
+    /// (S5-FIX1/W).
     fn semantically_valid_declarations(&mut self) -> BTreeSet<usize> {
         let candidates: Vec<usize> = (0..self.slots.len())
             .filter(|&index| {
                 self.slots[index].source != SlotSource::Keyset
+                    && !self.window_excluded.contains(&index)
                     && self.slots[index].decl.is_some()
                     && self.slots[index].decl_issue == DeclIssue::None
             })
