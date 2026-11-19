@@ -975,7 +975,12 @@ defined here once; §9.1, the kind pages and the registry refer to it. A keyset 
 is never displaced by a container or record-target declaration, however early the latter's
 claimed `recorded_at`: for a keyset key the keyset declaration governs the class and the
 validity window, and context declarations cannot change either [S1] decided (Inceptless
-decision 2026-11-11 #2; S1; T4). Declarations that are not themselves semantically valid
+decision 2026-11-11 #2; S1; T4). That holds whatever the keyset declaration's own outcome:
+a structurally valid keyset declaration that supplies no material or establishes no trust
+(a bad self-signature, or an owner cosignature that a revocation in the container reaches,
+§9.4) still governs its key id's class and window, and a context declaration of the same
+key id, trusted or not, never takes the window over [S5-FIX1/K] decided by principle
+(Inceptless decision 2026-11-19 #7). Declarations that are not themselves semantically valid
 never govern the window or establish trust, and a `weave.key.rotated` record supplies
 key material only when it is semantically valid (which declarations supply material is
 stated in "Material for a signature check" below) [S2-FIX6] decided by principle
@@ -1040,6 +1045,43 @@ have already obtained material this way, starting from the keyset and never assu
 declaration's own outcome — the least fixed point. Two declarations that only cosign each
 other therefore supply no material, neither to each other nor to a manifest signature
 [S2-FIX6] decided by principle (Inceptless decision 2026-11-16 #13).
+
+**Governing windows and semantic validity.** Only a semantically valid declaration governs
+a window, and a signature outside its key's window fails §9.4, so whether a context
+declaration is semantically valid and which declaration governs a window depend on each
+other; on some contexts they keep undoing each other, and on others more than one state
+would be consistent. A verifier decides them together, in every world of the §9.5 ladder,
+by the following computation, whose outcome depends on no iteration bound and on no
+internal computation order [S5-FIX1/W] decided by principle (Inceptless decision
+2026-11-19 #7):
+
+1. A *window hypothesis* H is a set of context declarations (keyset declarations take no
+   part: a keyset key's window is its keyset declaration's). Under H, a key id that the
+   keyset does not declare takes the window of the declaration of it in H that is first in
+   the declaration-resolution order, and has no window when H holds none. Everything else
+   — material, admission, trust and the record verdicts — is the least fixed point of this
+   section under those windows, rooted in the keyset as stated above.
+2. The computation starts from the empty hypothesis; the semantically valid context
+   declarations of the outcome under H are the next hypothesis, until a hypothesis
+   repeats. A hypothesis that its own outcome confirms (the outcome's semantically valid
+   context declarations are exactly H) is a consistent state, and that outcome is the
+   result.
+3. When the sequence instead returns to an earlier hypothesis, the hypotheses it went
+   through since that one form a cycle, and no consistent state is reached. The context
+   declarations that are in some but not all hypotheses of the cycle are *undecided* (fail
+   closed): from then on they supply no material of any kind (the material for the
+   manifest signature, §11.3, and for the previous link, §11.5, included), govern no window
+   and establish no trust, and each is reported as an untrusted declaration under §9.1 rule 4
+   (`unverifiable` `E_KEY_UNTRUSTED`, with `N_SELF_ATTESTED_ROOT_KEY` when its own
+   signature is its only valid one) unless an earlier check fails. The computation then
+   starts again from the empty hypothesis. Each restart leaves at least one more
+   declaration undecided, so the computation ends.
+
+The windows of a key are therefore imposed only once a declaration of it has been
+established, as material is: the outcome is the consistent state that the empty hypothesis
+leads to, and a context whose windows and trust only undo each other leaves its
+declarations without trust. Where more than one state would be consistent, the one reached
+from the empty hypothesis is the result; no other is searched for.
 
 ### 5.4 Agent authorisation: every agent record needs a covering grant
 
@@ -1834,6 +1876,13 @@ requirements:
 `effective_at` MUST be less than or equal to the revocation record's `recorded_at`
 (`E_KEY_REVOKE_EFFECTIVE`, invalid) [E5]. The kind page's signer rules are authoritative
 for counter-signatures (§5.1) [Q30] decided (Inceptless decision 2026-11-10 #34; Q30).
+A key is "declared `human` or `organization`" here only through a `weave.key.declared`
+record that supplies the material its signature is verified against (§5.3): a key whose
+material comes only from a `weave.key.rotated` record has no declared class, whatever the
+rotation's `actor.type` ("a separate declaration publishes the new key's class", §9.2 rule
+4), so a `key-compromise` revocation whose only valid signatures are by such keys is
+`E_KEY_REVOKE_SIGNER` [S5-FIX1/R] (Inceptless decision 2026-11-19 #7; the text above and
+§9.2 already decide it).
 
 ### 9.4 Effects of declarations and revocations
 
@@ -1845,10 +1894,17 @@ also independent of where the **signature** sits: the keyset is part of the veri
 context, so a container revocation reaches the signatures of keyset records exactly as it
 reaches those of container records. A keyset declaration whose owner cosignature (or any
 other signature but its subject key's) fails §9.4 because of a revocation in the container
-supplies no material, governs no window and establishes no trust (§5.3), and a signature
-whose key has no other source is `unverifiable` `E_KEY_UNKNOWN`; a keyset declaration is
-not judged on the keyset alone [S5/X1] (Inceptless decision 2026-11-18 #20; the text
-above and §5.3 already decide it). A
+supplies no material and establishes no trust (§5.3), and a signature whose key has no
+other source is `unverifiable` `E_KEY_UNKNOWN`; the key id's class and window are still
+the keyset declaration's, and a container declaration of the same key id never takes the
+window over (§5.3, S1) [S5/X1] (Inceptless decision 2026-11-18 #20; the text above and
+§5.3 already decide it) [S5-FIX1/K] decided by principle (Inceptless decision 2026-11-19
+#7). A keyset record is not judged on the keyset alone but in the whole verification
+context: the container's declarations supply material for its signatures exactly as for a
+container record's (§5.3), and a receipt over the container's manifest rescues its
+signatures under the three cases below exactly as it rescues a container record's — the
+evidence of the verification context is one, whichever side a signature sits on
+[S5-FIX1/X] decided by principle (Inceptless decision 2026-11-19 #7). A
 revocation record that is not valid — for example one signed by a key that an earlier
 revocation already revoked (§9.5), or one whose signature fails its equation — has no effect
 on any signature, the manifest signature included: for the manifest signature, which
@@ -4281,6 +4337,24 @@ verifier changed).
 |---|---|---|
 | S5/X2 | the key state against which §9.5 judges a revocation R is the whole key state at R's cutoff: material, governing windows and trust are decided with the valid revocations ordered before R only, so a later revocation never removes the material R's signatures are verified against (keyset declarations included); the revocations are decided one at a time in ascending `(recorded_at, record digest)` order, and every other record and the manifest signatures are judged with all valid revocations; a revocation record target is judged against the keyset's earlier revocations | §9.5 |
 | S5/Z | a zip entry is a symbolic link when the file-type bits of the Unix mode in the high half of its external attributes are `S_IFLNK`, whatever host the "version made by" field names | §11.9 |
+
+The following rows are fixed under Inceptless decision **2026-11-19 #7** (the first
+revision of the S5 round, after its two reviews), **decided by principle**; the founder can
+overturn each on its own. Three more corrections of the revision need no ruling, the text
+already deciding them: a key whose material comes only from a rotation record is not
+declared `human` or `organization` for §9.3 (S5-FIX1/R, stated in §9.3; only the Rust
+verifier changed); the manifest signature and a supplied previous container's manifest
+signature are judged with the governing windows of the last world, which only semantically
+valid declarations govern (S5-FIX1/M, the rule of S5/X3; only the Python verifier
+changed); and a key whose keyset declaration supplies no material is accepted through the
+context declaration that does, so its signatures carry `N_KEY_TOFU` (§14.9; only the Rust
+verifier changed).
+
+| ruling | topic | normative location |
+|---|---|---|
+| S5-FIX1/W | governing windows and semantic validity are decided together by a window hypothesis H (context declarations taken as semantically valid for the windows only): starting from the empty H, the semantically valid context declarations of the least fixed point under H's windows are the next H, until an H repeats; an H that its outcome confirms is the result; a cycle leaves the declarations that are in some but not all of its hypotheses undecided — no material (for the manifest signature and the previous link too), no window, no trust, reported `unverifiable` `E_KEY_UNTRUSTED` — and the computation starts again; no iteration bound decides an outcome, and where several states would be consistent the one reached from the empty H is the result | §5.3 |
+| S5-FIX1/K | a structurally valid keyset declaration governs its key id's class and window whatever its own outcome, also when a revocation in the container takes its material; a context declaration of that key id never takes the window over | §5.3, §9.4 |
+| S5-FIX1/X | a keyset record is judged in the whole verification context: container declarations supply material for its signatures, and a trusted receipt over the container's manifest rescues its signatures under §9.4 exactly as it rescues a container record's | §9.4 |
 
 ### A.2 PROVISIONAL implementation shapes
 
