@@ -1504,18 +1504,26 @@ def _reset_view(view: RecordView) -> None:
         setattr(view, item.name, getattr(fresh, item.name))
 
 
-def _semantic_declarations(views: list[RecordView]) -> frozenset[tuple[str, str]]:
+def _semantic_declarations(
+    views: list[RecordView], excluded: frozenset[tuple[str, str]] = frozenset()
+) -> frozenset[tuple[str, str]]:
     """The context declarations of an outcome that are semantically valid (§5.3).
 
     A declaration is semantically valid when every check passes apart from
     the §9.4 effects on its subject key's own signature (S2/F38): its
     reported verdict is ``valid``, or the admission pass admitted it. Keyset
     declarations are left out: a keyset key's window is its keyset
-    declaration's whatever happens (S1).
+    declaration's whatever happens (S1). So are the declarations the search
+    already left undecided (``excluded``): they establish no trust, so they
+    are never semantically valid, and leaving them out by construction keeps
+    every cycle's undecided set new, so the search ends whatever a single
+    check answers (S5-FIX1/W).
     """
     found: set[tuple[str, str]] = set()
     for view in views:
         if view.loaded.source == "keyset" or view.envelope is None:
+            continue
+        if _declaration_identity(view) in excluded:
             continue
         if view.envelope.kind != kinds.KIND_DECLARED:
             continue
@@ -1614,7 +1622,7 @@ def _settle_world(
                 window_hypothesis=hypothesis,
                 window_excluded=excluded,
             )
-            found = _semantic_declarations(attempted)
+            found = _semantic_declarations(attempted, excluded)
             if found == hypothesis:
                 return context
             if found in visited:

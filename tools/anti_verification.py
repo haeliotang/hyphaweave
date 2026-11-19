@@ -2897,7 +2897,8 @@ def _build_s5_fix1_catalogue() -> None:
              (_KL + "window-hypothesis-cycle-fails-closed",
               _C + "manifest-signer-from-undecided-declaration",
               _KL + "keyset-window-kept-against-wider-container-window",
-              _KL + "keyset-window-kept-against-narrower-container-window"),
+              _KL + "keyset-window-kept-against-narrower-container-window",
+              _KL + "undecided-declaration-with-trusted-cosigner"),
              exact_pinned=True),
         _lit("s5fix1-cycle-kept-at-last-phase", "verifier.py", "s5fix1.window-cycle",
              "S5-FIX1/W: a cycle of window hypotheses is accepted at its last phase "
@@ -2906,7 +2907,8 @@ def _build_s5_fix1_catalogue() -> None:
              "                break\n",
              "                return context\n",
              (_KL + "window-hypothesis-cycle-fails-closed",
-              _C + "manifest-signer-from-undecided-declaration"),
+              _C + "manifest-signer-from-undecided-declaration",
+              _KL + "undecided-declaration-with-trusted-cosigner"),
              exact_pinned=True),
         _lit("s5fix1-undecided-reported-by-cosigner", "keys.py", "s5fix1.undecided-report",
              "S5-FIX1/W: an undecided human or organization declaration is judged by its "
