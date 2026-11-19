@@ -73,6 +73,13 @@ changes and no expectation of an existing main vector changes.
   computation. With the trust closure grown from empty (S5-FIX1/W) a declaration whose
   cosigner's material came through a rotation record was forced out this way (rot_3
   `r00056` of review A's rotation generator); the Python verifier already admitted it.
+- Both verifiers leave the declarations the window search has already left undecided out
+  of the next hypothesis by construction (they establish no trust, so they are never
+  semantically valid). Without this the search ended only because every check reported
+  them correctly: under the ablation `keyset-root-gate-always-true` (every human or
+  organization declaration a root) an undecided declaration came back valid, the cycle
+  produced no new undecided declaration and the Python verifier looped on the new
+  window-hypothesis vectors. No outcome changes.
 
 ### Vectors, tests and gates
 
