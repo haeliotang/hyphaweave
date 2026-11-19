@@ -13,10 +13,10 @@
 //! [`crate::context::World::container_cross_checks`]; container-level checks are
 //! in [`crate::container`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::b64;
-use crate::context::{DeclIssue, SigState, World};
+use crate::context::{DeclIssue, MaterialSource, SigState, World};
 use crate::digest;
 use crate::envelope::{
     self, Envelope, ParsedRecord, RecordFile, RefObject, SIGNER_CONSTRAINED_KINDS,
@@ -107,6 +107,10 @@ struct SigFacts {
     states: Vec<SigReportEntry>,
     /// Cryptographically valid signature keys -> declared class (when known).
     valid_keys: BTreeMap<String, Option<String>>,
+    /// Valid signature keys whose material came from a rotation record only:
+    /// a rotation publishes material, not a class (§9.2 rule 4), so such a
+    /// key is not "declared" `human` or `organization` (§9.3; S5-FIX1/R).
+    rotation_only: BTreeSet<String>,
     /// Known-algorithm entries.
     known_count: usize,
     /// Keys with no usable material (undeclared or untrusted declarations).
@@ -131,10 +135,13 @@ impl SigFacts {
         !self.valid_keys.is_empty()
     }
 
+    /// Whether some valid signature was made by a key **declared** with one of
+    /// the `wanted` classes (§9.3): rotation material names no class.
     fn any_valid_of_class(&self, wanted: &[&str]) -> bool {
-        self.valid_keys
-            .values()
-            .any(|class| matches!(class.as_deref(), Some(class) if wanted.contains(&class)))
+        self.valid_keys.iter().any(|(key, class)| {
+            !self.rotation_only.contains(key)
+                && matches!(class.as_deref(), Some(class) if wanted.contains(&class))
+        })
     }
 
     fn class_of(&self, key: &str) -> Option<&str> {
@@ -485,6 +492,7 @@ fn collect_signatures(
     let mut facts = SigFacts {
         states: Vec::new(),
         valid_keys: BTreeMap::new(),
+        rotation_only: BTreeSet::new(),
         known_count: 0,
         unknown_keys: Vec::new(),
         first_invalid: None,
@@ -562,6 +570,9 @@ fn collect_signatures(
                 facts
                     .valid_keys
                     .insert(entry.key.clone(), resolution.key_class.clone());
+                if resolution.material_source == Some(MaterialSource::Rotation) {
+                    facts.rotation_only.insert(entry.key.clone());
+                }
                 facts.states.push(SigReportEntry {
                     key: entry.key.clone(),
                     state: "valid".to_owned(),

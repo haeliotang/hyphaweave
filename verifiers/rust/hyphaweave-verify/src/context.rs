@@ -357,8 +357,17 @@ pub struct World {
     pub(crate) trusted_base: BTreeMap<String, TrustedKey>,
     /// Each slot's declaration issue under [`World::trusted_base`].
     pub(crate) decl_issue_base: Vec<DeclIssue>,
-    /// Set while [`World::refine_trust`] runs.
-    pub(crate) trust_refining: bool,
+    /// Set while [`World::settle_windows`] runs: the admissions are then
+    /// settled by it, round by round, and never started on demand.
+    pub(crate) windows_settling: bool,
+    /// The window hypothesis of [`World::settle_windows`] (S5-FIX1/W): the
+    /// target declarations taken as semantically valid for the governing
+    /// windows (§5.3) while one world is settled.
+    pub(crate) window_hypothesis: BTreeSet<usize>,
+    /// Declarations whose semantic validity no consistent window hypothesis
+    /// decides (S5-FIX1/W): they supply no material, govern no window and
+    /// establish no trust.
+    pub(crate) window_excluded: BTreeSet<usize>,
     /// Keyset declarations' class/window pins by key id (§5.3, T4).
     pub(crate) keyset_pins: BTreeMap<String, KeysetPin>,
     /// Governing class by key id (§5.3, U4).
@@ -417,6 +426,10 @@ pub struct World {
 
 /// Key of [`World::equations`].
 type EquationKey = ([u8; 32], Vec<u8>, Vec<u8>);
+
+/// One state of `World::settle_under_hypothesis`: the trust closure (key id and
+/// source slot) and every slot's declaration issue (S5-FIX1/W).
+type SettleState = (Vec<(String, usize)>, Vec<DeclIssue>);
 
 /// Progress of the admission pass ([`World::settle_admissions`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -485,7 +498,9 @@ impl World {
             trusted: BTreeMap::new(),
             trusted_base: BTreeMap::new(),
             decl_issue_base: Vec::new(),
-            trust_refining: false,
+            windows_settling: false,
+            window_hypothesis: BTreeSet::new(),
+            window_excluded: BTreeSet::new(),
             keyset_pins: BTreeMap::new(),
             governing_class: BTreeMap::new(),
             rotation_candidates: Vec::new(),
@@ -653,6 +668,17 @@ impl World {
         // this record is the root of that cycle and its report is the least
         // fixed point. Key revocations no longer take part in such cycles:
         // they are decided beforehand, in order (`settle_revocations`).
+        //
+        // Defensive code (S5-FIX1, reviews A low 1 and B medium 5): the S4
+        // guards that clear the component flag on entry (R3) and hand it back
+        // to the caller afterwards (R2) have no witness since S5/X2. They
+        // matter only for a record evaluated in the middle of an admission
+        // pass while it settles a strongly connected component; the ladder
+        // keeps revocations out of that path, and the one shape left (a
+        // cosignature whose key has rotation material only) never reached it
+        // with an unsettled member in the directed, rotation and keyset-split
+        // corpora. Removing either changes no vector and no corpus outcome;
+        // they stay so that such a report is never memoised.
         let outer_unknown = std::mem::replace(&mut self.admission_scc_unknown, false);
         let outer_low = std::mem::replace(&mut self.provisional_low, usize::MAX);
         let report = crate::record::evaluate_normalized(self, index);
@@ -1095,15 +1121,26 @@ impl World {
     }
 
     /// Step (4) of [`World::build_trust`]: a trusted key's material comes
-    /// from the keyset when the keyset declares the key id.
+    /// from the keyset when the declaration that made it trusted is a keyset
+    /// record. The closure takes the keyset first, so that is the keyset
+    /// declaration whenever it passes; when it does not (it supplies no
+    /// material, §5.3, S5/X1), the material comes from a context declaration
+    /// and the key is accepted through the context (`N_KEY_TOFU`, §14.9),
+    /// although its window stays the keyset's (S1; S5-FIX1/K).
     fn mark_keyset_material(&mut self) {
-        let pinned: Vec<String> = self.keyset_pins.keys().cloned().collect();
-        for entry in self.trusted.values_mut() {
-            entry.from_keyset = false;
-        }
-        for key in pinned {
+        let sources: Vec<(String, bool)> = self
+            .trusted
+            .iter()
+            .map(|(key, entry)| {
+                (
+                    key.clone(),
+                    self.slots[entry.source].source == SlotSource::Keyset,
+                )
+            })
+            .collect();
+        for (key, from_keyset) in sources {
             if let Some(entry) = self.trusted.get_mut(&key) {
-                entry.from_keyset = true;
+                entry.from_keyset = from_keyset;
             }
         }
     }
@@ -1119,14 +1156,13 @@ impl World {
     /// no material, neither becomes trusted nor makes another declaration of
     /// its key "already trusted", and each declaration's own issue (its
     /// reported §9.1 rule 3/4 outcome) and the trusted material of ordinary
-    /// signatures follow that closure, and so does the governing window
-    /// (`settle_windows` settles the admissions again under it). Admission
-    /// does not read trust directly (a cosignature on a declaration may use
-    /// an untrusted declaration's material, and the same key gives the same
-    /// equation); the keyset's own material keeps the issue of the equation
-    /// closure, as before (`decl_issue_base`).
+    /// signatures follow that closure ([`World::settle_windows`] settles the
+    /// admissions again under it). Admission does not read trust directly (a
+    /// cosignature on a declaration may use an untrusted declaration's
+    /// material, and the same key gives the same equation); the keyset's own
+    /// material keeps the issue of the equation closure, as before
+    /// (`decl_issue_base`).
     fn refine_trust(&mut self) {
-        self.trust_refining = true;
         let candidates: Vec<usize> = (0..self.slots.len())
             .filter(|&index| self.slots[index].decl.is_some())
             .collect();
@@ -1159,7 +1195,6 @@ impl World {
             self.slots[index].decl_issue = self.candidate_issue(index);
         }
         self.mark_keyset_material();
-        self.trust_refining = false;
     }
 
     /// The declaration-resolution order key of a slot.
@@ -1267,10 +1302,15 @@ impl World {
             if !cosigned {
                 return DeclIssue::NotCosigned;
             }
-            if !self.trusted.contains_key(owner) {
+            // S5-FIX1/W (§5.3): a declaration that no consistent window
+            // hypothesis decides establishes no trust.
+            if !self.trusted.contains_key(owner) || self.window_excluded.contains(&index) {
                 return DeclIssue::OwnerUntrusted;
             }
             return DeclIssue::None;
+        }
+        if !is_keyset && self.window_excluded.contains(&index) {
+            return DeclIssue::UntrustedSelfAttested;
         }
         // "Already trusted" means trusted through a record other than this
         // declaration: a declaration never keeps itself trusted (§5.3,
@@ -1323,7 +1363,7 @@ impl World {
             .as_deref()
             .filter(|_| !matches!(decl.class.as_str(), "human" | "organization"))
         {
-            if !self.trusted.contains_key(owner) {
+            if !self.trusted.contains_key(owner) || self.window_excluded.contains(&index) {
                 return Some(e::KEY_UNTRUSTED);
             }
         }
@@ -1484,40 +1524,111 @@ impl World {
             && self.running == 0
             && self.admitting.is_empty()
             && self.exempt_subject.is_none()
+            && !self.windows_settling
         {
-            self.settle_admissions();
-            if !self.trust_refining {
-                self.settle_windows();
-            }
+            self.settle_windows();
         }
     }
 
-    /// S5/X3: the trust closure, the governing windows and the admissions
-    /// of one ladder world, brought to agreement. A window is governed only
-    /// by a semantically valid declaration (§5.3), trusted included, and
-    /// admission reads windows (a cosignature outside its key's window fails
-    /// §9.4), so after the closure is refined (`refine_trust`) the admissions
-    /// are settled again under the windows it gives, until the closure no
-    /// longer changes. The bound is never reached on a context with a fixed
-    /// point; where the windows and the closure keep undoing each other the
-    /// last refinement stands (deterministic, but no least fixed point
-    /// exists there).
+    /// S5/X3, S5-FIX1/W: the trust closure, the governing windows and the
+    /// admissions of one ladder world, brought to agreement by a defined
+    /// computation that no iteration bound, parity or internal order decides.
+    ///
+    /// Only a semantically valid declaration governs a window (§5.3), and a
+    /// cosignature outside its key's window fails §9.4, so windows and
+    /// semantic validity depend on each other. The world is settled under a
+    /// *window hypothesis* H, a set of target declarations taken as
+    /// semantically valid for the windows only: a key id the keyset does not
+    /// declare takes the window of the earliest declaration of it in H
+    /// ([`World::governing_window`]). Under a fixed H every other part of the
+    /// world only grows, so its least fixed point is reached from below
+    /// ([`World::settle_under_hypothesis`]). Starting from the empty
+    /// hypothesis, the semantically valid declarations of each outcome
+    /// become the next hypothesis, until a hypothesis repeats: one that its
+    /// outcome confirms is a consistent state and is the result; a longer
+    /// cycle has no consistent state in reach, so the declarations whose
+    /// semantic validity differs between its hypotheses are excluded (they
+    /// supply no material, govern no window and establish no trust: fail
+    /// closed) and the search starts again from the empty hypothesis. Every
+    /// restart excludes at least one more declaration, so the search ends.
     fn settle_windows(&mut self) {
-        let bound = 2 * self.slots.len() + 3;
-        for round in 0..bound {
-            let before: Vec<DeclIssue> = self.slots.iter().map(|slot| slot.decl_issue).collect();
-            self.refine_trust();
-            let unchanged = self
-                .slots
-                .iter()
-                .map(|slot| slot.decl_issue)
-                .eq(before.iter().copied());
-            if unchanged || round + 1 == bound {
-                return;
+        self.windows_settling = true;
+        self.window_excluded.clear();
+        'search: loop {
+            let mut hypothesis: BTreeSet<usize> = BTreeSet::new();
+            let mut visited: Vec<BTreeSet<usize>> = Vec::new();
+            loop {
+                self.settle_under_hypothesis(&hypothesis);
+                let found = self.semantically_valid_declarations();
+                if found == hypothesis {
+                    break 'search;
+                }
+                if let Some(position) = visited.iter().position(|earlier| *earlier == found) {
+                    let mut cycle: Vec<BTreeSet<usize>> = visited.split_off(position);
+                    cycle.push(hypothesis);
+                    let union: BTreeSet<usize> = cycle.iter().flatten().copied().collect();
+                    let undecided: Vec<usize> = union
+                        .into_iter()
+                        .filter(|index| !cycle.iter().all(|member| member.contains(index)))
+                        .collect();
+                    self.window_excluded.extend(undecided);
+                    continue 'search;
+                }
+                visited.push(std::mem::replace(&mut hypothesis, found));
             }
+        }
+        self.windows_settling = false;
+    }
+
+    /// The least fixed point of one world under the fixed window hypothesis
+    /// `hypothesis` (S5-FIX1/W): the admissions are settled, the trust
+    /// closure is refined over the admitted declarations, and the two repeat
+    /// from an empty trust closure until the closure and every declaration's
+    /// issue repeat a state already reached. With the windows fixed the
+    /// closure only grows, so the repeat is the fixed point; the stop is a
+    /// repeat, never a round count.
+    fn settle_under_hypothesis(&mut self, hypothesis: &BTreeSet<usize>) {
+        self.window_hypothesis = hypothesis.clone();
+        self.trusted.clear();
+        let mut seen: Vec<SettleState> = Vec::new();
+        loop {
             self.reset_memos();
             self.settle_admissions();
+            self.refine_trust();
+            let state = (
+                self.trusted
+                    .iter()
+                    .map(|(key, trusted)| (key.clone(), trusted.source))
+                    .collect::<Vec<_>>(),
+                self.slots
+                    .iter()
+                    .map(|slot| slot.decl_issue)
+                    .collect::<Vec<_>>(),
+            );
+            if seen.contains(&state) {
+                return;
+            }
+            seen.push(state);
         }
+    }
+
+    /// The target declarations of the current outcome that are semantically
+    /// valid (§5.3): their issue is `None` under the refined trust closure
+    /// and they are admitted as material sources. Keyset declarations are
+    /// left out: a keyset key's window is its keyset declaration's whatever
+    /// happens (S1).
+    fn semantically_valid_declarations(&mut self) -> BTreeSet<usize> {
+        let candidates: Vec<usize> = (0..self.slots.len())
+            .filter(|&index| {
+                self.slots[index].source != SlotSource::Keyset
+                    && self.slots[index].decl.is_some()
+                    && self.slots[index].decl_issue == DeclIssue::None
+            })
+            .collect();
+        candidates
+            .into_iter()
+            .filter(|&index| self.declaration_admitted(index))
+            .collect()
     }
 
     /// Settles the §5.3 admission of every declaration slot without
@@ -1618,10 +1729,20 @@ impl World {
             }
             // Only unsettled members kept each other out: none is grounded.
             // A member whose answer was provisional is left for on-demand
-            // computation.
-            for &member in &component {
-                if self.admission_final[member].is_none() && !provisional[member] {
-                    self.admission_final[member] = Some(false);
+            // computation, and then so is every other unsettled member: it
+            // may have been kept out by the provisional one, whose answer is
+            // not known yet, so "none is grounded" does not follow
+            // (S5-FIX1: with the trust closure grown from empty, a cosigner's
+            // declaration could be left provisional while the declaration it
+            // grounds was forced to false).
+            let any_provisional = component
+                .iter()
+                .any(|&member| self.admission_final[member].is_none() && provisional[member]);
+            if !any_provisional {
+                for &member in &component {
+                    if self.admission_final[member].is_none() {
+                        self.admission_final[member] = Some(false);
+                    }
                 }
             }
         }
@@ -1633,6 +1754,10 @@ impl World {
     /// The §5.3 admission of one declaration, computed (see
     /// [`World::declaration_admitted`] for the memo around it).
     fn compute_admission(&mut self, index: usize) -> bool {
+        if self.window_excluded.contains(&index) {
+            // S5-FIX1/W: no consistent window hypothesis decides it.
+            return false;
+        }
         let Some(record) = self.slots[index].record.clone() else {
             return true;
         };
@@ -2040,13 +2165,11 @@ impl World {
     }
 
     /// The governing validity window of a key id (§5.3): the keyset pin,
-    /// else the window of the earliest semantically valid context
-    /// declaration. A declaration that is not semantically valid "governs no
-    /// window": one that §5.3 does not admit (a signature other than the
-    /// subject key's does not pass, §9.4 included), and an untrusted one
-    /// ("an untrusted declaration MUST NOT make any other declaration
-    /// invalid", §9.1 rule 4) (H1-S4). Admission needs §9.4, so this is
-    /// decided where material is used, as admission is (F72).
+    /// else the window of the earliest target declaration of the key in the
+    /// window hypothesis of [`World::settle_windows`] (S5-FIX1/W), which is
+    /// a consistent set of semantically valid declarations once the world is
+    /// settled. A keyset key keeps the window of its keyset declaration even
+    /// when that declaration supplies no material (S1; S5-FIX1/K).
     pub(crate) fn governing_window(
         &mut self,
         key: &str,
@@ -2054,30 +2177,24 @@ impl World {
         if let Some(pin) = self.keyset_pins.get(key) {
             return Some((pin.valid_from, pin.valid_until));
         }
-        let mut candidates: Vec<(OrderKey, usize)> = (0..self.slots.len())
-            .filter(|&index| {
-                self.slots[index].decl_issue == DeclIssue::None
-                    && self.slots[index].decl.is_some()
-                    && self.decl_key(index).as_deref() == Some(key)
-            })
-            .filter_map(|index| self.order_key(index).map(|order| (order, index)))
-            .collect();
-        candidates.sort_by(|left, right| {
-            if order_less(&left.0, &right.0) {
-                std::cmp::Ordering::Less
-            } else if order_less(&right.0, &left.0) {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
+        let mut best: Option<(OrderKey, usize)> = None;
+        for &index in &self.window_hypothesis {
+            if self.decl_key(index).as_deref() != Some(key) || self.slots[index].decl.is_none() {
+                continue;
             }
-        });
-        for (_, index) in candidates {
-            if self.declaration_admitted(index) {
-                let info = self.slots[index].decl.as_ref()?;
-                return Some((info.valid_from, info.valid_until));
+            let Some(order) = self.order_key(index) else {
+                continue;
+            };
+            if best
+                .as_ref()
+                .is_none_or(|(current, _)| order_less(&order, current))
+            {
+                best = Some((order, index));
             }
         }
-        None
+        let (_, index) = best?;
+        let info = self.slots[index].decl.as_ref()?;
+        Some((info.valid_from, info.valid_until))
     }
 
     /// Checks one signature through the context: key resolution, the §3.4
@@ -2155,11 +2272,27 @@ impl World {
         cutoff: Option<&OrderKey>,
     ) -> RevocationState {
         // Reached only through `evaluate` or an admission, both of which
-        // settle the ladder first.
-        debug_assert!(
-            self.revocation_phase != AdmissionPhase::Pending,
-            "the revocation ladder is settled before any key state is read"
-        );
+        // settle the ladder first. Should a path ever read the key state
+        // before that, it fails closed in every build: the key counts as
+        // retired since the earliest instant, so no signature is valid
+        // (S5-FIX1, review B low 3).
+        if self.revocation_phase == AdmissionPhase::Pending {
+            self.settle_revocations_if_clean();
+        }
+        if self.revocation_phase == AdmissionPhase::Pending {
+            return RevocationState {
+                retired_from: Some(Timestamp {
+                    year: 0,
+                    month: 1,
+                    day: 1,
+                    hour: 0,
+                    minute: 0,
+                    second: 0,
+                    millisecond: 0,
+                }),
+                compromised_from: None,
+            };
+        }
         let candidates = self
             .valid_revocations
             .get(key_id)
