@@ -886,7 +886,15 @@ def _build_catalogue() -> None:
            "allow a backdated in-context declaration to override the keyset window",
            r'            if facts is None or facts\[0\] in windows:\n                continue',
            '            if facts is None:  # ablation: an in-context declaration may override the keyset window\n                continue',
-           ("key-lifecycle/redeclare-window-attack",)),
+           ("key-lifecycle/redeclare-window-attack",),
+           # Since S5-FIX2/W a keyset key takes no part in the window choice, so no
+           # hypothesis holds a context declaration of it: the same rule is enforced
+           # where the choice groups are built, and only both removed show it.
+           co_mutations=(
+               ("verifier.py",
+                r'        if facts is None or facts\[0\] in pinned:\n            continue',
+                '        if facts is None:  # co-ablation: keyset keys take part in the window choice\n            continue'),
+           )),
         _m("keyset-revocations", "verifier.py", "verifier.context.keyset-revocations",
            "ignore revocations supplied by the local keyset",
            r'if rung\.verdict == "valid" and rung\.key_revocation is not None:',
