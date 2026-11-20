@@ -267,8 +267,41 @@ def is_canonical_point_encoding(encoding: bytes) -> bool:
     return True
 
 
+#: Outcomes of :func:`verify_signature` by (public key, message, signature):
+#: ``None`` for a valid signature, else the code and detail of the failure.
+_OUTCOMES: dict[tuple[bytes, bytes, bytes], tuple[str, str | None] | None] = {}
+_OUTCOMES_LIMIT = 1 << 16
+
+
 def verify_signature(public_key: bytes, message: bytes, signature: bytes) -> None:
-    """Verify a PureEdDSA Ed25519 signature under the strict profile."""
+    """Verify a PureEdDSA Ed25519 signature under the strict profile.
+
+    The outcome is a function of the three byte strings, and a verifier
+    checks the same signature in every pass of its fixed points and under
+    every window choice (§5.3, S5-FIX2/W), so outcomes are memoised (as H1
+    memoises its equations).
+    """
+    if not all(isinstance(item, (bytes, bytearray)) for item in (public_key, message, signature)):
+        _verify_signature_uncached(public_key, message, signature)
+        return
+    memo_key = (bytes(public_key), bytes(message), bytes(signature))
+    if memo_key in _OUTCOMES:
+        failure = _OUTCOMES[memo_key]
+        if failure is not None:
+            raise WeaveError(failure[0], failure[1])
+        return
+    if len(_OUTCOMES) >= _OUTCOMES_LIMIT:
+        _OUTCOMES.clear()
+    try:
+        _verify_signature_uncached(public_key, message, signature)
+    except WeaveError as error:
+        _OUTCOMES[memo_key] = (error.code, error.detail)
+        raise
+    _OUTCOMES[memo_key] = None
+
+
+def _verify_signature_uncached(public_key: bytes, message: bytes, signature: bytes) -> None:
+    """:func:`verify_signature` without the memo."""
     if not isinstance(public_key, (bytes, bytearray)):
         raise WeaveError("E_SIG_NONCANONICAL_A", "public key must be bytes")
     if not isinstance(signature, (bytes, bytearray)):

@@ -19,6 +19,8 @@ against a :class:`Context` iterated to a deterministic fixed point.
 
 from __future__ import annotations
 
+import functools
+import itertools
 import os
 import stat
 from dataclasses import dataclass, field, fields
@@ -227,16 +229,14 @@ class Context:
         window_excluded: frozenset[tuple[str, str]] = frozenset(),
     ) -> None:
         self.views: list[RecordView] = []
-        #: S5-FIX1/W (§5.3): the context declarations (by
-        #: :func:`_declaration_identity`) taken as semantically valid for the
-        #: governing windows: the window of a key the keyset does not declare
-        #: is the one of the earliest such declaration of the key. The
-        #: verification of a set searches for a hypothesis that the outcome
-        #: confirms (:func:`_settle_world`).
+        #: S5-FIX2/W (§5.3): the window choice under which this context is
+        #: judged, as the context declarations (by :func:`_declaration_identity`)
+        #: naming the chosen windows: the window of a key the keyset does not
+        #: declare is the one of the earliest such declaration of the key. The
+        #: verification of a set tries every choice (:func:`_settle_world`).
         self.window_hypothesis = window_hypothesis
-        #: S5-FIX1/W: declarations whose semantic validity no consistent
-        #: hypothesis decides; they supply no material, govern no window and
-        #: establish no trust.
+        #: S5-FIX2/W: declarations that the window choices leave undecided;
+        #: they supply no material, govern no window and establish no trust.
         self.window_excluded = window_excluded
         #: S5/X2 (§9.5): the valid key revocations of this context, decided one
         #: at a time in ascending ``(recorded_at, record digest)`` order by
@@ -410,7 +410,7 @@ class Context:
         return bool(self._trust_sources.get(key_id, set()) - {own})
 
     def window_cycle_excluded(self, record_digest: str, source: str) -> bool:
-        """S5-FIX1/W: whether the window rule leaves this declaration undecided."""
+        """S5-FIX2/W: whether the window choices leave this declaration undecided."""
         identity = ("keyset" if source == "keyset" else "context", record_digest)
         return identity in self.window_excluded
 
@@ -1513,11 +1513,11 @@ def _semantic_declarations(
     the §9.4 effects on its subject key's own signature (S2/F38): its
     reported verdict is ``valid``, or the admission pass admitted it. Keyset
     declarations are left out: a keyset key's window is its keyset
-    declaration's whatever happens (S1). So are the declarations the search
-    already left undecided (``excluded``): they establish no trust, so they
-    are never semantically valid, and leaving them out by construction keeps
-    every cycle's undecided set new, so the search ends whatever a single
-    check answers (S5-FIX1/W).
+    declaration's whatever happens (S1). So are the declarations already
+    left undecided (``excluded``): they establish no trust, so they are never
+    semantically valid, and leaving them out by construction keeps every
+    round's undecided set new, so :func:`_settle_world` ends whatever a single
+    check answers (S5-FIX1/W, S5-FIX2/W).
     """
     found: set[tuple[str, str]] = set()
     for view in views:
@@ -1534,6 +1534,12 @@ def _semantic_declarations(
     return frozenset(found)
 
 
+#: S5-FIX2/W (§5.3): the largest window choice space a verifier enumerates in
+#: one ladder world. A world whose space is larger leaves every declaration
+#: taking part in the choice undecided (fail closed).
+WINDOW_CHOICE_LIMIT = 4096
+
+
 def _settle_under_hypothesis(
     members: list[RecordView],
     attempted: list[RecordView],
@@ -1543,19 +1549,22 @@ def _settle_under_hypothesis(
     revocations: tuple[KeyRevocation, ...],
     window_hypothesis: frozenset[tuple[str, str]],
     window_excluded: frozenset[tuple[str, str]],
-) -> Context:
-    """The least fixed point of one world under fixed governing windows.
+) -> tuple[Context, bool]:
+    """One world under fixed governing windows: the passes from no outcome (S5-FIX2/W).
 
-    Every attempted record starts from no outcome and the passes repeat until
-    an outcome repeats. With the windows fixed by the hypothesis the key
-    state only grows from pass to pass, so the repeat is the fixed point; the
-    stop is a repeat of the whole outcome, never a pass count, so no
-    iteration bound decides an outcome (S5-FIX1/W). Returns the context the
-    last pass was judged against.
+    Every attempted record starts from no outcome and each pass judges every
+    record against the outcome of the pass before, until an outcome repeats.
+    The passes are not monotone in general (a key that becomes trusted can
+    make a rotation valid that retires it), so the repeat may close a cycle
+    of several outcomes. The world *settles* when the repeated outcome is the
+    one of the pass just before (a fixed point); a longer cycle is an
+    oscillation and leaves the hypothesis unsettled, whatever phase the last
+    pass happens to be in. The stop is a repeat of the whole outcome, never a
+    pass count. Returns the context of the last pass and whether it settled.
     """
     for view in attempted:
         _reset_view(view)
-    seen: set[tuple[Any, ...]] = set()
+    seen: list[tuple[Any, ...]] = []
     while True:
         context = Context(
             verified_timestamps=verified_timestamps,
@@ -1571,8 +1580,98 @@ def _settle_under_hypothesis(
             attempt_record(view, context)
         snapshot = tuple(view.state_signature() for view in attempted)
         if snapshot in seen:
-            return context
-        seen.add(snapshot)
+            return context, snapshot == seen[-1]
+        seen.append(snapshot)
+
+
+def _window_value(view: RecordView) -> Any:
+    """The validity window a declaration names, ``None`` when it names none (S5-FIX2/W).
+
+    A window with neither bound restricts nothing, exactly as no window, so it
+    is the same value; bounds compare as instants.
+    """
+    facts = _structural_declaration_window(view)
+    if facts is None:
+        return None
+    bounds = []
+    for bound in facts[2]:
+        if bound is None:
+            bounds.append(None)
+            continue
+        try:
+            bounds.append((0, timestamp_sort_key(bound)))
+        except ValueError:
+            bounds.append((1, bound))
+    return None if bounds == [None, None] else tuple(bounds)
+
+
+def _window_choice_groups(
+    members: list[RecordView], excluded: frozenset[tuple[str, str]]
+) -> list[list[tuple[tuple[str, str], Any]]]:
+    """The declarations taking part in the window choice, by key id (S5-FIX2/W).
+
+    One group per key id that the keyset does not declare: its §14.1
+    structural context declarations that are not undecided, in
+    declaration-resolution order, each with the window it names
+    (:func:`_window_value`). A keyset key's window is its keyset
+    declaration's (S1, S5-FIX1/K), so it takes no part.
+    """
+    pinned: set[str] = set()
+    for view in members:
+        if view.loaded.source == "keyset":
+            facts = _structural_declaration_window(view)
+            if facts is not None:
+                pinned.add(facts[0])
+    groups: dict[str, list[tuple[Any, tuple[str, str], Any]]] = {}
+    for view in members:
+        if view.loaded.source == "keyset":
+            continue
+        identity = _declaration_identity(view)
+        if identity in excluded:
+            continue
+        facts = _structural_declaration_window(view)
+        if facts is None or facts[0] in pinned:
+            continue
+        groups.setdefault(facts[0], []).append((facts[1], identity, _window_value(view)))
+    return [
+        [(identity, window) for _order, identity, window in sorted(group)]
+        for _key, group in sorted(groups.items())
+    ]
+
+
+def _window_options(
+    group: list[tuple[tuple[str, str], Any]],
+) -> list[tuple[str, str] | None]:
+    """The distinct windows one key id can take, each by its first declaration (S5-FIX2/W).
+
+    ``None`` stands for no window; a declaration naming a window already
+    offered (or none) adds no option, since the outcome depends on the
+    window only.
+    """
+    options: list[tuple[str, str] | None] = [None]
+    offered: list[Any] = [None]
+    for identity, window in group:
+        if window not in offered:
+            offered.append(window)
+            options.append(identity)
+    return options
+
+
+def _window_choice(
+    groups: list[list[tuple[tuple[str, str], Any]]],
+    declarations: frozenset[tuple[str, str]],
+) -> tuple[Any, ...]:
+    """The windows a set of semantically valid declarations gives (S5-FIX2/W).
+
+    For each key id, the window of the first of its declarations in
+    *declarations*; ``None`` when it has none there.
+    """
+    chosen: list[Any] = []
+    for group in groups:
+        chosen.append(
+            next((window for identity, window in group if identity in declarations), None)
+        )
+    return tuple(chosen)
 
 
 def _settle_world(
@@ -1583,7 +1682,7 @@ def _settle_world(
     timestamp_evidence_present: bool,
     revocations: tuple[KeyRevocation, ...],
 ) -> Context:
-    """Every record except the revocation records, under one key state (S5-FIX1/W).
+    """Every record except the revocation records, under one key state (S5-FIX2/W).
 
     ``revocations`` is the set of valid key revocations of this world; the
     revocation records themselves (``rungs``, by ``id()``) are registered for
@@ -1593,45 +1692,101 @@ def _settle_world(
 
     Governing windows and semantic validity depend on each other (§5.3: only
     a semantically valid declaration governs a window, and a cosignature
-    outside its key's window fails §9.4). The world is therefore settled
-    under a *window hypothesis* H, a set of context declarations taken as
-    semantically valid for the windows only: every key id the keyset does
-    not declare takes the window of the earliest declaration of it in H.
-    Starting from the empty hypothesis (no context window), each outcome's
-    semantically valid declarations become the next hypothesis, until a
-    hypothesis repeats. A hypothesis that its own outcome confirms is a
-    consistent state and is the result. A longer cycle has no consistent
-    state in reach: the declarations whose semantic validity differs between
-    the hypotheses of the cycle are excluded — they supply no material,
-    govern no window and establish no trust (fail closed) — and the search
-    starts again from the empty hypothesis with them excluded. Each restart
-    excludes at least one more declaration, so the search ends.
+    outside its key's window fails §9.4). A *window choice* gives every key id
+    the keyset does not declare either no window or the window one of its
+    context declarations names (:func:`_window_choice_groups`,
+    :func:`_window_options`). A choice is *consistent* when the world
+    settles under it (:func:`_settle_under_hypothesis`) and, for every such
+    key id, the first of its semantically valid context declarations in the
+    settled outcome names the chosen window (none when it has none). Every
+    choice is tried, so the result never depends on a starting point, an
+    order or a bound on the passes:
+
+    - exactly one consistent choice: its outcome is the result;
+    - several: the declarations semantically valid in some but not all of
+      their outcomes are left undecided;
+    - none: the declarations semantically valid in some but not all of the
+      settled outcomes of every choice are left undecided; when there are
+      none such, the declarations of every key id with more than one option,
+      then every declaration taking part in the choice, and when no
+      declaration takes part (the world oscillates whatever the windows),
+      every declaration;
+    - more choices than :data:`WINDOW_CHOICE_LIMIT`: every declaration
+      taking part in the choice is left undecided.
+
+    An undecided declaration supplies no material, governs no window and
+    establishes no trust (fail closed), and the choice is made again without
+    it. Each round leaves at least one more declaration undecided, so the
+    computation ends.
     """
     attempted = [view for view in members if id(view) not in rungs]
     excluded: frozenset[tuple[str, str]] = frozenset()
+    settle = functools.partial(
+        _settle_under_hypothesis,
+        members,
+        attempted,
+        verified_timestamps=verified_timestamps,
+        timestamp_evidence_present=timestamp_evidence_present,
+        revocations=revocations,
+    )
     while True:
-        hypothesis: frozenset[tuple[str, str]] = frozenset()
-        visited: list[frozenset[tuple[str, str]]] = []
-        while True:
-            context = _settle_under_hypothesis(
-                members,
-                attempted,
-                verified_timestamps=verified_timestamps,
-                timestamp_evidence_present=timestamp_evidence_present,
-                revocations=revocations,
-                window_hypothesis=hypothesis,
-                window_excluded=excluded,
-            )
+        groups = _window_choice_groups(members, excluded)
+        taking_part = frozenset(identity for group in groups for identity, _window in group)
+        options = [_window_options(group) for group in groups]
+        size = 1
+        for option in options:
+            size *= len(option)
+        if size > WINDOW_CHOICE_LIMIT:
+            excluded = excluded | taking_part
+            continue
+        windows = {identity: window for group in groups for identity, window in group}
+        consistent: list[tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str]]]] = []
+        settled_outcomes: list[frozenset[tuple[str, str]]] = []
+        context: Context | None = None
+        for picks in itertools.product(*options):
+            hypothesis = frozenset(identity for identity in picks if identity is not None)
+            context, settled = settle(window_hypothesis=hypothesis, window_excluded=excluded)
+            if not settled:
+                continue
             found = _semantic_declarations(attempted, excluded)
-            if found == hypothesis:
-                return context
-            if found in visited:
-                cycle = visited[visited.index(found):] + [hypothesis]
-                undecided = frozenset().union(*cycle) - frozenset.intersection(*cycle)
-                excluded = excluded | undecided
-                break
-            visited.append(hypothesis)
-            hypothesis = found
+            settled_outcomes.append(found)
+            chosen = tuple(None if pick is None else windows[pick] for pick in picks)
+            if _window_choice(groups, found) == chosen:
+                consistent.append((hypothesis, found))
+        if len(consistent) == 1:
+            context, _settled = settle(
+                window_hypothesis=consistent[0][0], window_excluded=excluded
+            )
+            return context
+        outcomes = [found for _hypothesis, found in consistent] or settled_outcomes
+        undecided = (
+            frozenset().union(*outcomes) - frozenset.intersection(*outcomes)
+            if outcomes
+            else frozenset()
+        )
+        if not undecided:
+            # The declarations of the key ids with a choice to make (S5-FIX2/W):
+            # a key id with one option takes part in no disagreement.
+            undecided = frozenset(
+                identity
+                for group, option in zip(groups, options)
+                if len(option) > 1
+                for identity, _window in group
+            )
+        if not undecided:
+            undecided = taking_part
+        if not undecided:
+            undecided = frozenset(
+                _declaration_identity(view)
+                for view in members
+                if _structural_declaration_class(view) is not None
+            ) - excluded
+        if not undecided:
+            # Unreachable: with every declaration undecided no declaration
+            # supplies material, so the world settles.
+            assert context is not None
+            return context
+        excluded = excluded | undecided
 
 
 def _settle_worlds(

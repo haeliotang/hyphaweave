@@ -2814,17 +2814,19 @@ def _build_s5_catalogue() -> None:
 
 
 def _build_s5_fix1_catalogue() -> None:
-    """S5-FIX1 (decision 2026-11-19 #7): the first revision of the S5 round.
+    """S5-FIX1 (decision 2026-11-19 #7 (10:20)): the first revision of the S5 round.
 
-    Every entry is ``exact_pinned``. Eight turn one Python change of the revision off:
+    Every entry is ``exact_pinned``. Eight turned one Python change of the revision off
+    (seven since S5-FIX2):
     the keyset judged apart from the set again, and its revocations judged in the world
     of the keyset alone (S5-FIX1/X); the window of a keyset key taken from its keyset
     declaration only while that declaration passes (S5-FIX1/K); the governing windows
     taken from the outcome of the previous pass instead of a window hypothesis, a cycle of
-    hypotheses accepted at its last phase instead of leaving its declarations undecided,
-    an undecided declaration still supplying the manifest signature's material, and an
-    undecided declaration judged by its cosigners (S5-FIX1/W); and the manifest signer's window taken from every structurally valid
-    declaration (S5-FIX1/M). The ninth decides the §9.5 ladder in descending order: with
+    hypotheses accepted at its last phase instead of leaving its declarations undecided
+    (removed with S5-FIX1/W's search in S5-FIX2), an undecided declaration still supplying
+    the manifest signature's material, and an undecided declaration judged by its
+    cosigners (S5-FIX1/W); and the manifest signer's window taken from every structurally
+    valid declaration (S5-FIX1/M). One more decides the §9.5 ladder in descending order: with
     the per-signature prior-order filter removed, it is the single-point pin of the T9/U3
     cases (review B low 4). S5-FIX1/R, the Rust side of W and the N_KEY_TOFU source
     changed the Rust verifier only (reverse-verified there with cp + touch + cmp).
@@ -2886,8 +2888,10 @@ def _build_s5_fix1_catalogue() -> None:
              "                view.verdict == \"valid\" or view.admitted_declaration is not None\n"
              "            ):\n"
              "                windows[facts[0]] = facts[2]\n",
-             (_KL + "keyset-window-kept-against-wider-container-window",
-              _KL + "keyset-window-kept-against-narrower-container-window"),
+             # Since S5-FIX2/W a key the keyset declares takes no part in the window
+             # choice, so the container declaration never reaches the hypothesis: only
+             # the wider container window still shows.
+             (_KL + "keyset-window-kept-against-wider-container-window",),
              exact_pinned=True),
         _lit("s5fix1-windows-from-previous-pass", "verifier.py", "s5fix1.window-hypothesis",
              "S5-FIX1/W: the governing windows come from the declarations valid in the "
@@ -2895,20 +2899,10 @@ def _build_s5_fix1_catalogue() -> None:
              "hypothesis",
              "        self.key_state.windows = self._governing_windows()\n",
              "        self.key_state.windows = None\n",
-             (_KL + "window-hypothesis-cycle-fails-closed",
-              _C + "manifest-signer-from-undecided-declaration",
-              _KL + "keyset-window-kept-against-wider-container-window",
+             # Since S5-FIX2/W the cycle cases fail closed through the window choices
+             # whatever windows the passes use, so they leave this entry.
+             (_KL + "keyset-window-kept-against-wider-container-window",
               _KL + "keyset-window-kept-against-narrower-container-window",
-              _KL + "undecided-declaration-with-trusted-cosigner"),
-             exact_pinned=True),
-        _lit("s5fix1-cycle-kept-at-last-phase", "verifier.py", "s5fix1.window-cycle",
-             "S5-FIX1/W: a cycle of window hypotheses is accepted at its last phase "
-             "instead of leaving its declarations undecided",
-             "                excluded = excluded | undecided\n"
-             "                break\n",
-             "                return context\n",
-             (_KL + "window-hypothesis-cycle-fails-closed",
-              _C + "manifest-signer-from-undecided-declaration",
               _KL + "undecided-declaration-with-trusted-cosigner"),
              exact_pinned=True),
         _lit("s5fix1-undecided-reported-by-cosigner", "keys.py", "s5fix1.undecided-report",
@@ -2916,7 +2910,10 @@ def _build_s5_fix1_catalogue() -> None:
              "cosignatures like any other, so a trusted cosigner makes it valid",
              "            if context.window_cycle_excluded(record_digest, source) and not signer_rules_deferred:\n",
              "            if False:  # ablation: undecided declarations judged by their cosigners\n",
-             (_KL + "undecided-declaration-with-trusted-cosigner",),
+             (_KL + "undecided-declaration-with-trusted-cosigner",
+              _KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-choice-limit-fails-closed"),
              exact_pinned=True),
         _lit("s5fix1-undecided-material-for-manifest", "container.py", "s5fix1.undecided-material",
              "S5-FIX1/W: a declaration the window search left undecided still supplies the "
@@ -2939,6 +2936,125 @@ def _build_s5_fix1_catalogue() -> None:
     )
 
 
+def _build_s5_fix2_catalogue() -> None:
+    """S5-FIX2 (decision 2026-11-20 #10): the second revision of the S5 round.
+
+    The window search of S5-FIX1/W is replaced by trying every window choice (S5-FIX2/W);
+    its entry ``s5fix1-cycle-kept-at-last-phase`` went with it. Each entry turns one part of
+    the new rule off in the Python verifier: several consistent choices resolved by taking
+    the first, no consistent choice resolved by keeping the last one tried, the
+    declarations left undecided when none is consistent widened to every declaration of a
+    key id with a choice, the last fallback widened to every declaration taking part, the
+    choice limit ignored, an oscillation taken as settled, and the choices offered per
+    declaration instead of per distinct window. The Rust side is reverse-verified at its
+    call sites (cp + touch + cmp).
+    """
+    _add(
+        _lit("s5fix2-several-consistent-take-first", "verifier.py", "s5fix2.several",
+             "S5-FIX2/W: with several consistent window choices the first one tried is the "
+             "result, instead of leaving what they disagree on undecided",
+             "        if len(consistent) == 1:\n",
+             "        if len(consistent) >= 1:\n",
+             (_KL + "window-two-consistent-states-fail-closed",),
+             exact_pinned=True),
+        _lit("s5fix2-none-consistent-keep-last", "verifier.py", "s5fix2.none",
+             "S5-FIX2/W: with no consistent window choice the outcome of the last choice "
+             "tried is the result, instead of leaving declarations undecided",
+             "        outcomes = [found for _hypothesis, found in consistent] or settled_outcomes\n",
+             "        if not consistent:\n"
+             "            return context  # ablation: no consistent choice, last one kept\n"
+             "        outcomes = [found for _hypothesis, found in consistent] or settled_outcomes\n",
+             (_KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-hypothesis-cycle-fails-closed",
+              _KL + "undecided-declaration-with-trusted-cosigner",
+              _C + "manifest-signer-from-undecided-declaration"),
+             exact_pinned=True),
+        _lit("s5fix2-none-consistent-every-choosing-key", "verifier.py", "s5fix2.none-scope",
+             "S5-FIX2/W: with no consistent window choice every declaration of a key id with a "
+             "choice to make is left undecided, not only those valid in some but not all settled "
+             "outcomes",
+             "        outcomes = [found for _hypothesis, found in consistent] or settled_outcomes\n",
+             "        outcomes = [found for _hypothesis, found in consistent]\n",
+             (_KL + "undecided-declaration-with-trusted-cosigner",),
+             exact_pinned=True),
+        _lit("s5fix2-fallback-every-taking-part", "verifier.py", "s5fix2.none-fallback",
+             "S5-FIX2/W: with no consistent window choice and no disagreement among the settled "
+             "outcomes, every declaration taking part is left undecided, a key id with one "
+             "option included",
+             "                if len(option) > 1\n",
+             "                if True  # ablation: key ids with one option too\n",
+             (),
+             equivalent_reason="the Python verifier reaches this fallback only when no choice is "
+             "consistent and every settled outcome is the same, and then the choice that the "
+             "common outcome confirms is consistent unless it does not settle: so only an "
+             "oscillating choice leads here, and no input known makes the Python passes "
+             "oscillate (the probe counts the fallback 0 times on the vectors and on the "
+             "directed, keyset-split and rotation corpora, S5-FIX2 report); H1 reaches it on "
+             "key-lifecycle/window-oscillation-key-without-choice-kept, where its call site is "
+             "reverse-verified"),
+        _lit("s5fix2-choice-limit-ignored", "verifier.py", "s5fix2.limit",
+             "S5-FIX2/W: every window choice is tried however many there are",
+             "        if size > WINDOW_CHOICE_LIMIT:\n",
+             "        if False:  # ablation: WINDOW_CHOICE_LIMIT ignored\n",
+             (_KL + "window-choice-limit-fails-closed",),
+             exact_pinned=True),
+        _lit("s5fix2-oscillation-settled", "verifier.py", "s5fix2.oscillation",
+             "S5-FIX2/W: a cycle of several outcomes under a window choice is taken as "
+             "settled at the phase the passes stopped in",
+             "            return context, snapshot == seen[-1]\n",
+             "            return context, True  # ablation: an oscillation counts as settled\n",
+             (),
+             equivalent_reason="no input known makes the Python passes oscillate: the probe "
+             "counts no oscillating window choice on the vectors or on the directed, keyset-split "
+             "and rotation corpora (S5-FIX2 report); H1's passes do oscillate on "
+             "key-lifecycle/window-oscillation-fails-closed, where its call site is "
+             "reverse-verified, and the Python verifier reaches the same outcome there through a "
+             "settled choice"),
+        _lit("s5fix2-search-from-no-window", "verifier.py", "s5fix2.every-choice",
+             "S5-FIX2/W: only the choices reached from no window are tried, each next choice "
+             "taken from the previous outcome (the S5-FIX1 search), instead of every choice",
+             "        for picks in itertools.product(*options):\n"
+             "            hypothesis = frozenset(identity for identity in picks if identity is not None)\n"
+             "            context, settled = settle(window_hypothesis=hypothesis, window_excluded=excluded)\n"
+             "            if not settled:\n"
+             "                continue\n"
+             "            found = _semantic_declarations(attempted, excluded)\n"
+             "            settled_outcomes.append(found)\n"
+             "            chosen = tuple(None if pick is None else windows[pick] for pick in picks)\n"
+             "            if _window_choice(groups, found) == chosen:\n"
+             "                consistent.append((hypothesis, found))\n",
+             "        picks = tuple(None for _option in options)\n"
+             "        visited_picks: list[Any] = []\n"
+             "        while picks not in visited_picks:  # ablation: the S5-FIX1 search\n"
+             "            visited_picks.append(picks)\n"
+             "            hypothesis = frozenset(identity for identity in picks if identity is not None)\n"
+             "            context, settled = settle(window_hypothesis=hypothesis, window_excluded=excluded)\n"
+             "            if not settled:\n"
+             "                break\n"
+             "            found = _semantic_declarations(attempted, excluded)\n"
+             "            settled_outcomes.append(found)\n"
+             "            chosen = tuple(None if pick is None else windows[pick] for pick in picks)\n"
+             "            following = _window_choice(groups, found)\n"
+             "            if following == chosen:\n"
+             "                consistent.append((hypothesis, found))\n"
+             "                break\n"
+             "            picks = tuple(\n"
+             "                next((i for i in option if i is not None and windows[i] == w), None)\n"
+             "                for option, w in zip(options, following)\n"
+             "            )\n",
+             (_KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "window-two-consistent-states-fail-closed"),
+             exact_pinned=True),
+        _lit("s5fix2-choices-per-declaration", "verifier.py", "s5fix2.distinct-windows",
+             "S5-FIX2/W: a key's choices are one per declaration rather than one per distinct "
+             "window, so two choices with the same windows both count as consistent",
+             "        if window not in offered:\n",
+             "        if True:  # ablation: one choice per declaration\n",
+             (_C + "l0-with-chain", _C + "manifest-context-trusted-tofu")),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
@@ -2946,6 +3062,7 @@ _build_s3_fix2_catalogue()
 _build_s4_catalogue()
 _build_s5_catalogue()
 _build_s5_fix1_catalogue()
+_build_s5_fix2_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner
