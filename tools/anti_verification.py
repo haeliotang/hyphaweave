@@ -47,6 +47,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -108,7 +109,7 @@ class MutationResult:
     report_verdict: str | None = None
     mismatched_cases: int = 0
     mismatched_case_ids: tuple[str, ...] = ()
-    kill_kind: str = ""  # "mismatch" only: a crash is a catalogue error (V2d)
+    kill_kind: str = ""  # "mismatch" or "timeout": a crash is a catalogue error (V2d)
 
 
 #: Curated mutation catalogue.  ``check`` groups mutations by verifier check class;
@@ -3077,6 +3078,35 @@ def imported_file(env: dict[str, str]) -> str:
     return proc.stdout.strip()
 
 
+#: Wall-clock limit of one mutant's vector run, in seconds (S5-FIX2, review A low 4). An
+#: ablation can make a fixed point loop for ever; such a mutant is killed (its process
+#: group) and counted as killed by timeout, so one mutant never hangs the gate.
+MUTATION_TIMEOUT = 1800
+
+
+def _run_mutant_vectors(argv: list[str], env: dict[str, str]) -> subprocess.CompletedProcess | None:
+    """Run a mutant's vector suite; ``None`` when it outlives :data:`MUTATION_TIMEOUT`."""
+    proc = subprocess.Popen(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=str(REPO),
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=MUTATION_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
+        return None
+    return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
+
+
 def run_mutation(mutation: Mutation, suite: Path) -> MutationResult:
     mutant_dir = MUTANT_ROOT / mutation.id
     try:
@@ -3090,7 +3120,16 @@ def run_mutation(mutation: Mutation, suite: Path) -> MutationResult:
                 % (resolved, str(mutant_dir))
             )
         argv = [PYTHON, "-m", "hyphaweave_verify.cli", "--test-hooks", "vectors", str(suite)]
-        proc = subprocess.run(argv, capture_output=True, text=True, cwd=str(REPO), env=env)
+        completed = _run_mutant_vectors(argv, env)
+        if completed is None:
+            return MutationResult(
+                mutation,
+                "killed",
+                detail="killed-by-timeout: no report within %d s" % MUTATION_TIMEOUT,
+                imported_file=resolved,
+                kill_kind="timeout",
+            )
+        proc = completed
         report = None
         if proc.stdout.strip():
             try:
@@ -3194,7 +3233,17 @@ def _run_combined(mutation: Mutation, suite: Path) -> MutationResult | None:
         env = mutant_env(combined_dir)
         resolved = imported_file(env)
         argv = [PYTHON, "-m", "hyphaweave_verify.cli", "--test-hooks", "vectors", str(suite)]
-        proc = subprocess.run(argv, capture_output=True, text=True, cwd=str(REPO), env=env)
+        completed = _run_mutant_vectors(argv, env)
+        if completed is None:
+            return MutationResult(
+                mutation,
+                "redundant",
+                detail="the site and its co-sites disabled together: killed-by-timeout, no "
+                "report within %d s" % MUTATION_TIMEOUT,
+                imported_file=resolved,
+                kill_kind="timeout",
+            )
+        proc = completed
         report = None
         if proc.stdout.strip():
             try:
@@ -3251,6 +3300,7 @@ def pytest_on_survivor(result: MutationResult) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global MUTATION_TIMEOUT
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -3263,7 +3313,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pytest-survivors", action="store_true", help="run pytest on survivors")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep mutant directories on success")
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=MUTATION_TIMEOUT,
+        help="seconds one mutant's vector run may take before it is killed "
+        "(counted as killed by timeout)",
+    )
     args = parser.parse_args(argv)
+    MUTATION_TIMEOUT = args.timeout
 
     if not PACKAGE_DIR.is_dir():
         fail("verifier package not found at %s" % PACKAGE_DIR)
@@ -3355,6 +3413,8 @@ def main(argv: list[str] | None = None) -> int:
         "catalogue_size": len(selected),
         "killed": len(killed),
         "killed_by_mismatch": len([item for item in killed if item.kill_kind == "mismatch"]),
+        "killed_by_timeout": len([item for item in killed if item.kill_kind == "timeout"]),
+        "timeout_seconds": MUTATION_TIMEOUT,
         "killed_by_crash": 0,  # V2d: a crash is a catalogue error, never a kill
         "survivors": len(survivors),
         "unpinned_survivors": len(unpinned),
@@ -3391,14 +3451,18 @@ def main(argv: list[str] | None = None) -> int:
 
     print()
     killed_clean = [item for item in killed if item.kill_kind == "mismatch"]
+    killed_timeout = [item for item in killed if item.kill_kind == "timeout"]
     print(
-        "source ablation: %d mutations, %d killed (%d by mismatch; crashes are catalogue errors), %d survivors "
-        "(%d unpinned, %d documented equivalent), %d documented redundant, %d catalogue errors"
+        "source ablation: %d mutations, %d killed (%d by mismatch, %d by timeout of %d s; crashes "
+        "are catalogue errors), %d survivors (%d unpinned, %d documented equivalent), %d "
+        "documented redundant, %d catalogue errors"
         % (
-            len(selected), len(killed), len(killed_clean), len(survivors),
-            len(unpinned), len(equivalents), len(redundant), len(errors),
+            len(selected), len(killed), len(killed_clean), len(killed_timeout), MUTATION_TIMEOUT,
+            len(survivors), len(unpinned), len(equivalents), len(redundant), len(errors),
         )
     )
+    for item in killed_timeout:
+        print("  KILLED-BY-TIMEOUT %s: %s" % (item.mutation.id, item.detail))
     for item in errors:
         print("  CATALOGUE ERROR %s: %s" % (item.mutation.id, item.detail))
     for item in equivalents:
