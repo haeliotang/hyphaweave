@@ -360,13 +360,13 @@ pub struct World {
     /// Set while [`World::settle_windows`] runs: the admissions are then
     /// settled by it, round by round, and never started on demand.
     pub(crate) windows_settling: bool,
-    /// The window hypothesis of [`World::settle_windows`] (S5-FIX1/W): the
-    /// target declarations taken as semantically valid for the governing
-    /// windows (§5.3) while one world is settled.
+    /// The window choice of [`World::settle_windows`] (S5-FIX2/W) under which
+    /// one world is settled, as a window hypothesis: the target declarations
+    /// whose windows are chosen, the first declaration naming each chosen
+    /// window (§5.3).
     pub(crate) window_hypothesis: BTreeSet<usize>,
-    /// Declarations whose semantic validity no consistent window hypothesis
-    /// decides (S5-FIX1/W): they supply no material, govern no window and
-    /// establish no trust.
+    /// Declarations that the window choices leave undecided (S5-FIX2/W): they
+    /// supply no material, govern no window and establish no trust.
     pub(crate) window_excluded: BTreeSet<usize>,
     /// Keyset declarations' class/window pins by key id (§5.3, T4).
     pub(crate) keyset_pins: BTreeMap<String, KeysetPin>,
@@ -428,7 +428,7 @@ pub struct World {
 type EquationKey = ([u8; 32], Vec<u8>, Vec<u8>);
 
 /// One state of `World::settle_under_hypothesis`: the trust closure (key id and
-/// source slot) and every slot's declaration issue (S5-FIX1/W).
+/// source slot) and every slot's declaration issue (S5-FIX2/W).
 type SettleState = (Vec<(String, usize)>, Vec<DeclIssue>);
 
 /// Progress of the admission pass ([`World::settle_admissions`]).
@@ -669,16 +669,24 @@ impl World {
         // fixed point. Key revocations no longer take part in such cycles:
         // they are decided beforehand, in order (`settle_revocations`).
         //
-        // Defensive code (S5-FIX1, reviews A low 1 and B medium 5): the S4
-        // guards that clear the component flag on entry (R3) and hand it back
-        // to the caller afterwards (R2) have no witness since S5/X2. They
-        // matter only for a record evaluated in the middle of an admission
-        // pass while it settles a strongly connected component; the ladder
-        // keeps revocations out of that path, and the one shape left (a
-        // cosignature whose key has rotation material only) never reached it
-        // with an unsettled member in the directed, rotation and keyset-split
-        // corpora. Removing either changes no vector and no corpus outcome;
-        // they stay so that such a report is never memoised.
+        // Defensive code (S5-FIX1 and S5-FIX2; reviews A low 1, 2 and 5, B
+        // low 1): three guards here are reached but have no witness, so
+        // removing one changes no vector and no outcome on the directed,
+        // keyset-split and rotation corpora (S5-FIX2 probes and mutants).
+        // - The S4 guards that clear the component flag on entry (R3) and
+        //   hand it back to the caller afterwards (R2): a record evaluated in
+        //   the middle of an admission pass that settles a strongly connected
+        //   component finds the flag set (in rotation corpora only, a
+        //   cosignature whose key has rotation material only), but its own
+        //   evaluation never reads an unsettled member since the S5/X2
+        //   ladder keeps revocations out of that path.
+        // - Not memoising a report that read a cycle guard's provisional
+        //   answer (L3, the `low < depth` part of `tentative`): reached on
+        //   vectors and corpora; it lost its last witness in S5-FIX1, when
+        //   every round of the window computation began to clear the memos
+        //   (vector `key-lifecycle/rotation-material-from-expired-key-not-memoised`
+        //   keeps the case).
+        // They stay so that a provisional report is never memoised.
         let outer_unknown = std::mem::replace(&mut self.admission_scc_unknown, false);
         let outer_low = std::mem::replace(&mut self.provisional_low, usize::MAX);
         let report = crate::record::evaluate_normalized(self, index);
@@ -1530,64 +1538,194 @@ impl World {
         }
     }
 
-    /// S5/X3, S5-FIX1/W: the trust closure, the governing windows and the
+    /// S5/X3, S5-FIX2/W: the trust closure, the governing windows and the
     /// admissions of one ladder world, brought to agreement by a defined
-    /// computation that no iteration bound, parity or internal order decides.
+    /// computation that no iteration bound, parity, starting point or
+    /// internal order decides.
     ///
     /// Only a semantically valid declaration governs a window (§5.3), and a
     /// cosignature outside its key's window fails §9.4, so windows and
-    /// semantic validity depend on each other. The world is settled under a
-    /// *window hypothesis* H, a set of target declarations taken as
-    /// semantically valid for the windows only: a key id the keyset does not
-    /// declare takes the window of the earliest declaration of it in H
-    /// ([`World::governing_window`]). Under a fixed H every other part of the
-    /// world only grows, so its least fixed point is reached from below
-    /// ([`World::settle_under_hypothesis`]). Starting from the empty
-    /// hypothesis, the semantically valid declarations of each outcome
-    /// become the next hypothesis, until a hypothesis repeats: one that its
-    /// outcome confirms is a consistent state and is the result; a longer
-    /// cycle has no consistent state in reach, so the declarations whose
-    /// semantic validity differs between its hypotheses are excluded (they
-    /// supply no material, govern no window and establish no trust: fail
-    /// closed) and the search starts again from the empty hypothesis. Every
-    /// restart excludes at least one more declaration, so the search ends.
+    /// semantic validity depend on each other. A *window choice* gives every
+    /// key id the keyset does not declare either no window or the window one
+    /// of its target declarations names ([`World::window_choice_groups`],
+    /// [`window_options`]); the choice is put to the world as a window
+    /// hypothesis holding the first declaration naming each chosen window
+    /// ([`World::governing_window`]). A choice is *consistent* when the world
+    /// settles under it ([`World::settle_under_hypothesis`]) and, for every
+    /// such key id, the first of its semantically valid target declarations
+    /// in the settled outcome names the chosen window (none when it has
+    /// none). Every choice is tried:
+    ///
+    /// - exactly one consistent choice: its outcome is the result;
+    /// - several: the declarations semantically valid in some but not all of
+    ///   their outcomes are left undecided;
+    /// - none: the declarations semantically valid in some but not all of
+    ///   the settled outcomes of every choice are left undecided; when there
+    ///   are none such, the declarations of every key id with more than one
+    ///   option, then every declaration taking part in the choice, and when
+    ///   no declaration takes part (the world oscillates whatever the
+    ///   windows), every declaration;
+    /// - more choices than [`WINDOW_CHOICE_LIMIT`]: every declaration taking
+    ///   part in the choice is left undecided.
+    ///
+    /// An undecided declaration supplies no material, governs no window and
+    /// establishes no trust (fail closed), and the choice is made again
+    /// without it. Each round leaves at least one more declaration
+    /// undecided, so the computation ends.
     fn settle_windows(&mut self) {
         self.windows_settling = true;
         self.window_excluded.clear();
-        'search: loop {
-            let mut hypothesis: BTreeSet<usize> = BTreeSet::new();
-            let mut visited: Vec<BTreeSet<usize>> = Vec::new();
-            loop {
-                self.settle_under_hypothesis(&hypothesis);
-                let found = self.semantically_valid_declarations();
-                if found == hypothesis {
-                    break 'search;
-                }
-                if let Some(position) = visited.iter().position(|earlier| *earlier == found) {
-                    let mut cycle: Vec<BTreeSet<usize>> = visited.split_off(position);
-                    cycle.push(hypothesis);
-                    let union: BTreeSet<usize> = cycle.iter().flatten().copied().collect();
-                    let undecided: Vec<usize> = union
-                        .into_iter()
-                        .filter(|index| !cycle.iter().all(|member| member.contains(index)))
-                        .collect();
-                    self.window_excluded.extend(undecided);
-                    continue 'search;
-                }
-                visited.push(std::mem::replace(&mut hypothesis, found));
+        loop {
+            let groups = self.window_choice_groups();
+            let taking_part: BTreeSet<usize> =
+                groups.iter().flatten().map(|(index, _)| *index).collect();
+            let options: Vec<Vec<Option<(usize, Window)>>> =
+                groups.iter().map(|group| window_options(group)).collect();
+            let size = options
+                .iter()
+                .fold(1usize, |size, option| size.saturating_mul(option.len()));
+            if size > WINDOW_CHOICE_LIMIT {
+                self.window_excluded.extend(taking_part);
+                continue;
             }
+            let mut consistent: Vec<(BTreeSet<usize>, BTreeSet<usize>)> = Vec::new();
+            let mut settled_outcomes: Vec<BTreeSet<usize>> = Vec::new();
+            let mut picks: Vec<usize> = vec![0; options.len()];
+            loop {
+                let chosen: Vec<Option<(usize, Window)>> = picks
+                    .iter()
+                    .zip(&options)
+                    .map(|(pick, option)| option[*pick])
+                    .collect();
+                let hypothesis: BTreeSet<usize> =
+                    chosen.iter().flatten().map(|(index, _)| *index).collect();
+                if self.settle_under_hypothesis(&hypothesis) {
+                    let found = self.semantically_valid_declarations();
+                    let windows: Vec<Window> = chosen
+                        .iter()
+                        .map(|pick| pick.and_then(|(_, window)| window))
+                        .collect();
+                    if window_choice(&groups, &found) == windows {
+                        consistent.push((hypothesis, found.clone()));
+                    }
+                    settled_outcomes.push(found);
+                }
+                // The next choice (mixed radix over the options of each key).
+                let mut position = 0;
+                while position < picks.len() {
+                    picks[position] += 1;
+                    if picks[position] < options[position].len() {
+                        break;
+                    }
+                    picks[position] = 0;
+                    position += 1;
+                }
+                if position == picks.len() {
+                    break;
+                }
+            }
+            if consistent.len() == 1 {
+                let (hypothesis, _) = consistent.remove(0);
+                self.settle_under_hypothesis(&hypothesis);
+                break;
+            }
+            let outcomes: Vec<BTreeSet<usize>> = if consistent.is_empty() {
+                settled_outcomes
+            } else {
+                consistent.into_iter().map(|(_, found)| found).collect()
+            };
+            let mut undecided: BTreeSet<usize> = outcomes
+                .iter()
+                .flatten()
+                .copied()
+                .filter(|index| !outcomes.iter().all(|found| found.contains(index)))
+                .collect();
+            if undecided.is_empty() {
+                // The declarations of the key ids with a choice to make: a key
+                // id with one option takes part in no disagreement.
+                undecided = groups
+                    .iter()
+                    .zip(&options)
+                    .filter(|(_, option)| option.len() > 1)
+                    .flat_map(|(group, _)| group.iter().map(|(index, _)| *index))
+                    .collect();
+            }
+            if undecided.is_empty() {
+                undecided = taking_part;
+            }
+            if undecided.is_empty() {
+                undecided = (0..self.slots.len())
+                    .filter(|index| {
+                        self.slots[*index].decl.is_some() && !self.window_excluded.contains(index)
+                    })
+                    .collect();
+            }
+            if undecided.is_empty() {
+                // Unreachable: with every declaration undecided no declaration
+                // supplies material, so the world settles.
+                break;
+            }
+            self.window_excluded.extend(undecided);
         }
         self.windows_settling = false;
     }
 
-    /// The least fixed point of one world under the fixed window hypothesis
-    /// `hypothesis` (S5-FIX1/W): the admissions are settled, the trust
-    /// closure is refined over the admitted declarations, and the two repeat
-    /// from an empty trust closure until the closure and every declaration's
-    /// issue repeat a state already reached. With the windows fixed the
-    /// closure only grows, so the repeat is the fixed point; the stop is a
-    /// repeat, never a round count.
-    fn settle_under_hypothesis(&mut self, hypothesis: &BTreeSet<usize>) {
+    /// The target declarations taking part in the window choice of
+    /// [`World::settle_windows`] (S5-FIX2/W): one group per key id that the
+    /// keyset does not declare, holding its structurally valid target
+    /// declarations that are not undecided, in declaration-resolution order,
+    /// each with the window it names ([`declared_window`]). A keyset key's
+    /// window is its keyset declaration's (S1, S5-FIX1/K), so it takes no
+    /// part.
+    fn window_choice_groups(&self) -> Vec<Vec<(usize, Window)>> {
+        let mut groups: BTreeMap<String, Vec<(OrderKey, usize)>> = BTreeMap::new();
+        for index in 0..self.slots.len() {
+            if self.slots[index].source == SlotSource::Keyset
+                || self.slots[index].decl.is_none()
+                || self.window_excluded.contains(&index)
+            {
+                continue;
+            }
+            let (Some(key), Some(order)) = (self.decl_key(index), self.order_key(index)) else {
+                continue;
+            };
+            if self.keyset_pins.contains_key(&key) {
+                continue;
+            }
+            groups.entry(key).or_default().push((order, index));
+        }
+        groups
+            .into_values()
+            .map(|mut group| {
+                group.sort_by(|left, right| {
+                    if order_less(&left.0, &right.0) {
+                        std::cmp::Ordering::Less
+                    } else if order_less(&right.0, &left.0) {
+                        std::cmp::Ordering::Greater
+                    } else {
+                        left.1.cmp(&right.1)
+                    }
+                });
+                group
+                    .into_iter()
+                    .map(|(_, index)| (index, declared_window(self.slots[index].decl.as_ref())))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// One world under the fixed window choice `hypothesis` (S5-FIX2/W): the
+    /// admissions are settled, the trust closure is refined over the
+    /// admitted declarations, and the two repeat from an empty trust closure
+    /// until the closure and every declaration's issue repeat a state
+    /// already reached. The rounds are not monotone in general (a key that
+    /// becomes trusted can make a rotation valid that retires it), so the
+    /// repeat may close a cycle of several states. Returns true when the
+    /// world *settles*: the repeated state is the one of the round just
+    /// before (a fixed point). A longer cycle is an oscillation, whatever
+    /// phase the last round happens to be in. The stop is a repeat, never a
+    /// round count.
+    fn settle_under_hypothesis(&mut self, hypothesis: &BTreeSet<usize>) -> bool {
         self.window_hypothesis = hypothesis.clone();
         self.trusted.clear();
         let mut seen: Vec<SettleState> = Vec::new();
@@ -1606,7 +1744,7 @@ impl World {
                     .collect::<Vec<_>>(),
             );
             if seen.contains(&state) {
-                return;
+                return seen.last() == Some(&state);
             }
             seen.push(state);
         }
@@ -1616,11 +1754,11 @@ impl World {
     /// valid (§5.3): their issue is `None` under the refined trust closure
     /// and they are admitted as material sources. Keyset declarations are
     /// left out: a keyset key's window is its keyset declaration's whatever
-    /// happens (S1). So are the declarations the search already left
-    /// undecided: they establish no trust, so they are never semantically
-    /// valid, and leaving them out by construction keeps every cycle's
-    /// undecided set new, so the search ends whatever a single check answers
-    /// (S5-FIX1/W).
+    /// happens (S1). So are the declarations already left undecided: they
+    /// establish no trust, so they are never semantically valid, and leaving
+    /// them out by construction keeps every round's undecided set new, so
+    /// [`World::settle_windows`] ends whatever a single check answers
+    /// (S5-FIX1/W, S5-FIX2/W).
     fn semantically_valid_declarations(&mut self) -> BTreeSet<usize> {
         let candidates: Vec<usize> = (0..self.slots.len())
             .filter(|&index| {
@@ -2018,6 +2156,58 @@ fn strongly_connected_components(nodes: &[usize], depends: &[Vec<usize>]) -> Vec
 }
 
 /// True when `left` precedes `right` in the declaration-resolution order.
+/// S5-FIX2/W (§5.3): the largest window choice space
+/// ([`World::settle_windows`]) a verifier enumerates in one ladder world. A
+/// world whose space is larger leaves every declaration taking part in the
+/// choice undecided (fail closed).
+pub(crate) const WINDOW_CHOICE_LIMIT: usize = 4096;
+
+/// A validity window a declaration names (S5-FIX2/W); `None` for a
+/// declaration that names none.
+type Window = Option<(Option<Timestamp>, Option<Timestamp>)>;
+
+/// The window a structurally valid declaration names: a window with neither
+/// bound restricts nothing, exactly as no window, so it is the same value.
+fn declared_window(decl: Option<&DeclInfo>) -> Window {
+    let decl = decl?;
+    if decl.valid_from.is_none() && decl.valid_until.is_none() {
+        return None;
+    }
+    Some((decl.valid_from, decl.valid_until))
+}
+
+/// The distinct windows one key id can take (S5-FIX2/W): no window, then
+/// each window first named by a declaration of the group, with that
+/// declaration. A declaration naming a window already offered (or none) adds
+/// no option, since the outcome depends on the window only.
+fn window_options(group: &[(usize, Window)]) -> Vec<Option<(usize, Window)>> {
+    let mut options: Vec<Option<(usize, Window)>> = vec![None];
+    let mut offered: Vec<Window> = vec![None];
+    for &(index, window) in group {
+        if !offered.contains(&window) {
+            offered.push(window);
+            options.push(Some((index, window)));
+        }
+    }
+    options
+}
+
+/// The windows the semantically valid declarations `found` give (S5-FIX2/W):
+/// for each group of [`World::window_choice_groups`], the window of its first
+/// declaration in `found`, `None` when it has none there or that
+/// declaration names none.
+fn window_choice(groups: &[Vec<(usize, Window)>], found: &BTreeSet<usize>) -> Vec<Window> {
+    groups
+        .iter()
+        .map(|group| {
+            group
+                .iter()
+                .find(|(index, _)| found.contains(index))
+                .and_then(|(_, window)| *window)
+        })
+        .collect()
+}
+
 pub(crate) fn order_less(left: &OrderKey, right: &OrderKey) -> bool {
     match left.0.cmp(&right.0) {
         std::cmp::Ordering::Less => true,
@@ -2171,10 +2361,12 @@ impl World {
 
     /// The governing validity window of a key id (§5.3): the keyset pin,
     /// else the window of the earliest target declaration of the key in the
-    /// window hypothesis of [`World::settle_windows`] (S5-FIX1/W), which is
-    /// a consistent set of semantically valid declarations once the world is
-    /// settled. A keyset key keeps the window of its keyset declaration even
-    /// when that declaration supplies no material (S1; S5-FIX1/K).
+    /// window hypothesis of [`World::settle_windows`] (S5-FIX2/W), which
+    /// holds one declaration naming each chosen window; once the world is
+    /// settled under the one consistent choice, that is the window of the
+    /// key's first semantically valid declaration. A keyset key keeps the
+    /// window of its keyset declaration even when that declaration supplies
+    /// no material (S1; S5-FIX1/K).
     pub(crate) fn governing_window(
         &mut self,
         key: &str,
@@ -2280,7 +2472,10 @@ impl World {
         // settle the ladder first. Should a path ever read the key state
         // before that, it fails closed in every build: the key counts as
         // retired since the earliest instant, so no signature is valid
-        // (S5-FIX1, review B low 3).
+        // (S5-FIX1, review B low 3); the code it reports, `E_KEY_REVOKED`,
+        // would then look ordinary although it is not (S5-FIX2, review B
+        // low 5). Defensive code: the S5-FIX2 probes never reach either
+        // branch on the vectors or the corpora.
         if self.revocation_phase == AdmissionPhase::Pending {
             self.settle_revocations_if_clean();
         }
