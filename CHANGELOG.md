@@ -6,10 +6,92 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## S5-FIX2: the second revision of the S5 round — 2026-11-20 — DRAFT, UNRELEASED
+
+Decision 2026-11-20 #10 (the founder can overturn it; ruling S5-FIX2/W is **decided by
+principle** and applies decision 2026-11-19 #7 (10:20) ① as written). The narrow reviews of
+S5-FIX1 found that its window search did not do what the decision asked: H1's fixed point
+under a fixed hypothesis oscillated on a rotation-corpus input and stopped in whichever
+phase the round count reached, and where two states were consistent the search took the
+one reached from the empty hypothesis, the widest. The `format` identifier is unchanged; no
+error code is added; the registry stays at revision 8. No conclusion of the frozen
+candidate set changes and no expectation of a main vector changes (the notes of the
+fourteen S5-FIX1 cases change; see below).
+
+### Wire-visible changes
+
+- **Every window choice is tried (§5.3; S5-FIX2/W, replacing S5-FIX1/W).** A window choice
+  gives every key id the keyset does not declare either no window or a window that one of
+  its structurally valid context declarations names (declarations naming the same window,
+  or none, are one choice). Under a choice the world is computed pass by pass from no
+  outcome until an outcome repeats; it *settles* when the repeat is the outcome of the pass
+  just before, and a longer cycle is an oscillation that confirms nothing, whatever phase
+  the passes stop in. A choice is consistent when the world settles under it and the first
+  semantically valid declaration of each key id names the chosen window. Exactly one
+  consistent choice gives the result, wherever a computation would start; several leave
+  the declarations they disagree on undecided; none leaves undecided the declarations
+  valid in some but not all settled outcomes (else the declarations of every key id with
+  more than one option, else every declaration taking part, else every declaration). At most `WINDOW_CHOICE_LIMIT` = 4096 choices are tried in a world; a
+  larger space leaves every declaration taking part undecided. Undecided declarations are
+  treated as in S5-FIX1 (no material, no window, no trust; `unverifiable`
+  `E_KEY_UNTRUSTED` unless an earlier check fails). **Both verifiers changed.** On the
+  two inputs of the reviews: H1's oscillation (`window-oscillation-fails-closed`) now fails
+  closed as the Python verifier already did, and the two-state case
+  (`window-two-consistent-states-fail-closed`), `valid` under S5-FIX1 in both verifiers, is
+  `invalid` `E_KEY_EXPIRED` again, as at e63ef40.
+- **Wording, no change of outcome.** §5.3: the two general sentences on declarations that
+  are not semantically valid now except a keyset declaration (S5-FIX1/K). §9.2 rule 5: the
+  members of a rotation are explicit key *material*, not declarations (they publish no
+  class). §9.3: S5-FIX1/R covers both signer rules (`key-compromise`, and the `retired` /
+  `other` signers other than the revoked key: H1's change in S5-FIX1 reached both), and it
+  is a ruling by principle, stricter than the §4.4 governing-class reading (S4/H1), not a
+  text that already decided it; it moves from the preamble of appendix A into the table.
+  §9.4: a receipt over the container's manifest does not cover a keyset record, so for a
+  keyset record it extends case 1 by principle (S5-FIX1/X), now said in case 1 and in the
+  appendix. Decision references read "2026-11-19 #7 (10:20)" (decision 2026-11-20 #2
+  renumbered that day's duplicates).
+
+### Fix (no wire change)
+
+- The Python verifier memoises the outcome of an Ed25519 verification by public key,
+  message and signature (H1 already memoises its equations): trying every window choice
+  checks the same signatures many times, and the pure-Python point decoding made the
+  largest corpus containers take half a minute.
+
+### Vectors, tests and gates
+
+- **Vectors**: 5 new main cases (838 → 843): `key-lifecycle/window-oscillation-fails-closed`
+  (review A high 1, minimised from rot_5153 r00146 of review A's rotation generator),
+  `key-lifecycle/window-oscillation-key-without-choice-kept` (the same records with a
+  manifest signed by a key with one option: a first draft of this revision left every
+  declaration taking part undecided there and diverged on r00146's manifest signature),
+  `key-lifecycle/window-two-consistent-states-fail-closed` (review A high 2),
+  `key-lifecycle/window-unique-state-not-reached-from-no-window` (review B medium 1,
+  minimised from scc_13 s00233) and `key-lifecycle/window-choice-limit-fails-closed`
+  (2^14 choices). No expectation
+  changes; the notes of the fourteen S5-FIX1 cases now cite "2026-11-19 #7 (10:20)", and
+  the five window cases say how S5-FIX2/W reaches the same outcome.
+- **Ablation catalogue**: `s5fix1-cycle-kept-at-last-phase` is removed with the search it
+  ablated; seven S5-FIX2 entries turn off the parts of the new rule in the Python verifier
+  (five `exact_pinned`; one pinned by 58 cases; two — an oscillation taken as settled, and
+  the last fallback widened to a key id with one option — documented as without a Python
+  witness, since no known input makes the Python passes oscillate and only an oscillating
+  choice reaches that fallback: H1's passes do oscillate, and both call sites are
+  reverse-verified in H1); the pinned sets of three S5-FIX1 entries follow the new rule. Every mutant now runs under a time limit
+  (`--timeout`, 1800 s by default) and one that outlives it is killed and counted as
+  killed by timeout (review A low 4): two S5-FIX1 ablations once made the Python verifier
+  loop and hung the gate.
+- **Defensive code on the Rust side**, corrected (reviews A low 2 and 5, B low 1): the S4
+  guards R2 and R3 are reached (in 14 rotation-corpus containers), the S5 guard L3
+  on the vectors and the corpora, but removing any of them changes no vector and no corpus
+  outcome; the release-build fail-closed branch of the §9.5 key-state read is never
+  reached. The S5-FIX1 entry said the corpora never reached R2 and R3, and the code comment
+  did not name L3.
+
 ## S5-FIX1: the first revision of the S5 round — 2026-11-19 — DRAFT, UNRELEASED
 
-Decision 2026-11-19 #7 (the founder can overturn every item; rulings S5-FIX1/W, S5-FIX1/K
-and S5-FIX1/X are **decided by principle**). The two reviews of S5 found that the S5
+Decision 2026-11-19 #7 (10:20) (the founder can overturn every item; rulings S5-FIX1/W,
+S5-FIX1/K, S5-FIX1/X and, since S5-FIX2, S5-FIX1/R are **decided by principle**). The two reviews of S5 found that the S5
 changes left new disagreements between the reference verifiers on inputs its vectors did
 not cover — records moved into the keyset, keys with rotation material only — and that
 H1's window/trust loop was not a fixed-point computation: its outcome depended on the
@@ -117,7 +199,8 @@ changes and no expectation of an existing main vector changes.
   Python lines.
 - **Defensive code on the Rust side**: the S4 SCC guards R2 and R3 have no witness — since
   S5/X2 no admission computation evaluates a revocation record, and no generated corpus
-  (directed, rotation, keyset-split) reaches them; they stay as defensive code, documented
+  (directed, rotation, keyset-split) reaches them (corrected in S5-FIX2: the rotation
+  corpora reach them, with no outcome depending on them); they stay as defensive code, documented
   at their call sites. The S5 guard that keeps a cycle guard's provisional answer out of
   the memo lost its witness in this revision: every round of the window search clears the
   memos and settles again, so `rotation-material-from-expired-key-not-memoised` is now

@@ -95,12 +95,16 @@
 > (`E_KEY_REVOKE_SIGNER`, `E_KEY_REVOKED` and `E_KEY_UNKNOWN` on revocation records,
 > S5/X2); and a zip entry whose Unix mode is a symbolic link is one whatever its host byte
 > (`E_CONTAINER_ENTRY`, S5/Z).
-> Decision 2026-11-19 #7 (the first revision of S5, decided by principle) adds no code and
-> keeps revision 8: a context declaration that the governing-window rule of §5.3 leaves
-> undecided is reported `E_KEY_UNTRUSTED` (with `N_SELF_ATTESTED_ROOT_KEY` when its own
-> signature is its only valid one, S5-FIX1/W); a `key-compromise` revocation whose only
-> valid signatures are by keys with rotation material alone is `E_KEY_REVOKE_SIGNER`
-> (S5-FIX1/R).
+> Decision 2026-11-19 #7 (10:20) (the first revision of S5, decided by principle) adds no
+> code and keeps revision 8: a context declaration that the governing-window rule of §5.3
+> leaves undecided is reported `E_KEY_UNTRUSTED` (with `N_SELF_ATTESTED_ROOT_KEY` when its
+> own signature is its only valid one, S5-FIX1/W); a `key-compromise` revocation whose only
+> valid signatures are by keys with rotation material alone, or a `retired` / `other` one
+> whose only valid signatures are by such keys other than the revoked key, is
+> `E_KEY_REVOKE_SIGNER` (S5-FIX1/R).
+> Decision 2026-11-20 #10 (the second revision of S5, decided by principle) adds no code
+> and keeps revision 8: the declarations that the window choices of §5.3 leave undecided
+> (S5-FIX2/W, which replaces the S5-FIX1/W search) are reported exactly as above.
 
 > Every code is a fixed ASCII identifier. Human-readable messages are not part of the
 > format and MUST NOT be used for machine decisions (they may change without a format
@@ -212,7 +216,7 @@ as `valid`.
 | `E_KEY_REVOKE_EFFECTIVE` | invalid | `weave.key.revoked.effective_at` is later than the revocation record's `recorded_at`. |
 | `E_KEY_REVOKE_SIGNER` | invalid | A `weave.key.revoked` record lacks an acceptable signer (compromise requires a human/organization key; retired/other require the revoked key or a human/organization key). A key with rotation material alone is not declared `human`/`organization` (§9.3, S5-FIX1/R). |
 | `E_KEY_UNKNOWN` | unverifiable | A signature or actor names a key that is not declared anywhere in the verification context (container plus external keyset); the signature cannot be checked. Key resolution covers every `ed25519` entry before any equation, but an entry that fails its equation, or another entry's invalid §9.4 outcome, makes the record invalid instead: `E_KEY_UNKNOWN` is the record's code only when no entry is invalid (specification §14.5, S2; invalid first, S2-FIX1 T2); the same holds for the entries of a manifest signature, for a failed equation and for an invalid §9.4 outcome alike (§11.3, S2-FIX2 U5; the §9.4 half by decision 2026-11-15 #32). It is also the code of a `weave.key.declared` record whose owner cannot be resolved: an owner resolves only through a declaration that passes the §14.1 structural group (S2-FIX3 F73), and a declaration with another signature that does not pass supplies no material of any kind (S2-FIX3 F72). |
-| `E_KEY_UNTRUSTED` | unverifiable | A `human`/`organization` declaration in a container or record target cannot be chained to a trusted root supplied by the local keyset (`--keys`): its key is not already trusted and it has no valid cosignature by a trusted human/organization key. Also used when an `agent`/`program`/`device` declaration's owner resolves but is not in the trusted set, also for a declaration signed only with unknown algorithms (it wins over the §4.4 step-5 `E_SIG_UNVERIFIABLE`, FIX1 R2). Also used for a container or record-target declaration that the governing-window rule of §5.3 leaves undecided (S5-FIX1/W). An untrusted declaration never invalidates other declarations and never becomes trusted; with no `--keys` input every container/target human/organization declaration is untrusted. |
+| `E_KEY_UNTRUSTED` | unverifiable | A `human`/`organization` declaration in a container or record target cannot be chained to a trusted root supplied by the local keyset (`--keys`): its key is not already trusted and it has no valid cosignature by a trusted human/organization key. Also used when an `agent`/`program`/`device` declaration's owner resolves but is not in the trusted set, also for a declaration signed only with unknown algorithms (it wins over the §4.4 step-5 `E_SIG_UNVERIFIABLE`, FIX1 R2). Also used for a container or record-target declaration that the governing-window rule of §5.3 leaves undecided (S5-FIX1/W, S5-FIX2/W). An untrusted declaration never invalidates other declarations and never becomes trusted; with no `--keys` input every container/target human/organization declaration is untrusted. |
 | `E_KEY_EXPIRED` | invalid | A signature's claimed `recorded_at` is outside the signing key's declared validity window: later than `valid_until`, or earlier than `valid_from`. This includes the signatures of a `weave.key.declared` or `weave.key.rotated` record itself (§9.4, S2/F38). |
 | `E_KEY_REVOKED` | invalid | A signature was made after a `retired`/`other` revocation's `effective_at` (claimed `recorded_at`; equality counts as revoked). The `retired`/`other` family and the `key-compromise` family are independent: when this code applies it is the record's outcome and **no timestamp evidence can rescue it**, even if a compromise revocation also exists (T2). |
 | `E_KEY_COMPROMISED` | invalid | A signature by a `key-compromise`-revoked key cannot be rescued: either there is **no timestamp evidence at all** (single record target, no listed receipts, claimed level below L2), or verified trusted receipt evidence exists but none satisfies the strict `genTime + accuracy < T` bound. If receipts are present but none is verified, trusted and usable (for example no matching `--tsa-trust` anchor, or every receipt has an unusable accuracy per T3), the outcome is `unverifiable` with `E_TS_UNTRUSTED`, not this code. The claimed `recorded_at` is never evidence. |
