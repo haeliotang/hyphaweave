@@ -77,7 +77,11 @@ fourteen S5-FIX1 cases change; see below).
   the last fallback widened to a key id with one option — documented as without a Python
   witness, since no known input makes the Python passes oscillate and only an oscillating
   choice reaches that fallback: H1's passes do oscillate, and both call sites are
-  reverse-verified in H1); the pinned sets of three S5-FIX1 entries follow the new rule. Every mutant now runs under a time limit
+  reverse-verified in H1); the pinned sets of three S5-FIX1 entries follow the new rule.
+  `keyset-window-authority` (S1) names a co-site: since a keyset key takes no part in the
+  window choice, the rule that a context declaration never overrides the keyset window is
+  enforced where the choice groups are built as well, and only both sites removed show
+  it (documented redundant). Every mutant now runs under a time limit
   (`--timeout`, 1800 s by default) and one that outlives it is killed and counted as
   killed by timeout (review A low 4): two S5-FIX1 ablations once made the Python verifier
   loop and hung the gate.
