@@ -6,6 +6,95 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## S5-FIX3: the third revision of the S5 round — 2026-11-21 — DRAFT, UNRELEASED
+
+Decision 2026-11-21 #3 (rulings S5-FIX3/W and S5-FIX3/N are **decided by principle**; the
+founder can overturn each). The narrow reviews of S5-FIX2 found that trying window choices
+did not give what decision 2026-11-20 #19 ③ asks: the conclusion depended on the choice
+limit, intersecting declarations across consistent states widened what restricting
+declarations decide, the "settles / oscillates" tiers existed only because H1's inner
+computation was not monotone, and H1's outcome depended on the order inside its admission
+work queue. The `format` identifier is unchanged. The registry moves to revision 9 (one new
+code). No conclusion of the frozen candidate set changes; seven main-vector expectations
+change (below).
+
+### Wire-visible changes
+
+- **Governing windows by an alternating fixed point (§5.3; S5-FIX3/W, replacing
+  S5-FIX2/W).** A certain set L and a possible set U of the declarations taking part start
+  at none and all; the windows a key id may take are those of its declarations in U up to
+  its first one in L, plus no window when none is in L; a computation with every window
+  check strict (inside every window the key may take) gives the next L and one with every
+  window check lenient (inside one) the next U, until nothing changes; the outcome is the
+  last strict computation. A signature outside every window its key may take is
+  `E_KEY_EXPIRED`; one inside some but not all is `unverified` `E_KEY_UNKNOWN`, after the
+  revocation effects (an undecided manifest or previous-manifest entry likewise, and the
+  record pipeline runs). No choice is enumerated, so `WINDOW_CHOICE_LIMIT`, the oscillation
+  tiers and their fallbacks are gone, and no declaration is reported `E_KEY_UNTRUSTED` for
+  being undecided. **Both verifiers changed**, step for step (the same seven functions, the
+  same probe lines).
+- **Negative reads join the fixed point (§5.3 step 5; S5-FIX3/N).** A consent revocation, a
+  grant revocation, and the checks a reference makes only when its target is valid (kind
+  claim, label propagation, the cited consent) read two fixed record sets instead of the
+  pass before: the strict computation reads the possible ones, the lenient computation the
+  certain ones. A record that only an undecided record fails is `unverifiable`
+  `E_DEPENDENCY_UNDECIDED` (new code) or, for a grant revocation, `E_GRANT_UNRESOLVED`; a
+  certain failure of the same step is reported first. §6.4 no longer lets any terminating
+  strategy decide such cycles: matching the vectors is necessary, not sufficient.
+- **H1 family 1 fixed (S5-FIX1/R tail).** A signature verified against a rotation's
+  material is checked against its key id's windows (M1), and the class read where it can
+  fail a record is the governing class, never the rotation's `actor.type` (M2). A
+  declaration that fails steps (9) or (10) supplies no material in H1 either. H1 also
+  reports a declared `actor.key` that differs from `body.key` as `E_ENV_ACTOR_KEY`, as the
+  reference verifier does.
+- **Wording.** §9.4 states the undecided window check; §9.4's compromise case points keyset
+  records to S5-FIX1/X (review B low 2); §9.3 and appendix A give the provenance of the
+  `retired` / `other` half of S5-FIX1/R as an extension of decision ⑤ by principle (review
+  B low 3). The §9.5 ladder is unchanged: it stays two-valued in this revision.
+
+### Fix (no wire change)
+
+- The Python Ed25519 memo is keyed by the SHA-256 digest of the message instead of the
+  message, so it keeps no record or manifest content and is bounded in bytes (review B
+  low 5).
+
+### Vectors, tests and gates
+
+- **Vectors** (843 → 862). Changed expectations (decision 2026-11-21 #3, can be
+  overturned), exactly the seven of the design: `window-hypothesis-consistent-state`,
+  `window-unique-state-not-reached-from-no-window`, `window-two-consistent-states-fail-closed`,
+  `undecided-declaration-with-trusted-cosigner`, `window-oscillation-fails-closed`,
+  `window-oscillation-key-without-choice-kept`, and `window-choice-limit-fails-closed`,
+  renamed `window-many-keys-decided-without-limit` (now `valid`, as at e63ef40).
+  Notes only: `window-hypothesis-cycle-fails-closed`,
+  `compromise-revocation-by-rotation-material-key`,
+  `rotation-material-from-expired-key-not-memoised` (review B low 4).
+  New: the negative-read cases (`negative-read-consent-cycle-undecided`, `-consent-control`,
+  `-kind-claim-cycle-undecided`, `-kind-claim-control`, and one per remaining call site:
+  `-propagation-`, `-consent-target-`, `-grant-revocation-cycle-undecided`); the minimal
+  repros of the S5-FIX2 reviews (`window-swapped-two-states-notes-undecided`,
+  `window-unique-state-by-case-analysis-only`, `window-inverted-declaration-takes-part`,
+  `window-rotation-cosigner-undecided`, `window-rotation-chain-undecided`,
+  `container/manifest-signer-outside-every-window`, `window-decided-in-three-rounds`,
+  `window-decided-in-two-rounds`); and one case per step the ablation needs
+  (`window-narrow-first-declarations-certain`, `window-undecided-after-retired-revocation`,
+  `window-applies-to-rotation-material`, `window-duplicate-declarations-one-window`, review
+  A medium 1).
+- **Ablation catalogue**: the S5-FIX2 entries and two S5-FIX1 entries (an undecided
+  declaration judged by its cosigners, and supplying manifest material) go with the
+  mechanism they ablated; twenty S5-FIX3 entries, one per step of the fixed point, split at
+  call sites, all `exact_pinned` except two documented equivalents (an inverted window, a
+  window named twice); sixteen older entries are re-anchored to the new code, and the
+  pinned sets of four S5 / S5-FIX1 entries follow the new rule (measured, `exact_pinned`). A
+  mutant's run that outlives `--timeout` is no longer counted as killed: a timeout is not
+  evidence and fails the gate (review A low 1, review B low 6). Entries may name
+  `together` patches, applied with the mutation, that turn the fixed-point assertions off
+  and end a computation at any repeated state, so the vectors decide the mutant.
+- **Record of S5-FIX2** (review B medium 1, low 1): two S5-FIX2 commits (7647bea, 0f21a1e)
+  failed the full ablation gate (one unpinned survivor, `keyset-window-authority`, fixed in
+  36c7792); and that round's catalogue had eight S5-FIX2 entries, not seven, one of them
+  pinned by two cases, not 58.
+
 ## S5-FIX2: the second revision of the S5 round — 2026-11-20 — DRAFT, UNRELEASED
 
 Decision 2026-11-20 #10 (the founder can overturn it; ruling S5-FIX2/W is **decided by
