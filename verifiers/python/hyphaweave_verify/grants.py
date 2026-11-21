@@ -74,6 +74,10 @@ class GrantState:
     def __init__(self) -> None:
         self.grants: dict[str, GrantRecord] = {}
         self.revocations: list[GrantRevocationRecord] = []
+        #: S5-FIX3/N (§5.3 step 5): the fixed reads of a ladder world's
+        #: computation (``verifier.NegativeReads``), or ``None``: every
+        #: revocation here is then a valid one.
+        self.negative: object | None = None
 
     def add(self, grant: GrantRecord) -> None:
         self.grants.setdefault(grant.digest, grant)
@@ -82,16 +86,35 @@ class GrantState:
         self.revocations.append(revocation)
 
     def revocation_as_of(self, digest: str, recorded_at: str) -> GrantRevocationRecord | None:
-        """Return a revocation that is effective at or before ``recorded_at``."""
-        for revocation in sorted(
-            self.revocations,
-            key=lambda item: (timestamp_sort_key(item.effective_at), item.digest),
-        ):
-            if revocation.target_digest != digest:
-                continue
-            if timestamp_sort_key(revocation.effective_at) <= timestamp_sort_key(recorded_at):
+        """Return a revocation that is effective at or before ``recorded_at``.
+
+        Under the fixed reads of S5-FIX3/N only a revocation they find
+        certainly valid is returned; see :meth:`revocation_undecided`.
+        """
+        for revocation in self._effective(digest, recorded_at):
+            if self.negative is None or self.negative.status(revocation.digest) == "certain":
                 return revocation
         return None
+
+    def revocation_undecided(self, digest: str, recorded_at: str) -> bool:
+        """S5-FIX3/N: an effective revocation exists that the fixed reads find only possibly valid."""
+        if self.negative is None:
+            return False
+        return any(
+            self.negative.status(revocation.digest) != "certain"
+            for revocation in self._effective(digest, recorded_at)
+        )
+
+    def _effective(self, digest: str, recorded_at: str) -> list[GrantRevocationRecord]:
+        return [
+            revocation
+            for revocation in sorted(
+                self.revocations,
+                key=lambda item: (timestamp_sort_key(item.effective_at), item.digest),
+            )
+            if revocation.target_digest == digest
+            and timestamp_sort_key(revocation.effective_at) <= timestamp_sort_key(recorded_at)
+        ]
 
 
 def grant_record_from_envelope(envelope: Envelope, digest: str) -> GrantRecord:
@@ -276,6 +299,13 @@ def validate_grant_chain(
     for link, when in chain:
         if context.grant_state.revocation_as_of(link.digest, when) is not None:
             raise WeaveError("E_GRANT_REVOKED", "grant is revoked")
+    # S5-FIX3/N (§5.3 step 5, §9.6): a revocation whose validity is undecided
+    # leaves the authorisation unresolved, after every certain revocation.
+    for link, when in chain:
+        if context.grant_state.revocation_undecided(link.digest, when):
+            raise WeaveError(
+                "E_GRANT_UNRESOLVED", "a grant revocation whose validity is undecided applies"
+            )
     for link, when in chain:
         _check_window(link, when)
     if links > MAX_CHAIN_DEPTH:

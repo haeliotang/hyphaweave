@@ -20,7 +20,6 @@ against a :class:`Context` iterated to a deterministic fixed point.
 from __future__ import annotations
 
 import functools
-import itertools
 import os
 import stat
 from dataclasses import dataclass, field, fields
@@ -103,6 +102,41 @@ class ConsentRevocation:
     effective_at: str
 
 
+#: S5-FIX3/N (§5.3 step 5): how a negative read finds a record: valid in the
+#: certain set, or (strict computations only) in the possible set.
+CERTAIN = "certain"
+POSSIBLE = "possible"
+
+
+@dataclass(frozen=True)
+class NegativeReads:
+    """S5-FIX3/N: the record validity a computation's negative reads see (§5.3 step 5).
+
+    Some checks fail a record because another record of the context is valid:
+    a consent or grant revocation, which takes effect only when valid, and a
+    check a reference makes only when its target is valid. Within one
+    computation these reads are held fixed: ``certain`` and ``possible`` are
+    the record digests of the certain set Lv and the possible set Uv. A strict
+    computation reads every record in Uv as valid (one only in Uv makes the
+    read undecided); a lenient computation reads only the records in Lv.
+    ``consent_revocations`` and ``grant_revocations`` are the revocations
+    these reads apply: those of the records in Uv (strict) or Lv (lenient).
+    """
+
+    strict: bool
+    certain: frozenset[str]
+    possible: frozenset[str]
+    consent_revocations: tuple[ConsentRevocation, ...] = ()
+    grant_revocations: tuple[GrantRevocationRecord, ...] = ()
+
+    def status(self, digest: str) -> str | None:
+        if digest in self.certain:
+            return CERTAIN
+        if self.strict and digest in self.possible:
+            return POSSIBLE
+        return None
+
+
 @dataclass
 class RecordView:
     """Mutable per-record verification state used by the pipeline and reports."""
@@ -147,6 +181,13 @@ class RecordView:
     #: at all, so its key can neither verify another record's signature nor be
     #: resolved as an owner, and trust is not handed on through it.
     nonsubject_signature_failed: bool = False
+    #: S5-FIX3/W (§5.3 "Material for a signature check"): the record's
+    #: signatures were checked and every ``ed25519`` signature other than the
+    #: subject key's passed. A declaration supplies the material a cosignature
+    #: or an owner is resolved against only then; a record not yet judged in
+    #: the computation has not, so material is grown from none (the least
+    #: fixed point).
+    nonsubject_signatures_passed: bool = False
 
     @property
     def subject_key(self) -> tuple[str, str, str] | None:
@@ -208,6 +249,7 @@ class RecordView:
             self.admitted_declaration is not None,
             self.admitted_rotation is not None,
             self.nonsubject_signature_failed,
+            self.nonsubject_signatures_passed,
         )
 
 
@@ -225,19 +267,20 @@ class Context:
         verified_timestamps: tuple[VerifiedTimestamp, ...] = (),
         timestamp_evidence_present: bool = False,
         revocations: tuple[KeyRevocation, ...] | None = None,
-        window_hypothesis: frozenset[tuple[str, str]] = frozenset(),
-        window_excluded: frozenset[tuple[str, str]] = frozenset(),
+        window_sets: dict[str, keys_module.WindowSet] | None = None,
+        negative: NegativeReads | None = None,
     ) -> None:
         self.views: list[RecordView] = []
-        #: S5-FIX2/W (§5.3): the window choice under which this context is
-        #: judged, as the context declarations (by :func:`_declaration_identity`)
-        #: naming the chosen windows: the window of a key the keyset does not
-        #: declare is the one of the earliest such declaration of the key. The
-        #: verification of a set tries every choice (:func:`_settle_world`).
-        self.window_hypothesis = window_hypothesis
-        #: S5-FIX2/W: declarations that the window choices leave undecided;
-        #: they supply no material, govern no window and establish no trust.
-        self.window_excluded = window_excluded
+        #: S5-FIX3/W (§5.3): the windows each key id taking part may take, with
+        #: the check mode of the computation (strict or lenient). A key id the
+        #: keyset declares takes its keyset declaration's window instead.
+        self.window_sets = dict(window_sets or {})
+        #: S5-FIX3/N (§5.3 step 5): the record validity that the negative reads
+        #: of this computation read (consent and grant revocations, and the
+        #: checks a reference makes only when its target is valid), held fixed
+        #: for the whole computation; ``None`` outside a ladder world, where
+        #: they read the outcome the context is built from.
+        self.negative = negative
         #: S5/X2 (§9.5): the valid key revocations of this context, decided one
         #: at a time in ascending ``(recorded_at, record digest)`` order by
         #: :func:`verify_record_set`. When set, the key state takes its
@@ -295,6 +338,7 @@ class Context:
         self._material_source = {}
         self._rebuild_governing_classes()
         self.key_state.windows = self._governing_windows()
+        self.grant_state.negative = self.negative
         for view in self.views:
             self._register_declared_material(view)
             source = "keyset" if view.loaded.source == "keyset" else "context"
@@ -332,6 +376,16 @@ class Context:
                 if rotation.old_public_key is not None:
                     _record_source(self._material_source, rotation.old_key, source)
         self._trusted_human_org = frozenset(trusted)
+        if self.negative is not None:
+            # S5-FIX3/N: the consent and grant revocations of the fixed reads,
+            # never the ones that the outcome this context is built from finds
+            # valid.
+            for consent_revocation in self.negative.consent_revocations:
+                self.consent_revocations.setdefault(
+                    consent_revocation.target_digest, []
+                ).append(consent_revocation)
+            for grant_revocation in self.negative.grant_revocations:
+                self.grant_state.add_revocation(grant_revocation)
 
     def _register_declared_material(self, view: RecordView) -> None:
         """Declared material: a structurally valid declaration, trusted or not.
@@ -351,9 +405,7 @@ class Context:
         envelope = view.envelope
         if envelope is None or envelope.kind != kinds.KIND_DECLARED:
             return
-        if view.nonsubject_signature_failed:
-            return
-        if _declaration_identity(view) in self.window_excluded:
+        if view.nonsubject_signature_failed or not view.nonsubject_signatures_passed:
             return
         body = envelope.body
         key_id = body.get("key")
@@ -409,44 +461,28 @@ class Context:
         own = ("keyset" if source == "keyset" else "context", record_digest)
         return bool(self._trust_sources.get(key_id, set()) - {own})
 
-    def window_cycle_excluded(self, record_digest: str, source: str) -> bool:
-        """S5-FIX2/W: whether the window choices leave this declaration undecided."""
-        identity = ("keyset" if source == "keyset" else "context", record_digest)
-        return identity in self.window_excluded
-
-    def _governing_windows(self) -> dict[str, tuple[str | None, str | None]]:
-        """The governing validity windows of §5.3 under the window hypothesis.
+    def _governing_windows(
+        self,
+    ) -> dict[str, tuple[str | None, str | None] | keys_module.WindowSet]:
+        """The governing validity windows of §5.3 in this computation.
 
         A key id that the keyset declares takes the window of its keyset
         declaration, whether or not that declaration passes its own checks or
         keeps its material (§5.3: "the keyset declaration is authoritative for
         the key's class and window; context declarations never override it",
-        S1; S5-FIX1/K). Every other key id takes the window of the earliest
-        ``(recorded_at, record digest)`` declaration in the window hypothesis,
-        and has none when the hypothesis holds no declaration of it.
+        S1; S5-FIX1/K). A key id taking part in §5.3 is checked against the
+        windows it may take (S5-FIX3/W, :class:`keys.WindowSet`), whatever
+        supplies the material its signature is verified against.
         """
-        windows: dict[str, tuple[str | None, str | None]] = {}
+        windows: dict[str, tuple[str | None, str | None] | keys_module.WindowSet] = {}
         for view in self.views:
             if view.loaded.source != "keyset":
                 continue
             facts = _structural_declaration_window(view)
             if facts is not None:
                 windows[facts[0]] = facts[2]
-        earliest: dict[str, tuple[Any, tuple[str | None, str | None]]] = {}
-        for view in self.views:
-            if view.loaded.source == "keyset":
-                continue
-            if _declaration_identity(view) not in self.window_hypothesis:
-                continue
-            facts = _structural_declaration_window(view)
-            if facts is None or facts[0] in windows:
-                continue
-            key_id, order, window = facts
-            current = earliest.get(key_id)
-            if current is None or order < current[0]:
-                earliest[key_id] = (order, window)
-        for key_id, (_order, window) in earliest.items():
-            windows[key_id] = window
+        for key_id, window_set in self.window_sets.items():
+            windows.setdefault(key_id, window_set)
         return windows
 
     def material_source(self, key_id: str) -> str | None:
@@ -501,6 +537,9 @@ class Context:
             self.key_state.add_revocation(view.key_revocation)
         if view.grant_record is not None:
             self.grant_state.add(view.grant_record)
+        if self.negative is not None:
+            # S5-FIX3/N: the revocations are the fixed reads (rebuild).
+            return
         if view.grant_revocation is not None:
             self.grant_state.add_revocation(view.grant_revocation)
         if view.consent_revocation is not None:
@@ -511,12 +550,70 @@ class Context:
     # -- consent ----------------------------------------------------------
 
     def consent_revoked_as_of(self, consent_digest: str, recorded_at: str) -> ConsentRevocation | None:
+        """A consent revocation of *consent_digest* effective at *recorded_at* (§8.6).
+
+        S5-FIX3/N: a revocation that the fixed reads find only possibly valid
+        makes the read undecided (``E_DEPENDENCY_UNDECIDED``), unless one
+        they find certainly valid applies.
+        """
         from .times import timestamp_sort_key
 
-        for revocation in self.consent_revocations.get(consent_digest, ()):
-            if timestamp_sort_key(revocation.effective_at) <= timestamp_sort_key(recorded_at):
+        hits = [
+            revocation
+            for revocation in self.consent_revocations.get(consent_digest, ())
+            if timestamp_sort_key(revocation.effective_at) <= timestamp_sort_key(recorded_at)
+        ]
+        if self.negative is None:
+            return hits[0] if hits else None
+        for revocation in hits:
+            if self.negative.status(revocation.digest) == CERTAIN:
                 return revocation
+        if hits:
+            raise WeaveError(
+                "E_DEPENDENCY_UNDECIDED",
+                "a consent revocation whose validity is undecided would withdraw the consent",
+            )
         return None
+
+    # -- negative reads (S5-FIX3/N) ----------------------------------------
+
+    def negative_target(self, resolution: refs.Resolution) -> str | None:
+        """Whether a reference's target is valid, as a check made only then reads it.
+
+        Outside a ladder world: ``certain`` when the reference is ``found``.
+        In a world (S5-FIX3/N, §5.3 step 5): the fixed reads decide, by the
+        target's record digest: ``certain`` in the certain set, ``possible``
+        in the possible set of a strict computation, else ``None``. A
+        placeholder is never read this way.
+        """
+        if self.negative is None:
+            return CERTAIN if resolution.state == refs.FOUND else None
+        target = resolution.target
+        if target is None or target.is_placeholder:
+            return None
+        if resolution.state not in (refs.FOUND, refs.UNVERIFIABLE):
+            return None
+        return self.negative.status(target.computed_digest or "")
+
+    def kind_claim_contradicts(self, reference: refs.Reference, resolution: refs.Resolution) -> str | None:
+        """The §6.4 kind-claim check of a reference: ``certain``, ``possible`` or ``None``.
+
+        A claim on an erased target is checked against ``weave.erased``. On
+        any other target the check is made only when the target is valid, so
+        it reads :meth:`negative_target` (S5-FIX3/N).
+        """
+        if reference.kind is None:
+            return None
+        if resolution.state == refs.ERASED:
+            return CERTAIN if refs.kind_claim_mismatch(reference, resolution) else None
+        status = self.negative_target(resolution)
+        if status is None:
+            return None
+        target = resolution.target
+        assert target is not None
+        if target.kind is None or target.kind == reference.kind:
+            return None
+        return status
 
     # -- resolution -------------------------------------------------------
 
@@ -635,7 +732,7 @@ def _target_view(view: RecordView) -> refs.TargetView:
             id=view.placeholder.record_id,
             kind=kinds.KIND_ERASED,
             verdict=view.verdict or "unverifiable",
-            computed_digest=view.digest,
+            computed_digest=view.digest or view.loaded.digest,
             payload_digest=view.placeholder.digest,
             is_placeholder=True,
             record=view,
@@ -649,7 +746,7 @@ def _target_view(view: RecordView) -> refs.TargetView:
             id=identity[1],
             kind=raw_kind if kinds.is_kind_syntax(raw_kind) else None,
             verdict=view.verdict or "unverifiable",
-            computed_digest=view.digest,
+            computed_digest=view.digest or view.loaded.digest,
             payload_digest=None,
             is_placeholder=False,
             record=view,
@@ -659,7 +756,7 @@ def _target_view(view: RecordView) -> refs.TargetView:
         id=view.envelope.record_id,
         kind=view.envelope.kind,
         verdict=view.verdict or "unverifiable",
-        computed_digest=view.digest,
+        computed_digest=view.digest or view.loaded.digest,
         payload_digest=None,
         is_placeholder=False,
         record=view,
@@ -870,6 +967,7 @@ def _verify_signatures(
         and state["state"] != "valid"
         for signature, state in zip(envelope.sigs, states)
     )
+    view.nonsubject_signatures_passed = not view.nonsubject_signature_failed
     if first_invalid is not None:
         raise first_invalid
     if unknown_key:
@@ -1268,7 +1366,10 @@ def _check_actor_and_authorization(
     for signature in envelope.sigs:
         if not signature.is_ed25519:
             continue
-        key_class = context.key_state.key_type(signature.key)
+        # S5-FIX3/W (§5.1, §5.2): the key's governing class, decided from the
+        # structurally valid declarations alone, so that no declaration
+        # becoming valid can make this record fail (a rotation names no class).
+        key_class = context.governing_class(signature.key, view.digest or "")
         if key_class is None:
             continue  # undeclared or rotation-supplied key: no class check
         if signature.key == envelope.actor_key:
@@ -1296,7 +1397,7 @@ def _check_actor_and_authorization(
     # is invalid and so precedes the grant coverage of an agent record, whose
     # outcome may be unverifiable (invalid first). An ed25519 entry by
     # actor.key was compared in the loop above, in array order.
-    actor_class = context.key_state.key_type(envelope.actor_key)
+    actor_class = context.governing_class(envelope.actor_key, view.digest or "")
     if (
         actor_class is not None
         and actor_class != envelope.actor_type
@@ -1325,8 +1426,18 @@ def _check_labels(
 ) -> None:
     # S2-FIX1 Q3 (F55-3, §14.5): a record that fails in step (9) reports only
     # its outcome, so the propagation notice is kept only when step (9) passes.
-    propagation_notices = labels.check_label_propagation(envelope, context)
-    consent_notices = labels.check_consent_reference(envelope, context)
+    # S5-FIX3/N: a check of this step that only a possibly valid record
+    # fails is reported, as E_DEPENDENCY_UNDECIDED, after every other check
+    # of the step passed.
+    propagation_notices, propagation_undecided = labels.check_label_propagation(
+        envelope, context
+    )
+    consent_notices, consent_undecided = labels.check_consent_reference(envelope, context)
+    if propagation_undecided or consent_undecided:
+        raise WeaveError(
+            "E_DEPENDENCY_UNDECIDED",
+            "a label check depends on a record whose validity is undecided",
+        )
     view.notices.extend(propagation_notices)
     view.notices.extend(consent_notices)
 
@@ -1337,17 +1448,27 @@ def _check_references(
     states: list[dict[str, Any]] = []
     notice_set: set[str] = set()
     mismatched = False
+    undecided = False
     for index, entry in enumerate(envelope.refs):
         resolution = context.resolve(entry.ref)
         states.append({"index": index, "rel": entry.rel, "state": resolution.state})
         if resolution.notice is not None:
             notice_set.add(resolution.notice)
-        if refs.kind_claim_mismatch(entry.ref, resolution):
+        contradiction = context.kind_claim_contradicts(entry.ref, resolution)
+        if contradiction == CERTAIN:
             mismatched = True
+        elif contradiction == POSSIBLE:
+            undecided = True
     view.refs = states
     view.notices.extend(sorted(notice_set))
     if mismatched:
         raise WeaveError("E_REF_KIND_MISMATCH", "a reference kind claim contradicts its target")
+    if undecided:
+        # S5-FIX3/N: the claim contradicts a target whose validity is undecided.
+        raise WeaveError(
+            "E_DEPENDENCY_UNDECIDED",
+            "a reference kind claim contradicts a target whose validity is undecided",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1400,6 +1521,7 @@ def _attempt_record_pass(view: RecordView, context: Context, *, own_effects: boo
     view.consent_revocation = None
     view.deferred_signer_error = None
     view.nonsubject_signature_failed = False
+    view.nonsubject_signatures_passed = False
     try:
         value = view.loaded.value
         if value is None:
@@ -1504,88 +1626,134 @@ def _reset_view(view: RecordView) -> None:
         setattr(view, item.name, getattr(fresh, item.name))
 
 
-def _semantic_declarations(
-    views: list[RecordView], excluded: frozenset[tuple[str, str]] = frozenset()
-) -> frozenset[tuple[str, str]]:
-    """The context declarations of an outcome that are semantically valid (§5.3).
+# ---------------------------------------------------------------------------
+# S5-FIX3/W, S5-FIX3/N (§5.3): windows, semantic validity and negative reads
+# decided together by an alternating fixed point
+# ---------------------------------------------------------------------------
 
-    A declaration is semantically valid when every check passes apart from
-    the §9.4 effects on its subject key's own signature (S2/F38): its
-    reported verdict is ``valid``, or the admission pass admitted it. Keyset
-    declarations are left out: a keyset key's window is its keyset
-    declaration's whatever happens (S1). So are the declarations already
-    left undecided (``excluded``): they establish no trust, so they are never
-    semantically valid, and leaving them out by construction keeps every
-    round's undecided set new, so :func:`_settle_world` ends whatever a single
-    check answers (S5-FIX1/W, S5-FIX2/W).
+#: Diagnostic probe lines (``HWPROBE ...`` on standard error) when this
+#: environment variable is set: one line per world, round and computation, in
+#: the same format as the Rust verifier, so that a test tool can compare the
+#: two verifiers step by step. It never changes an outcome.
+PROBE_ENV = "HYPHAWEAVE_PROBE"
+
+
+def _probe(line: str) -> None:
+    if os.environ.get(PROBE_ENV):
+        import sys
+
+        print("HWPROBE " + line, file=sys.stderr)
+
+
+def _short(digest: str | None) -> str:
+    """A record or key identity in probe lines: the first 16 hex digits."""
+    text = digest or ""
+    return text.split(":", 1)[-1][:16]
+
+
+def _side(view: RecordView) -> str:
+    return "keyset" if view.loaded.source == "keyset" else "context"
+
+
+def _semantically_valid_declaration(view: RecordView) -> bool:
+    """A declaration that passes every check but its subject key's §9.4 effects (§5.3)."""
+    return (view.verdict == "valid" and view.key_declaration is not None) or (
+        view.admitted_declaration is not None
+    )
+
+
+def _rotation_material(view: RecordView) -> bool:
+    """A rotation that supplies its explicit key material (§5.3, §9.2 rule 5)."""
+    return (view.verdict == "valid" and view.key_rotation is not None) or (
+        view.admitted_rotation is not None
+    )
+
+
+def _outcome_lines(views: Iterable[RecordView]) -> tuple[list[str], list[str]]:
+    """The facts of an outcome: its positive facts and the state a pass reads.
+
+    A positive fact is a valid record (``V``), a semantically valid
+    declaration (``D``), a rotation supplying material (``R``), a declaration
+    whose signatures other than its subject key's all passed (``M``: it
+    supplies declared material when it is structurally valid) and a signature
+    that passed (``S``). Every pass of a computation keeps the positive facts
+    of the pass before (§5.3 step 4). A pass reads an outcome only through
+    these facts and the verdict of each record (a reference to a record that
+    is present but invalid is judged differently from one to a record that
+    cannot be established), so a computation ends when the second list
+    repeats.
     """
-    found: set[tuple[str, str]] = set()
+    positive: list[str] = []
+    state: list[str] = []
     for view in views:
-        if view.loaded.source == "keyset" or view.envelope is None:
+        digest = view.loaded.digest
+        if not digest:
             continue
-        if _declaration_identity(view) in excluded:
-            continue
-        if view.envelope.kind != kinds.KIND_DECLARED:
-            continue
-        if (view.verdict == "valid" and view.key_declaration is not None) or (
-            view.admitted_declaration is not None
+        identity = "%s:%s" % (_side(view), _short(digest))
+        facts = []
+        if view.verdict == "valid":
+            facts.append("V")
+        if _semantically_valid_declaration(view):
+            facts.append("D")
+        if _rotation_material(view):
+            facts.append("R")
+        if (
+            view.nonsubject_signatures_passed
+            and _structural_declaration_class(view) is not None
         ):
-            found.add(_declaration_identity(view))
-    return frozenset(found)
+            facts.append("M")
+        for index, entry in enumerate(view.sigs):
+            if entry.get("state") == "valid":
+                facts.append("S%d:%s" % (index, _short(entry.get("key"))))
+        positive.extend("%s %s" % (fact, identity) for fact in facts)
+        state.append("%s %s %s" % (identity, view.verdict or "-", ",".join(facts)))
+    return sorted(positive), sorted(state)
 
 
-#: S5-FIX2/W (§5.3): the largest window choice space a verifier enumerates in
-#: one ladder world. A world whose space is larger leaves every declaration
-#: taking part in the choice undecided (fail closed).
-WINDOW_CHOICE_LIMIT = 4096
+def _lines_digest(lines: list[str]) -> str:
+    import hashlib
+
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
 
 
-def _settle_under_hypothesis(
+def _taking_part(
     members: list[RecordView],
-    attempted: list[RecordView],
-    *,
-    verified_timestamps: tuple[VerifiedTimestamp, ...],
-    timestamp_evidence_present: bool,
-    revocations: tuple[KeyRevocation, ...],
-    window_hypothesis: frozenset[tuple[str, str]],
-    window_excluded: frozenset[tuple[str, str]],
-) -> tuple[Context, bool]:
-    """One world under fixed governing windows: the passes from no outcome (S5-FIX2/W).
+) -> dict[str, list[tuple[tuple[str, str], Any, tuple[str | None, str | None] | None]]]:
+    """§5.3 step 1: the declarations taking part, by key id (S5-FIX3/W).
 
-    Every attempted record starts from no outcome and each pass judges every
-    record against the outcome of the pass before, until an outcome repeats.
-    The passes are not monotone in general (a key that becomes trusted can
-    make a rotation valid that retires it), so the repeat may close a cycle
-    of several outcomes. The world *settles* when the repeated outcome is the
-    one of the pass just before (a fixed point); a longer cycle is an
-    oscillation and leaves the hypothesis unsettled, whatever phase the last
-    pass happens to be in. The stop is a repeat of the whole outcome, never a
-    pass count. Returns the context of the last pass and whether it settled.
+    Per key id that the keyset does not declare, its §14.1 structurally valid
+    context declarations in declaration-resolution order, each as
+    ``(identity, window, raw window)``: ``window`` is the normalised window
+    (:func:`_window_value`, ``None`` for no window) and ``raw window`` the
+    ``(valid_from, valid_until)`` pair, ``None`` for no window. A declaration
+    with an inverted window takes part like any other (§9.1 rule 5 is not a
+    §14.1 rule); it can never be semantically valid, so it never changes the
+    outcome.
     """
-    for view in attempted:
-        _reset_view(view)
-    seen: list[tuple[Any, ...]] = []
-    while True:
-        context = Context(
-            verified_timestamps=verified_timestamps,
-            timestamp_evidence_present=timestamp_evidence_present,
-            revocations=revocations,
-            window_hypothesis=window_hypothesis,
-            window_excluded=window_excluded,
-        )
-        for view in members:
-            context.register(view)
-        context.rebuild()
-        for view in attempted:
-            attempt_record(view, context)
-        snapshot = tuple(view.state_signature() for view in attempted)
-        if snapshot in seen:
-            return context, snapshot == seen[-1]
-        seen.append(snapshot)
+    pinned: set[str] = set()
+    for view in members:
+        if view.loaded.source == "keyset":
+            facts = _structural_declaration_window(view)
+            if facts is not None:
+                pinned.add(facts[0])
+    groups: dict[str, list[tuple[Any, tuple[str, str], Any, Any]]] = {}
+    for view in members:
+        if view.loaded.source == "keyset":
+            continue
+        facts = _structural_declaration_window(view)
+        if facts is None or facts[0] in pinned:
+            continue
+        window = _window_value(view)
+        raw = None if window is None else facts[2]
+        groups.setdefault(facts[0], []).append((facts[1], _declaration_identity(view), window, raw))
+    return {
+        key: [(identity, window, raw) for _order, identity, window, raw in sorted(group)]
+        for key, group in sorted(groups.items())
+    }
 
 
 def _window_value(view: RecordView) -> Any:
-    """The validity window a declaration names, ``None`` when it names none (S5-FIX2/W).
+    """The validity window a declaration names, ``None`` when it names none (§5.3 step 1).
 
     A window with neither bound restricts nothing, exactly as no window, so it
     is the same value; bounds compare as instants.
@@ -1605,84 +1773,140 @@ def _window_value(view: RecordView) -> Any:
     return None if bounds == [None, None] else tuple(bounds)
 
 
-def _window_choice_groups(
-    members: list[RecordView], excluded: frozenset[tuple[str, str]]
-) -> list[list[tuple[tuple[str, str], Any]]]:
-    """The declarations taking part in the window choice, by key id (S5-FIX2/W).
+def _possible_windows(
+    groups: dict[str, list[tuple[tuple[str, str], Any, Any]]],
+    certain: frozenset[tuple[str, str]],
+    possible: frozenset[tuple[str, str]],
+) -> dict[str, dict[Any, tuple[str | None, str | None] | None]]:
+    """§5.3 step 2: the windows each key id taking part may take, by normalised window.
 
-    One group per key id that the keyset does not declare: its §14.1
-    structural context declarations that are not undecided, in
-    declaration-resolution order, each with the window it names
-    (:func:`_window_value`). A keyset key's window is its keyset
-    declaration's (S1, S5-FIX1/K), so it takes no part.
+    A key id may take the window of each of its declarations in the possible
+    set U, in declaration-resolution order, up to and including its first
+    declaration in the certain set L (a later one can never be its first
+    semantically valid declaration), and no window when none of its
+    declarations is in L.
     """
-    pinned: set[str] = set()
-    for view in members:
-        if view.loaded.source == "keyset":
-            facts = _structural_declaration_window(view)
-            if facts is not None:
-                pinned.add(facts[0])
-    groups: dict[str, list[tuple[Any, tuple[str, str], Any]]] = {}
-    for view in members:
-        if view.loaded.source == "keyset":
-            continue
-        identity = _declaration_identity(view)
-        if identity in excluded:
-            continue
-        facts = _structural_declaration_window(view)
-        if facts is None or facts[0] in pinned:
-            continue
-        groups.setdefault(facts[0], []).append((facts[1], identity, _window_value(view)))
-    return [
-        [(identity, window) for _order, identity, window in sorted(group)]
-        for _key, group in sorted(groups.items())
-    ]
+    out: dict[str, dict[Any, tuple[str | None, str | None] | None]] = {}
+    for key_id, group in groups.items():
+        windows: dict[Any, tuple[str | None, str | None] | None] = {}
+        settled = False
+        for identity, window, raw in group:
+            if identity in possible:
+                windows.setdefault(window, raw)
+            if identity in certain:
+                settled = True
+                break
+        if not settled:
+            windows.setdefault(None, None)
+        out[key_id] = windows
+    return out
 
 
-def _window_options(
-    group: list[tuple[tuple[str, str], Any]],
-) -> list[tuple[str, str] | None]:
-    """The distinct windows one key id can take, each by its first declaration (S5-FIX2/W).
+def _window_label(raw: tuple[str | None, str | None] | None) -> str:
+    if raw is None:
+        return "none"
+    return "[%s,%s]" % (raw[0] or "-", raw[1] or "-")
 
-    ``None`` stands for no window; a declaration naming a window already
-    offered (or none) adds no option, since the outcome depends on the
-    window only.
+
+def _window_sets(
+    windows: dict[str, dict[Any, Any]], strict: bool
+) -> dict[str, keys_module.WindowSet]:
+    return {
+        key_id: keys_module.WindowSet(windows=tuple(options.values()), strict=strict)
+        for key_id, options in windows.items()
+    }
+
+
+def _semantic_declarations(
+    views: list[RecordView], taking_part: frozenset[tuple[str, str]]
+) -> frozenset[tuple[str, str]]:
+    """The declarations taking part that are semantically valid in an outcome (§5.3)."""
+    return frozenset(
+        _declaration_identity(view)
+        for view in views
+        if _semantically_valid_declaration(view)
+        and _declaration_identity(view) in taking_part
+    )
+
+
+def _negative_facts(
+    views: list[RecordView],
+) -> tuple[frozenset[str], tuple[ConsentRevocation, ...], tuple[GrantRevocationRecord, ...]]:
+    """The valid records of an outcome, with their consent and grant revocations (S5-FIX3/N).
+
+    The revocation records of the ladder (§9.5) are members too: their
+    validity in a world is the one the ladder decided before it.
     """
-    options: list[tuple[str, str] | None] = [None]
-    offered: list[Any] = [None]
-    for identity, window in group:
-        if window not in offered:
-            offered.append(window)
-            options.append(identity)
-    return options
+    valid = [view for view in views if view.verdict == "valid" and view.loaded.digest]
+    return (
+        frozenset(view.loaded.digest or "" for view in valid),
+        tuple(view.consent_revocation for view in valid if view.consent_revocation is not None),
+        tuple(view.grant_revocation for view in valid if view.grant_revocation is not None),
+    )
 
 
-def _window_choice(
-    groups: list[list[tuple[tuple[str, str], Any]]],
-    declarations: frozenset[tuple[str, str]],
-) -> tuple[Any, ...]:
-    """The windows a set of semantically valid declarations gives (S5-FIX2/W).
+def _least_fixed_point(
+    members: list[RecordView],
+    attempted: list[RecordView],
+    *,
+    verified_timestamps: tuple[VerifiedTimestamp, ...],
+    timestamp_evidence_present: bool,
+    revocations: tuple[KeyRevocation, ...],
+    window_sets: dict[str, keys_module.WindowSet],
+    negative: NegativeReads,
+) -> tuple[Context, list[str]]:
+    """§5.3 step 4: one computation from no outcome to its least fixed point.
 
-    For each key id, the window of the first of its declarations in
-    *declarations*; ``None`` when it has none there.
+    Every attempted record starts from no outcome. Each pass judges every
+    record against the outcome of the pass before only (the context is built
+    from a copy of that outcome, references included), with the windows and
+    the negative reads held fixed. A pass only adds positive facts to the
+    outcome of the pass before (asserted), so the computation ends when the
+    state a pass reads repeats, whatever order the records are judged in.
+    Returns the context of the last pass and the positive-fact digest of
+    every pass.
     """
-    chosen: list[Any] = []
-    for group in groups:
-        chosen.append(
-            next((window for identity, window in group if identity in declarations), None)
+    import copy
+
+    for view in attempted:
+        _reset_view(view)
+    digests: list[str] = []
+    previous_positive: list[str] = []
+    previous_state: list[str] | None = None
+    while True:
+        snapshot = [copy.copy(view) for view in members]
+        context = Context(
+            verified_timestamps=verified_timestamps,
+            timestamp_evidence_present=timestamp_evidence_present,
+            revocations=revocations,
+            window_sets=window_sets,
+            negative=negative,
         )
-    return tuple(chosen)
+        for view in snapshot:
+            context.register(view)
+        context.rebuild()
+        for view in attempted:
+            attempt_record(view, context)
+        positive, state = _outcome_lines(attempted)
+        assert set(previous_positive) <= set(positive), (
+            "a pass lost a positive fact: %s" % sorted(set(previous_positive) - set(positive))
+        )
+        digests.append(_lines_digest(positive))
+        if state == previous_state:
+            return context, digests
+        previous_positive, previous_state = positive, state
 
 
 def _settle_world(
     members: list[RecordView],
     rungs: frozenset[int],
     *,
+    world: str,
     verified_timestamps: tuple[VerifiedTimestamp, ...],
     timestamp_evidence_present: bool,
     revocations: tuple[KeyRevocation, ...],
 ) -> Context:
-    """Every record except the revocation records, under one key state (S5-FIX2/W).
+    """Every record except the revocation records, in one world of the ladder (§5.3).
 
     ``revocations`` is the set of valid key revocations of this world; the
     revocation records themselves (``rungs``, by ``id()``) are registered for
@@ -1690,103 +1914,142 @@ def _settle_world(
     decides them). Every other member starts from no outcome, so a world's
     outcome is a function of its key state, never of an earlier world's.
 
-    Governing windows and semantic validity depend on each other (§5.3: only
-    a semantically valid declaration governs a window, and a cosignature
-    outside its key's window fails §9.4). A *window choice* gives every key id
-    the keyset does not declare either no window or the window one of its
-    context declarations names (:func:`_window_choice_groups`,
-    :func:`_window_options`). A choice is *consistent* when the world
-    settles under it (:func:`_settle_under_hypothesis`) and, for every such
-    key id, the first of its semantically valid context declarations in the
-    settled outcome names the chosen window (none when it has none). Every
-    choice is tried, so the result never depends on a starting point, an
-    order or a bound on the passes:
+    S5-FIX3/W, S5-FIX3/N: governing windows and semantic validity depend on
+    each other (only a semantically valid declaration governs a window, and a
+    signature outside its key's window fails §9.4), and so do the negative
+    reads (a valid revocation, or a valid target that a reference check
+    reads, fails another record). They are decided together by an
+    alternating fixed point: a certain set L and a possible set U of the
+    declarations taking part give the windows each key id may take
+    (:func:`_possible_windows`); a certain set Lv and a possible set Uv of
+    the records give the negative reads. Each round computes, from no
+    outcome, once with every window check strict and the negative reads
+    reading Uv (the next L and Lv), and once with every window check lenient
+    and the negative reads reading Lv (the next U and Uv), until the four
+    sets repeat. The outcome is the strict computation of the last round. No
+    choice is enumerated and no bound is involved; every round that does not
+    end moves a declaration out of U \\ L or a record out of Uv \\ Lv.
 
-    - exactly one consistent choice: its outcome is the result;
-    - several: the declarations semantically valid in some but not all of
-      their outcomes are left undecided;
-    - none: the declarations semantically valid in some but not all of the
-      settled outcomes of every choice are left undecided; when there are
-      none such, the declarations of every key id with more than one option,
-      then every declaration taking part in the choice, and when no
-      declaration takes part (the world oscillates whatever the windows),
-      every declaration;
-    - more choices than :data:`WINDOW_CHOICE_LIMIT`: every declaration
-      taking part in the choice is left undecided.
-
-    An undecided declaration supplies no material, governs no window and
-    establishes no trust (fail closed), and the choice is made again without
-    it. Each round leaves at least one more declaration undecided, so the
-    computation ends.
+    Uv starts as the records valid in a lenient computation whose negative
+    reads find no record valid (round 0); a record not valid there is valid
+    in no computation, so this is the same as starting with every record.
     """
     attempted = [view for view in members if id(view) not in rungs]
-    excluded: frozenset[tuple[str, str]] = frozenset()
-    settle = functools.partial(
-        _settle_under_hypothesis,
+    groups = _taking_part(members)
+    taking_part = frozenset(identity for group in groups.values() for identity, _w, _r in group)
+    compute = functools.partial(
+        _least_fixed_point,
         members,
         attempted,
         verified_timestamps=verified_timestamps,
         timestamp_evidence_present=timestamp_evidence_present,
         revocations=revocations,
     )
-    while True:
-        groups = _window_choice_groups(members, excluded)
-        taking_part = frozenset(identity for group in groups for identity, _window in group)
-        options = [_window_options(group) for group in groups]
-        size = 1
-        for option in options:
-            size *= len(option)
-        if size > WINDOW_CHOICE_LIMIT:
-            excluded = excluded | taking_part
-            continue
-        windows = {identity: window for group in groups for identity, window in group}
-        consistent: list[tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str]]]] = []
-        settled_outcomes: list[frozenset[tuple[str, str]]] = []
-        context: Context | None = None
-        for picks in itertools.product(*options):
-            hypothesis = frozenset(identity for identity in picks if identity is not None)
-            context, settled = settle(window_hypothesis=hypothesis, window_excluded=excluded)
-            if not settled:
-                continue
-            found = _semantic_declarations(attempted, excluded)
-            settled_outcomes.append(found)
-            chosen = tuple(None if pick is None else windows[pick] for pick in picks)
-            if _window_choice(groups, found) == chosen:
-                consistent.append((hypothesis, found))
-        if len(consistent) == 1:
-            context, _settled = settle(
-                window_hypothesis=consistent[0][0], window_excluded=excluded
-            )
-            return context
-        outcomes = [found for _hypothesis, found in consistent] or settled_outcomes
-        undecided = (
-            frozenset().union(*outcomes) - frozenset.intersection(*outcomes)
-            if outcomes
-            else frozenset()
+    _probe(
+        "W world=%s D=[%s]"
+        % (world, ",".join(sorted("%s:%s" % (side, _short(digest)) for side, digest in taking_part)))
+    )
+    certain: frozenset[tuple[str, str]] = frozenset()
+    possible = taking_part
+    certain_valid: frozenset[str] = frozenset()
+    certain_consent: tuple[ConsentRevocation, ...] = ()
+    certain_grant: tuple[GrantRevocationRecord, ...] = ()
+
+    def probe_round(index: int, windows: dict[str, dict[Any, Any]], possible_valid: Any) -> None:
+        if not os.environ.get(PROBE_ENV):
+            return
+        window_text = ",".join(
+            "%s:[%s]" % (_short(key_id), ",".join(sorted(_window_label(raw) for raw in options.values())))
+            for key_id, options in sorted(windows.items())
         )
-        if not undecided:
-            # The declarations of the key ids with a choice to make (S5-FIX2/W):
-            # a key id with one option takes part in no disagreement.
-            undecided = frozenset(
-                identity
-                for group, option in zip(groups, options)
-                if len(option) > 1
-                for identity, _window in group
+        _probe(
+            "R world=%s round=%d L=[%s] U=[%s] Lv=%s Uv=%s PW={%s}"
+            % (
+                world,
+                index,
+                ",".join(sorted("%s:%s" % (side, _short(d)) for side, d in certain)),
+                ",".join(sorted("%s:%s" % (side, _short(d)) for side, d in possible)),
+                _lines_digest(sorted(_short(d) for d in certain_valid)),
+                "-" if possible_valid is None else _lines_digest(sorted(_short(d) for d in possible_valid)),
+                window_text,
             )
-        if not undecided:
-            undecided = taking_part
-        if not undecided:
-            undecided = frozenset(
-                _declaration_identity(view)
-                for view in members
-                if _structural_declaration_class(view) is not None
-            ) - excluded
-        if not undecided:
-            # Unreachable: with every declaration undecided no declaration
-            # supplies material, so the world settles.
-            assert context is not None
-            return context
-        excluded = excluded | undecided
+        )
+
+    def probe_computation(index: int, mode: str, digests: list[str]) -> None:
+        _probe(
+            "F world=%s round=%d mode=%s passes=%d facts=%s"
+            % (world, index, mode, len(digests), ",".join(digests))
+        )
+
+    # Round 0: the possible set Uv.
+    windows = _possible_windows(groups, certain, possible)
+    probe_round(0, windows, None)
+    _context, digests = compute(
+        window_sets=_window_sets(windows, strict=False),
+        negative=NegativeReads(strict=False, certain=frozenset(), possible=frozenset()),
+    )
+    probe_computation(0, "lenient", digests)
+    possible_valid, possible_consent, possible_grant = _negative_facts(members)
+    index = 0
+    while True:
+        index += 1
+        windows = _possible_windows(groups, certain, possible)
+        probe_round(index, windows, possible_valid)
+        _context, digests = compute(
+            window_sets=_window_sets(windows, strict=True),
+            negative=NegativeReads(
+                strict=True,
+                certain=certain_valid,
+                possible=possible_valid,
+                consent_revocations=possible_consent,
+                grant_revocations=possible_grant,
+            ),
+        )
+        probe_computation(index, "strict", digests)
+        next_certain = _semantic_declarations(attempted, taking_part)
+        next_certain_valid, next_certain_consent, next_certain_grant = _negative_facts(members)
+        _context, digests = compute(
+            window_sets=_window_sets(windows, strict=False),
+            negative=NegativeReads(
+                strict=False,
+                certain=certain_valid,
+                possible=certain_valid,
+                consent_revocations=certain_consent,
+                grant_revocations=certain_grant,
+            ),
+        )
+        probe_computation(index, "lenient", digests)
+        next_possible = _semantic_declarations(attempted, taking_part)
+        next_possible_valid, next_possible_consent, next_possible_grant = _negative_facts(members)
+        # §5.3 step 6: each round only narrows (L ⊆ L' ⊆ U' ⊆ U, Lv ⊆ Lv' ⊆ Uv' ⊆ Uv).
+        assert certain <= next_certain <= next_possible <= possible, "windows not narrowing"
+        assert (
+            certain_valid <= next_certain_valid <= next_possible_valid <= possible_valid
+        ), "negative reads not narrowing"
+        if (next_certain, next_possible, next_certain_valid, next_possible_valid) == (
+            certain,
+            possible,
+            certain_valid,
+            possible_valid,
+        ):
+            break
+        certain, possible = next_certain, next_possible
+        certain_valid, possible_valid = next_certain_valid, next_possible_valid
+        certain_consent, certain_grant = next_certain_consent, next_certain_grant
+        possible_consent, possible_grant = next_possible_consent, next_possible_grant
+    # The outcome of the world: the strict computation of the last round.
+    context, digests = compute(
+        window_sets=_window_sets(windows, strict=True),
+        negative=NegativeReads(
+            strict=True,
+            certain=certain_valid,
+            possible=possible_valid,
+            consent_revocations=possible_consent,
+            grant_revocations=possible_grant,
+        ),
+    )
+    probe_computation(index, "final", digests)
+    return context
 
 
 def _settle_worlds(
@@ -1794,6 +2057,7 @@ def _settle_worlds(
     views: list[RecordView],
     rungs: frozenset[int],
     *,
+    world: str,
     verified_timestamps: tuple[VerifiedTimestamp, ...],
     timestamp_evidence_present: bool,
     revocations: tuple[KeyRevocation, ...],
@@ -1810,6 +2074,7 @@ def _settle_worlds(
     return _settle_world(
         keyset_views + views,
         rungs,
+        world=world,
         verified_timestamps=verified_timestamps,
         timestamp_evidence_present=timestamp_evidence_present,
         revocations=revocations,
@@ -1853,31 +2118,32 @@ def _verify_on_ladder(
     rung_ids = frozenset(id(view) for view in rungs)
     decided: list[tuple[tuple[Any, ...], KeyRevocation]] = []
     worlds: Context | None = None
+
+    def settle() -> Context:
+        prefix = [revocation.record_digest for _, revocation in decided]
+        world = _lines_digest([_short(digest) for digest in prefix])
+        _probe("L world=%s C=[%s]" % (world, ",".join(_short(digest) for digest in prefix)))
+        return _settle_worlds(
+            keyset_views,
+            views,
+            rung_ids,
+            world=world,
+            verified_timestamps=verified_timestamps,
+            timestamp_evidence_present=timestamp_evidence_present,
+            revocations=tuple(revocation for _, revocation in decided),
+        )
+
     for rung in rungs:
         if cutoff is not None and not _ladder_order(rung) < cutoff:
             break
         if worlds is None:
-            worlds = _settle_worlds(
-                keyset_views,
-                views,
-                rung_ids,
-                verified_timestamps=verified_timestamps,
-                timestamp_evidence_present=timestamp_evidence_present,
-                revocations=tuple(revocation for _, revocation in decided),
-            )
+            worlds = settle()
         attempt_record(rung, worlds)
         if rung.verdict == "valid" and rung.key_revocation is not None:
             decided.append((_ladder_order(rung), rung.key_revocation))
             worlds = None
     if worlds is None:
-        worlds = _settle_worlds(
-            keyset_views,
-            views,
-            rung_ids,
-            verified_timestamps=verified_timestamps,
-            timestamp_evidence_present=timestamp_evidence_present,
-            revocations=tuple(revocation for _, revocation in decided),
-        )
+        worlds = settle()
     return worlds, decided
 
 

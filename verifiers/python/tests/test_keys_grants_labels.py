@@ -450,9 +450,17 @@ class _LabelContext:
         target_envelope: envelope.Envelope | None,
         *,
         revoked_at: str | None = None,
+        target_status: str | None = "certain",
     ) -> None:
         self.target_envelope = target_envelope
         self.revoked_at = revoked_at
+        # S5-FIX3/N: how a check made only on a valid target reads it.
+        self.target_status = target_status
+
+    def negative_target(self, resolution: refs.Resolution) -> str | None:
+        if resolution.state != refs.FOUND:
+            return None
+        return self.target_status
 
     def resolve(self, reference: refs.Reference) -> refs.Resolution:
         if self.target_envelope is None:
@@ -530,13 +538,27 @@ def test_label_propagation_all_derivation_relations() -> None:
         labels.check_label_propagation(
             _note(sensitivity="public", rel="supersedes"), _LabelContext(personal_input)
         )
-        == []
+        == ([], False)
     )
+
+
+def test_label_propagation_possibly_valid_input_is_undecided() -> None:
+    # S5-FIX3/N: an input that is only possibly valid and would be downgraded
+    # makes the step undecided instead of failing it.
+    personal_input = _note(sensitivity="personal")
+    assert labels.check_label_propagation(
+        _note(sensitivity="public"), _LabelContext(personal_input, target_status="possible")
+    ) == ([], True)
+    # An input that is not even possibly valid is not read: propagation is
+    # unchecked, as for any input that does not resolve to a valid record.
+    assert labels.check_label_propagation(
+        _note(sensitivity="public"), _LabelContext(personal_input, target_status=None)
+    ) == (["N_LABEL_PROPAGATION_UNCHECKED"], False)
 
 
 def test_label_propagation_unresolved_is_a_notice() -> None:
     notices = labels.check_label_propagation(_note(sensitivity="public"), _LabelContext(None))
-    assert notices == ["N_LABEL_PROPAGATION_UNCHECKED"]
+    assert notices == (["N_LABEL_PROPAGATION_UNCHECKED"], False)
 
 
 def _consent_granted() -> envelope.Envelope:
@@ -566,7 +588,7 @@ def test_consent_revoked_is_invalid_after_effective_time() -> None:
     consent_digest = "sha256:" + "00" * 32
     note = _note(sensitivity="internal", consent_digest=consent_digest, recorded_at=T1)
     # Before the withdrawal: still consistent.
-    assert labels.check_consent_reference(note, _LabelContext(granted)) == []
+    assert labels.check_consent_reference(note, _LabelContext(granted)) == ([], False)
     require_code(
         lambda: labels.check_consent_reference(
             note, _LabelContext(granted, revoked_at=T1)
@@ -583,12 +605,13 @@ def test_consent_revoked_is_invalid_after_effective_time() -> None:
             ),
             _LabelContext(granted, revoked_at=T1),
         )
-        == []
+        == ([], False)
     )
     # Unresolvable consent is only a notice.
-    assert labels.check_consent_reference(note, _LabelContext(None)) == [
-        "N_CONSENT_UNRESOLVED"
-    ]
+    assert labels.check_consent_reference(note, _LabelContext(None)) == (
+        ["N_CONSENT_UNRESOLVED"],
+        False,
+    )
 
 
 # ---------------------------------------------------------------------------

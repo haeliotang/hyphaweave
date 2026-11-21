@@ -52,10 +52,6 @@ class _SelfTrustedContext:
         own = ("keyset" if source == "keyset" else "context", record_digest)
         return key_id == self._key_id and own != self._own
 
-    def window_cycle_excluded(self, record_digest: str, source: str) -> bool:
-        # S5-FIX1/W: this fake leaves no declaration undecided.
-        return False
-
     def is_declared_key(self, key_id: str) -> bool:
         return False
 

@@ -267,8 +267,11 @@ def is_canonical_point_encoding(encoding: bytes) -> bool:
     return True
 
 
-#: Outcomes of :func:`verify_signature` by (public key, message, signature):
-#: ``None`` for a valid signature, else the code and detail of the failure.
+#: Outcomes of :func:`verify_signature` by (public key, SHA-256 of the message,
+#: signature): ``None`` for a valid signature, else the code and detail of the
+#: failure. S5-FIX3 (review B low 5 of S5-FIX2): the key holds the message's
+#: digest, not the message, so the memo keeps no record or manifest content and
+#: is bounded in bytes as well as in entries (about 20 MB at the limit).
 _OUTCOMES: dict[tuple[bytes, bytes, bytes], tuple[str, str | None] | None] = {}
 _OUTCOMES_LIMIT = 1 << 16
 
@@ -277,14 +280,14 @@ def verify_signature(public_key: bytes, message: bytes, signature: bytes) -> Non
     """Verify a PureEdDSA Ed25519 signature under the strict profile.
 
     The outcome is a function of the three byte strings, and a verifier
-    checks the same signature in every pass of its fixed points and under
-    every window choice (§5.3, S5-FIX2/W), so outcomes are memoised (as H1
-    memoises its equations).
+    checks the same signature in every pass of its fixed points and in every
+    computation of §5.3 (S5-FIX3/W), so outcomes are memoised (as H1 memoises
+    its equations), by the message's SHA-256 digest.
     """
     if not all(isinstance(item, (bytes, bytearray)) for item in (public_key, message, signature)):
         _verify_signature_uncached(public_key, message, signature)
         return
-    memo_key = (bytes(public_key), bytes(message), bytes(signature))
+    memo_key = (bytes(public_key), hashlib.sha256(message).digest(), bytes(signature))
     if memo_key in _OUTCOMES:
         failure = _OUTCOMES[memo_key]
         if failure is not None:

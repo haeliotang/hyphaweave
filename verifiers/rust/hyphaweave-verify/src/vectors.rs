@@ -289,7 +289,10 @@ fn case_options(
                     .ok_or_else(|| expectation_error(directory, format!("{arg} needs a value")))?;
                 let path = resolve_token(directory, vectors_directory, token, keyset_cache)?;
                 match arg {
-                    "--keys" => options.keyset = crate::operator::load_keyset(&path)?,
+                    "--keys" => {
+                        options.keyset = crate::operator::load_keyset(&path)?;
+                        options.keyset_supplied = true;
+                    }
                     "--tsa-trust" => {
                         options.tsa_trust = vec![crate::operator::read_tsa_trust(&path)?];
                     }

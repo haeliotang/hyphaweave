@@ -633,7 +633,6 @@ def _records_without_material(
     views: Iterable[verifier.RecordView],
     *,
     rotations: bool = True,
-    excluded: frozenset[tuple[str, str]] = frozenset(),
 ) -> frozenset[int]:
     """The container key-lifecycle records that supply no key material (S2-FIX4 F83).
 
@@ -646,20 +645,13 @@ def _records_without_material(
     by ``id()`` of the loaded record, as the views keep the objects they were
     built from. ``rotations=False`` leaves the rotations to a caller with a
     stricter rule of its own (the previous-manifest link, X5: only *valid*
-    rotations). ``excluded`` is the window search's set of undecided
-    declarations (S5-FIX1/W, §5.3): they supply no material either, the
-    material for the manifest signature included.
+    rotations).
     """
     withheld: set[int] = set()
     for view in views:
         if view.envelope is None:
             continue
         if view.envelope.kind == kinds.KIND_DECLARED and view.nonsubject_signature_failed:
-            withheld.add(id(view.loaded))
-        elif (
-            view.envelope.kind == kinds.KIND_DECLARED
-            and verifier._declaration_identity(view) in excluded
-        ):
             withheld.add(id(view.loaded))
         elif (
             rotations
@@ -965,9 +957,7 @@ def verify_container(
         manifest_candidates, manifest_candidate_sources = _candidate_manifest_keys(
             internal.listing.records,
             internal.keyset_views,
-            withheld=_records_without_material(
-                internal.views, excluded=internal.context.window_excluded
-            ),
+            withheld=_records_without_material(internal.views),
         )
         manifest_signature_keys, manifest_unknown_key = _judge_manifest_signatures(
             attestation.signatures,
@@ -1015,6 +1005,12 @@ def verify_container(
             verified_timestamps,
             timestamp_evidence_present,
         )
+    except keys_module.UndecidedSignature:
+        # S5-FIX3/W (§5.3 step 6, §11.3): an entry whose key's window at
+        # created_at is undecided is an entry whose key cannot be established;
+        # the record pipeline runs.
+        if "E_KEY_UNKNOWN" not in errors:
+            errors.append("E_KEY_UNKNOWN")
     except WeaveError as error:
         errors.append(error.code)
         return _finish_container(
@@ -1505,14 +1501,34 @@ def _check_manifest_signer_effects(
     verified_timestamps: tuple[VerifiedTimestamp, ...],
     timestamp_evidence_present: bool,
 ) -> None:
-    """Apply key lifecycle effects to manifest signatures (compromise timing and timestamp accuracy)."""
+    """Apply key lifecycle effects to manifest signatures (compromise timing and timestamp accuracy).
+
+    The outcome is chosen invalid-first across the entries (§11.3, as
+    S2-FIX2/U5): an invalid §9.4 outcome of any entry, then an entry whose
+    key's window at ``created_at`` is undecided (S5-FIX3/W:
+    :class:`keys.UndecidedSignature`, an entry whose key cannot be
+    established), then the first other unverifiable outcome.
+    """
+    undecided: keys_module.UndecidedSignature | None = None
+    unverifiable: WeaveError | None = None
     for key in signer_keys:
-        key_state.check_signature_effects(
-            key,
-            created_at,
-            verified_timestamps=verified_timestamps,
-            timestamp_evidence_present=timestamp_evidence_present,
-        )
+        try:
+            key_state.check_signature_effects(
+                key,
+                created_at,
+                verified_timestamps=verified_timestamps,
+                timestamp_evidence_present=timestamp_evidence_present,
+            )
+        except keys_module.UndecidedSignature as error:
+            undecided = undecided or error
+        except WeaveError as error:
+            if error.effect == "invalid":
+                raise
+            unverifiable = unverifiable or error
+    if undecided is not None:
+        raise undecided
+    if unverifiable is not None:
+        raise unverifiable
 
 
 # ---------------------------------------------------------------------------
@@ -1717,11 +1733,7 @@ class _PreviousLinkContext:
         candidates, sources = _candidate_manifest_keys(
             [record for record in container_records if id(record) not in invalid_rotations],
             keyset_views,
-            withheld=_records_without_material(
-                record_views,
-                rotations=False,
-                excluded=final_context.window_excluded if final_context is not None else frozenset(),
-            ),
+            withheld=_records_without_material(record_views, rotations=False),
         )
         if final_context is None:
             context = verifier.Context()

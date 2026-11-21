@@ -516,7 +516,7 @@ fn is_stage(stage: &str) -> bool {
     )
 }
 
-fn parse_origin(value: &Value) -> Result<Origin, Code> {
+pub(crate) fn parse_origin(value: &Value) -> Result<Origin, Code> {
     let object = value.as_object().ok_or(e::ENV_ORIGIN)?;
     const MEMBERS: [&str; 2] = ["project", "instance"];
     for required in MEMBERS {

@@ -35,6 +35,46 @@ from .times import timestamp_sort_key
 
 
 @dataclass(frozen=True)
+class WindowSet:
+    """The validity windows a key id taking part in §5.3 may take (S5-FIX3/W).
+
+    ``windows`` holds each window as ``(valid_from, valid_until)``, ``None``
+    standing for no window. A signature outside every window is
+    ``E_KEY_EXPIRED``; with ``strict`` a signature inside some but not all of
+    them is undecided (``E_KEY_UNKNOWN`` after the revocation effects), and
+    without it a signature inside one of them passes the window check.
+    """
+
+    windows: tuple[tuple[str | None, str | None] | None, ...]
+    strict: bool
+
+
+class UndecidedSignature(WeaveError):
+    """A signature whose key's window at its instant §5.3 leaves undecided (S5-FIX3/W).
+
+    It is reported like a signature whose key cannot be established:
+    ``E_KEY_UNKNOWN`` (unverifiable); a manifest signature entry of this kind
+    lets the record pipeline run (§11.3).
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__("E_KEY_UNKNOWN", message)
+
+
+def _inside_window(window: tuple[str | None, str | None] | None, recorded_at: str) -> bool:
+    """Whether ``recorded_at`` is inside a ``(valid_from, valid_until)`` window."""
+    if window is None:
+        return True
+    valid_from, valid_until = window
+    at = timestamp_sort_key(recorded_at)
+    if valid_from is not None and at < timestamp_sort_key(valid_from):
+        return False
+    if valid_until is not None and at > timestamp_sort_key(valid_until):
+        return False
+    return True
+
+
+@dataclass(frozen=True)
 class VerifiedTimestamp:
     """A verified L2 timestamp as far as compromise rescue is concerned.
 
@@ -112,13 +152,13 @@ class KeyState:
         self.declarations: dict[str, KeyDeclaration] = {}
         self.rotations: list[KeyRotation] = []
         self.revocations: dict[str, list[KeyRevocation]] = {}
-        #: The governing validity window of every key id that has one, as
-        #: ``(valid_from, valid_until)`` (§5.3). Set by the verification
-        #: context: the keyset declaration's window for a keyset key (S1),
-        #: otherwise the window of the declaration that governs under the
-        #: context's window hypothesis (S5-FIX1/W). ``None`` (a bare key state)
-        #: falls back to :attr:`declarations`.
-        self.windows: dict[str, tuple[str | None, str | None]] | None = None
+        #: The governing validity window of every key id that has one (§5.3).
+        #: Set by the verification context: the keyset declaration's window
+        #: ``(valid_from, valid_until)`` for a keyset key (S1), and for a key id
+        #: taking part in §5.3 the :class:`WindowSet` of the windows it may take
+        #: (S5-FIX3/W). ``None`` (a bare key state) falls back to
+        #: :attr:`declarations`.
+        self.windows: dict[str, tuple[str | None, str | None] | WindowSet] | None = None
 
     # -- construction -----------------------------------------------------
 
@@ -175,8 +215,8 @@ class KeyState:
     def is_declared(self, key_id: str) -> bool:
         return self.public_key(key_id) is not None
 
-    def window(self, key_id: str) -> tuple[str | None, str | None] | None:
-        """The governing ``(valid_from, valid_until)`` of a key id, if any (§5.3)."""
+    def window(self, key_id: str) -> tuple[str | None, str | None] | WindowSet | None:
+        """The governing window of a key id, if any (§5.3; a :class:`WindowSet` under S5-FIX3/W)."""
         if self.windows is not None:
             return self.windows.get(key_id)
         declaration = self.declarations.get(key_id)
@@ -251,7 +291,17 @@ class KeyState:
         trusted signature, so a later compromise does not reach back into it.
         """
         window = self.window(key_id)
-        if window is not None:
+        undecided = False
+        if isinstance(window, WindowSet):
+            # S5-FIX3/W (§5.3 step 6, §9.4): outside every window the key may
+            # take is a definite failure; inside some but not all of them is
+            # undecided, reported after the revocation effects, whose outcome
+            # (when it is not a pass) is the signature's.
+            inside = [_inside_window(candidate, recorded_at) for candidate in window.windows]
+            if not any(inside):
+                raise WeaveError("E_KEY_EXPIRED", "signature made outside every window the key may take")
+            undecided = window.strict and not all(inside)
+        elif window is not None:
             valid_from, valid_until = window
             if valid_from is not None and timestamp_sort_key(
                 recorded_at
@@ -261,6 +311,26 @@ class KeyState:
                 recorded_at
             ) > timestamp_sort_key(valid_until):
                 raise WeaveError("E_KEY_EXPIRED", "signature made after valid_until")
+        self._check_revocation_effects(
+            key_id,
+            recorded_at,
+            verified_timestamps=verified_timestamps,
+            timestamp_evidence_present=timestamp_evidence_present,
+            compromise_at_recorded_time=compromise_at_recorded_time,
+        )
+        if undecided:
+            raise UndecidedSignature("the key's governing window at this instant is undecided")
+
+    def _check_revocation_effects(
+        self,
+        key_id: str,
+        recorded_at: str,
+        *,
+        verified_timestamps: tuple[VerifiedTimestamp, ...],
+        timestamp_evidence_present: bool,
+        compromise_at_recorded_time: bool,
+    ) -> None:
+        """The revocation effects of :meth:`check_signature_effects` (§9.4)."""
         revocations = list(self.revocations.get(key_id, ()))
         # Family 1: retired/other. A recorded-time revocation cannot be rescued.
         retired = [
@@ -337,9 +407,6 @@ class DeclarationContext(Protocol):
 
     def governing_class(self, key_id: str, exclude_digest: str) -> str | None:
         """The class of the key's governing declaration, excluding one digest (S1)."""
-
-    def window_cycle_excluded(self, record_digest: str, source: str) -> bool:
-        """Whether the declaration is one the window rule left undecided (S5-FIX1/W)."""
 
 
 def decode_public_key_material(value: object) -> bytes:
@@ -451,7 +518,11 @@ def check_declared_semantics(
         if owner_material is None:
             # Owner key is not declared anywhere in the context: unverifiable.
             raise WeaveError("E_KEY_UNKNOWN", "owner key is not declared in the context")
-        if owner_material[1] not in ("human", "organization"):
+        # S5-FIX3/W (§5.3, §9.1 rule 3): the owner's class is its governing
+        # class (structural, verdict-independent), so a declaration that later
+        # supplies material can never change it within a computation.
+        owner_class = context.governing_class(owner, record_digest) or owner_material[1]
+        if owner_class not in ("human", "organization"):
             # A resolvable owner of the wrong class is an invalid declaration.
             raise WeaveError(
                 "E_KEY_OWNER_MISSING",
@@ -462,11 +533,7 @@ def check_declared_semantics(
                 "E_KEY_DECLARED_NOT_COSIGNED",
                 "agent/program/device key declaration lacks the owner's cosignature",
             )
-        if owner not in context.trusted_human_org() or context.window_cycle_excluded(
-            record_digest, source
-        ):
-            # S5-FIX1/W (§5.3): a declaration whose semantic validity the
-            # governing-window rule leaves undecided establishes no trust.
+        if owner not in context.trusted_human_org():
             raise WeaveError(
                 "E_KEY_UNTRUSTED",
                 "the owner key is not trusted through the local keyset",
@@ -477,15 +544,6 @@ def check_declared_semantics(
             pass
         else:
             trusted = context.trusted_human_org()
-            if context.window_cycle_excluded(record_digest, source) and not signer_rules_deferred:
-                # S5-FIX1/W (§5.3): a declaration whose semantic validity the
-                # governing-window rule leaves undecided establishes no trust.
-                self_signed_only = verified_signature_keys == {declared_key}
-                raise WeaveError(
-                    "E_KEY_UNTRUSTED",
-                    "the declaration's validity depends on a window that no consistent state decides",
-                    notice="N_SELF_ATTESTED_ROOT_KEY" if self_signed_only else None,
-                )
             if declared_key in trusted and context.trusted_by_another_record(
                 declared_key, record_digest, source
             ):

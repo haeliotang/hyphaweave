@@ -1,28 +1,37 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verification context: trust roots, key state, signatures, references and
-//! grants.
+//! Verification context: key state, trust, reference resolution, grants and
+//! the §5.3 fixed point that decides them.
 //!
 //! The verification context is the set of records against which a target is
-//! verified: the target's records plus records supplied externally by the local
-//! keyset (§0.2). This module owns context-level state:
+//! verified: the target's records plus records supplied externally by the
+//! local keyset (§0.2). Whether a record is valid depends on other records of
+//! the context (key material, trust, governing windows, revocations, grants,
+//! references), and those depend on it in turn, so the outcome is decided by
+//! a defined computation that is the same step by step as the Python
+//! reference verifier's (`verifier.py`):
 //!
-//! - the local keyset is the only source of trust roots (§5.3, R2); container
-//!   and target declarations can extend that trust through a fixed point of
-//!   cosignatures, but can never create a root;
-//! - declarations resolve to a governing declaration (earliest claimed
-//!   `recorded_at`, tie: smallest record digest) per §5.3;
-//! - signature checking under §3.4 plus the key-lifecycle effects of §9.4,
-//!   including the compromise rule that needs verified timestamp evidence;
-//! - reference resolution with the five states of §6.3;
-//! - grant coverage and the delegated-grant chain of §5.5.2, judged at the
-//!   verification time of the record being checked (R1);
-//! - the container cross-record checks of §10.3, §8.5 and §5.4.
+//! - **a pass** judges every record once against a [`Ctx`] built from the
+//!   outcome of the pass before only ([`Ctx::build`], Python
+//!   `Context.rebuild`); the governing windows and the negative reads are held
+//!   fixed for the whole computation;
+//! - **a computation** (`World::least_fixed_point`) starts from no outcome
+//!   and repeats passes until the state a pass reads repeats; every pass only
+//!   adds positive facts (asserted in debug builds);
+//! - **a world** of the §9.5 ladder (`World::settle_world`, S5-FIX3/W,
+//!   S5-FIX3/N) alternates a strict and a lenient computation over a certain
+//!   set L and a possible set U of the declarations taking part, and a certain
+//!   set Lv and a possible set Uv of the records the negative reads find valid,
+//!   until the four sets repeat; its outcome is the last strict computation;
+//! - **the ladder** (`World::ladder`, S5/X2) decides the key revocations one
+//!   at a time in `(recorded_at, record digest)` order, each in the world of
+//!   the valid revocations before it.
 //!
-//! All state is computed deterministically: records are in report order, maps
-//! are ordered, and memoised record evaluation is recursive over digest
-//! references, which cannot form cycles (§6.4).
+//! No step depends on an iteration bound, on hash or work-queue order, or on
+//! a choice that is tried and undone. With `HYPHAWEAVE_PROBE` set, every world,
+//! round and computation prints one `HWPROBE` line on standard error, in the
+//! Python verifier's format, so the two verifiers can be compared pass by pass.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -32,83 +41,22 @@ use crate::ed25519;
 use crate::envelope::{self, ParsedRecord, RecordFile, RefObject, SigEntry};
 use crate::error_codes::{e, n, Code};
 use crate::json::utf16_cmp;
-use crate::kinds::{self, GrantActionKind, KindBody, RevokeReason};
+use crate::kinds::{self, KindBody};
 use crate::options::{UsageError, VerifyOptions};
 use crate::report::{RecordReport, Verdict};
 use crate::time::Timestamp;
 use crate::timestamp::{ChainEvidence, Rescue};
 
-/// Outcome of checking one signature through the context.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SigState {
-    /// The signature verifies and its key state passes at the claimed time.
-    Valid,
-    /// The signature or its key state fails: an invalid unit.
-    Invalid(Code),
-    /// The signature cannot be checked from the input: an unverifiable unit.
-    Unverified(Code),
-}
-
-impl SigState {
-    /// Report spelling of `sigs[].state` (§14.6).
-    #[must_use]
-    pub fn report_state(self) -> &'static str {
-        match self {
-            Self::Valid => "valid",
-            Self::Invalid(_) => "invalid",
-            Self::Unverified(_) => "unverified",
-        }
-    }
-}
-
-/// Where a verified signature's public-key material came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MaterialSource {
-    /// Material supplied by the record under verification itself (§9.5).
-    SelfRecord,
-    /// Material from a trusted declaration in the verification context.
-    TrustedDeclaration,
-    /// Material from a declared but untrusted declaration (manifest signatures
-    /// and declaration owner cosignatures only).
-    UntrustedDeclaration,
-    /// Explicit `weave.key.rotated` material (§9.2 rule 5).
-    Rotation,
-}
-
-/// Full result of checking one signature entry.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SignatureResolution {
-    /// Signature/key-state outcome.
-    pub state: SigState,
-    /// Key class from the governing declaration or explicit rotation material.
-    pub key_class: Option<String>,
-    /// Where the public-key material came from.
-    pub material_source: Option<MaterialSource>,
-    /// True when the material came from the verification context (a declaration
-    /// or explicit rotation material) rather than from the record itself; the
-    /// reference report calls this trust-on-first-use.
-    pub material_from_context: bool,
-}
-
-impl SignatureResolution {
-    fn invalid(code: Code) -> Self {
-        Self {
-            state: SigState::Invalid(code),
-            key_class: None,
-            material_source: None,
-            material_from_context: false,
-        }
-    }
-}
-
 /// Outcome of the manifest signature obligation (§11.3).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ManifestSigOutcome {
-    /// The code of the first failing `ed25519` entry in array order, or
-    /// `E_SIG_UNVERIFIABLE` when no `ed25519` entry exists; `None` when every
-    /// entry passes.
+    /// The container-level code of step (5), when there is one.
     pub code: Option<Code>,
-    /// At least one check used context key material (§14.9 TOFU predicate).
+    /// True when the code stops the container pipeline before the records:
+    /// a failing equation, or a §9.4 outcome of a verified entry other than an
+    /// undecided window (Python `verify_container`, step 5).
+    pub stop: bool,
+    /// The manifest signature used context key material (§14.9 TOFU predicate).
     pub context_trusted: bool,
 }
 
@@ -119,93 +67,6 @@ pub(crate) enum SlotSource {
     Target,
     /// A local keyset record (`--keys`).
     Keyset,
-}
-
-/// Why a key declaration does not simply establish its key (or, when
-/// `None`, why it does).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DeclIssue {
-    /// The declaration is valid (trusted or a duplicate of a trusted key).
-    None,
-    /// No valid self-signature by the declared key (dedicated kind code).
-    SelfSignature,
-    /// Automated declaration without a usable owner member.
-    OwnerMissing,
-    /// Owner key cannot be resolved in the context.
-    OwnerUnknown,
-    /// Owner resolves but is not trusted.
-    OwnerUntrusted,
-    /// Automated declaration without a valid owner cosignature.
-    NotCosigned,
-    /// Human/organization declaration with no chain to a trusted root.
-    UntrustedSelfAttested,
-    /// The declaration's class differs from its key id's governing class
-    /// (`E_KEY_CLASS_CONFLICT`, §5.3, S1).
-    ClassConflict,
-    /// Declaration body did not parse; the body error is reported instead.
-    BodyInvalid,
-}
-
-/// Resolved declaration candidates for one key id.
-#[derive(Clone, Debug)]
-pub(crate) struct DeclInfo {
-    /// Key class.
-    pub class: String,
-    /// Raw 32-byte public key.
-    pub public_key: [u8; 32],
-    /// Owner key id for automated classes.
-    pub owner: Option<String>,
-    /// Validity window start.
-    pub valid_from: Option<Timestamp>,
-    /// Validity window end.
-    pub valid_until: Option<Timestamp>,
-}
-
-/// Trusted key state derived from a governing declaration.
-#[derive(Clone, Debug)]
-pub(crate) struct TrustedKey {
-    /// Key class.
-    pub class: String,
-    /// Raw public key.
-    pub public_key: [u8; 32],
-    /// True when the keyset declares this key id: its class, window and
-    /// material come from the local keyset (not TOFU, §14.9). The window of
-    /// a key the keyset does not declare is decided where material is used
-    /// ([`World::governing_window`]), because it needs §5.3 admission.
-    pub from_keyset: bool,
-    /// The declaration slot that made the key trusted.
-    pub source: usize,
-}
-
-/// A declaration's key material for one key id (§5.3, F41).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct DeclaredMaterial {
-    /// Raw public key.
-    pub public_key: [u8; 32],
-    /// True when the declaration supplying it is a keyset record.
-    pub from_keyset: bool,
-}
-
-/// A keyset declaration's pin of a key id's class and window (§5.3, T4).
-#[derive(Clone, Debug)]
-pub(crate) struct KeysetPin {
-    /// Pinned class.
-    pub class: String,
-    /// Pinned window start.
-    pub valid_from: Option<Timestamp>,
-    /// Pinned window end.
-    pub valid_until: Option<Timestamp>,
-}
-
-/// Explicit key material supplied by a `weave.key.rotated` record (§9.2 rule 5).
-#[derive(Clone, Debug)]
-pub(crate) struct RotationMaterial {
-    /// Raw public key.
-    pub public_key: [u8; 32],
-    /// Class named by the rotation's `actor.type`.
-    pub class: String,
-    /// True when the rotation record is a keyset record.
-    pub from_keyset: bool,
 }
 
 /// One record slot of the context.
@@ -220,44 +81,15 @@ pub(crate) struct Slot {
     pub body: Option<KindBody>,
     /// Body error, reported at check (6).
     pub body_error: Option<Code>,
-    /// Envelope-structure failure code, reported at check (2).
-    pub envelope_error: Option<Code>,
-    /// Schema facts of a structurally valid key declaration (§5.3, V5).
+    /// Schema facts of a `weave.key.declared` record that passes the §14.1
+    /// structural group (§5.3, V5): the declarations a governing class is
+    /// taken from and the only ones that can supply material.
     pub decl_schema: Option<kinds::KeyDeclaredBody>,
-    /// Declaration candidate, when the record is a parseable key declaration.
-    pub decl: Option<DeclInfo>,
-    /// Declaration trust outcome.
-    pub decl_issue: DeclIssue,
     /// Record source.
     pub source: SlotSource,
-    /// Memoised evaluation.
-    pub eval: EvalState,
-    /// Keys whose signatures in this record failed a §9.4 effect (window,
-    /// retired revocation, compromise rescue) in its evaluation (S2-FIX1/Q2).
-    pub lifecycle_failed: Vec<String>,
-    /// Memoised admission of a `weave.key.rotated` record as a material
-    /// source when its verdict is not `valid` (§5.3, S2-FIX1/Q2).
-    pub admission: Option<bool>,
-    /// The record-evaluation depth ([`World::running`]) of this record's
-    /// evaluation while it is in progress: a cycle guard that hands out a
-    /// provisional answer for it reports how far up that answer reaches
-    /// (S5/X2).
-    pub running_depth: usize,
-    /// A key revocation whose report was decided on the §9.5 ladder
-    /// ([`World::settle_revocations`]); it is kept across the reset between
-    /// two ladder worlds (S5/X2).
-    pub ladder_decided: bool,
-}
-
-/// Memoisation state of one record verdict.
-pub(crate) enum EvalState {
-    /// Not evaluated yet.
-    Pending,
-    /// Evaluation in progress (cycle guard; digest references are acyclic, so a
-    /// re-entry indicates a malformed context).
-    Running,
-    /// Evaluated.
-    Done(Box<RecordReport>),
+    /// The container path of a container record file (`records/...`); it
+    /// orders the records of the context as the Python verifier lists them.
+    pub path: Option<String>,
 }
 
 impl Slot {
@@ -268,16 +100,9 @@ impl Slot {
             digest: None,
             body: None,
             body_error: None,
-            envelope_error: None,
             decl_schema: None,
-            decl: None,
-            decl_issue: DeclIssue::None,
             source,
-            eval: EvalState::Pending,
-            lifecycle_failed: Vec::new(),
-            admission: None,
-            running_depth: 0,
-            ladder_decided: false,
+            path: None,
         }
     }
 
@@ -285,29 +110,10 @@ impl Slot {
     pub(crate) fn kind(&self) -> Option<&str> {
         self.record.as_ref().map(RecordFile::kind)
     }
-}
 
-/// One reference-resolution result.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Resolution {
-    /// One of the five §6.3 states.
-    pub state: &'static str,
-    /// Resolved target slot for `found` and `erased`.
-    pub target_slot: Option<usize>,
-    /// Resolved target kind (for kind-claim contradiction checks).
-    pub target_kind: Option<String>,
-    /// Target sensitivity rank for label propagation.
-    pub target_sensitivity: Option<u8>,
-}
-
-impl Resolution {
-    fn simple(state: &'static str) -> Self {
-        Self {
-            state,
-            target_slot: None,
-            target_kind: None,
-            target_sensitivity: None,
-        }
+    /// True for a keyset record.
+    pub(crate) fn is_keyset(&self) -> bool {
+        self.source == SlotSource::Keyset
     }
 }
 
@@ -324,13 +130,8 @@ pub struct CrossCheckOutcome {
     pub record_notices: Vec<(usize, Code)>,
 }
 
-/// Full record identity: `(origin.project, origin.instance, id)`.
-///
-/// §6.3 and §10.3 match records and placeholders by "the same `origin` and
-/// `id`"; `origin` is the `{project, instance}` pair (§4.1). Dropping the
-/// instance would let a record or placeholder of another instance stand in for
-/// the referenced one, and a placeholder's own `origin` is not covered by the
-/// digest it carries.
+/// Full record identity: `(origin.project, origin.instance, id)` (§4.1, §6.3,
+/// §10.3: "the same `origin` and `id`").
 pub(crate) type IdentityKey = (String, String, String);
 
 fn identity_key(origin: &envelope::Origin, id: &str) -> IdentityKey {
@@ -341,196 +142,945 @@ fn identity_key(origin: &envelope::Origin, id: &str) -> IdentityKey {
     )
 }
 
+// ---------------------------------------------------------------------------
+// Key-lifecycle facts (Python `keys.KeyDeclaration` and friends)
+// ---------------------------------------------------------------------------
+
+/// The facts of a declaration that passes its checks (Python `KeyDeclaration`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KeyDecl {
+    /// Declared key id.
+    pub key_id: String,
+    /// Declared class.
+    pub key_type: String,
+    /// Raw public key.
+    pub public_key: [u8; 32],
+    /// Claimed `recorded_at` (declaration-resolution order).
+    pub recorded_at: Timestamp,
+    /// Record digest (declaration-resolution order).
+    pub digest: String,
+    /// True for a keyset declaration (it governs class and window, S1).
+    pub keyset: bool,
+}
+
+/// The facts of a rotation that passes its checks (Python `KeyRotation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KeyRot {
+    /// Predecessor key id.
+    pub old_key: String,
+    /// Successor key id.
+    pub new_key: String,
+    /// Explicit predecessor material, when listed.
+    pub old_public_key: Option<[u8; 32]>,
+    /// Explicit successor material.
+    pub new_public_key: [u8; 32],
+}
+
+/// A valid key revocation (Python `KeyRevocation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KeyRev {
+    /// Revoked key id.
+    pub key_id: String,
+    /// `key-compromise` (else `retired`/`other`).
+    pub compromise: bool,
+    /// `effective_at`.
+    pub effective_at: Timestamp,
+    /// Record digest.
+    pub digest: String,
+}
+
+/// A valid grant revocation (Python `GrantRevocationRecord`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GrantRev {
+    /// Record digest of the revocation.
+    pub digest: String,
+    /// `effective_at`.
+    pub effective_at: Timestamp,
+    /// Digest of the revoked grant.
+    pub target_digest: String,
+}
+
+/// A valid consent revocation (Python `ConsentRevocation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ConsentRev {
+    /// Record digest of the revocation.
+    pub digest: String,
+    /// Digest of the withdrawn consent.
+    pub target_digest: String,
+    /// `effective_at`.
+    pub effective_at: Timestamp,
+}
+
+/// A validity window: `None` for no window (a window with neither bound is
+/// the same value, §5.3 step 1).
+pub(crate) type Window = Option<(Option<Timestamp>, Option<Timestamp>)>;
+
+/// The window check that applies to a key id (Python `KeyState.windows`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum KeyWindow {
+    /// The keyset declaration's window (S1; S5-FIX1/K).
+    Fixed(Option<Timestamp>, Option<Timestamp>),
+    /// S5-FIX3/W: the windows a key id taking part in §5.3 may take, checked
+    /// strictly (inside every one) or leniently (inside one).
+    Set {
+        /// The windows, `None` for no window.
+        windows: Vec<Window>,
+        /// Strict computation.
+        strict: bool,
+    },
+}
+
+fn inside_window(window: Window, at: Timestamp) -> bool {
+    match window {
+        None => true,
+        Some((from, until)) => {
+            !(from.is_some_and(|from| at < from) || until.is_some_and(|until| at > until))
+        }
+    }
+}
+
+/// How a negative read finds a record (S5-FIX3/N).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReadStatus {
+    /// In the certain set Lv.
+    Certain,
+    /// In the possible set Uv only (strict computations).
+    Possible,
+}
+
+/// S5-FIX3/N (§5.3 step 5): the record validity a computation's negative
+/// reads see, held fixed for the whole computation (Python `NegativeReads`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct NegativeReads {
+    /// Strict computation (reads Uv; one only in Uv is undecided).
+    pub strict: bool,
+    /// Digests of the certain set Lv.
+    pub certain: BTreeSet<String>,
+    /// Digests of the possible set Uv.
+    pub possible: BTreeSet<String>,
+    /// The consent revocations these reads apply.
+    pub consent: Vec<ConsentRev>,
+    /// The grant revocations these reads apply.
+    pub grant: Vec<GrantRev>,
+}
+
+impl NegativeReads {
+    fn status(&self, digest: &str) -> Option<ReadStatus> {
+        if self.certain.contains(digest) {
+            return Some(ReadStatus::Certain);
+        }
+        if self.strict && self.possible.contains(digest) {
+            return Some(ReadStatus::Possible);
+        }
+        None
+    }
+}
+
+/// One record's outcome in a pass (Python `RecordView`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Outcome {
+    /// The record's report; `None` while it is not judged in the computation.
+    pub report: Option<RecordReport>,
+    /// The envelope passed (Python `view.envelope` is set).
+    pub envelope: bool,
+    /// The placeholder passed §4.5 (Python `view.placeholder` is set).
+    pub placeholder: bool,
+    /// Declaration facts (set when its kind checks pass).
+    pub key_declaration: Option<KeyDecl>,
+    /// Rotation facts.
+    pub key_rotation: Option<KeyRot>,
+    /// Revocation facts.
+    pub key_revocation: Option<KeyRev>,
+    /// Grant-revocation facts.
+    pub grant_revocation: Option<GrantRev>,
+    /// Consent-revocation facts.
+    pub consent_revocation: Option<ConsentRev>,
+    /// S2/F38: a declaration that fails only through the §9.4 effects on its
+    /// subject key's own signature still supplies its facts (§5.3).
+    pub admitted_declaration: Option<KeyDecl>,
+    /// The same for a rotation.
+    pub admitted_rotation: Option<KeyRot>,
+    /// S2-FIX3/F72: an `ed25519` signature other than the subject key's did
+    /// not pass.
+    pub nonsubject_failed: bool,
+    /// S5-FIX3/W: the signatures were checked and every `ed25519` signature
+    /// other than the subject key's passed.
+    pub nonsubject_passed: bool,
+}
+
+impl Outcome {
+    /// The verdict, `None` while not judged.
+    pub(crate) fn verdict(&self) -> Option<Verdict> {
+        self.report.as_ref().map(|report| report.verdict)
+    }
+
+    pub(crate) fn is_valid(&self) -> bool {
+        self.verdict() == Some(Verdict::Valid)
+    }
+
+    /// §5.3: a declaration that passes every check but its subject key's
+    /// §9.4 effects (Python `_semantically_valid_declaration`).
+    fn semantically_valid_declaration(&self) -> bool {
+        (self.is_valid() && self.key_declaration.is_some()) || self.admitted_declaration.is_some()
+    }
+
+    /// §5.3, §9.2 rule 5: a rotation that supplies its explicit material.
+    fn rotation_material(&self) -> bool {
+        (self.is_valid() && self.key_rotation.is_some()) || self.admitted_rotation.is_some()
+    }
+}
+
+/// One reference target as resolution sees it (Python `refs.TargetView`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TargetView {
+    /// Slot of the target.
+    pub slot: usize,
+    /// Kind: `weave.erased` for a placeholder, the envelope kind, else the
+    /// raw `kind` member when it is a kind name.
+    pub kind: Option<String>,
+    /// Verdict in the outcome read; `None` reads as `unverifiable`.
+    pub verdict: Option<Verdict>,
+    /// The record's own digest.
+    pub digest: Option<String>,
+    /// A placeholder that passed §4.5 in the outcome read.
+    pub placeholder: bool,
+}
+
+impl TargetView {
+    /// The verdict as resolution reads it (`unverifiable` while not judged).
+    pub(crate) fn verdict_or_unverifiable(&self) -> Verdict {
+        self.verdict.unwrap_or(Verdict::Unverifiable)
+    }
+}
+
+/// One reference-resolution result (§6.3, Python `refs.Resolution`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Resolution {
+    /// One of the §6.3 states.
+    pub state: &'static str,
+    /// The matched target, when one matched.
+    pub target: Option<TargetView>,
+}
+
+pub(crate) const FOUND: &str = "found";
+pub(crate) const MISSING: &str = "missing";
+pub(crate) const ERASED: &str = "erased";
+pub(crate) const UNVERIFIABLE: &str = "unverifiable";
+
+// ---------------------------------------------------------------------------
+// The context of one pass (Python `Context`)
+// ---------------------------------------------------------------------------
+
+/// The context a pass judges records against, built from the outcome of the
+/// pass before ([`Ctx::build`], Python `Context.rebuild`).
+#[derive(Clone, Debug)]
+pub(crate) struct Ctx {
+    /// The outcome read (every slot; only members are registered).
+    pub snapshot: Vec<Outcome>,
+    /// Valid or admitted declarations by key id (keyset first, then the
+    /// declaration-resolution order).
+    pub declarations: BTreeMap<String, KeyDecl>,
+    /// Valid or admitted rotations, in registration order.
+    pub rotations: Vec<KeyRot>,
+    /// Key revocations by key id: the ladder world's, or (outside the ladder)
+    /// those of the valid revocation records.
+    pub revocations: BTreeMap<String, Vec<KeyRev>>,
+    /// The window check of each key id that has one.
+    pub windows: BTreeMap<String, KeyWindow>,
+    /// The fixed negative reads (`None` outside a ladder world).
+    pub negative: Option<NegativeReads>,
+    /// Grant revocations.
+    pub grant_revocations: Vec<GrantRev>,
+    /// Consent revocations by the digest of the withdrawn consent.
+    pub consent_revocations: BTreeMap<String, Vec<ConsentRev>>,
+    /// Declared material by key id: public key and the declaration's class.
+    pub declared_material: BTreeMap<String, ([u8; 32], String)>,
+    /// Whether each declared material came from the keyset.
+    pub declared_material_keyset: BTreeMap<String, bool>,
+    /// Human/organization keys trusted through a valid or admitted declaration.
+    pub trusted: BTreeSet<String>,
+    /// Which declarations (keyset side, digest) put a key in `trusted`.
+    pub trust_sources: BTreeMap<String, BTreeSet<(bool, String)>>,
+    /// Whether a key's governing material came from the keyset (S8.10).
+    pub material_keyset: BTreeMap<String, bool>,
+}
+
+fn record_source(sources: &mut BTreeMap<String, bool>, key: &str, keyset: bool) {
+    match sources.get(key) {
+        None => {
+            sources.insert(key.to_owned(), keyset);
+        }
+        Some(false) if keyset => {
+            sources.insert(key.to_owned(), true);
+        }
+        Some(_) => {}
+    }
+}
+
+impl Ctx {
+    fn empty(snapshot: &[Outcome], negative: Option<&NegativeReads>) -> Self {
+        Self {
+            snapshot: snapshot.to_vec(),
+            declarations: BTreeMap::new(),
+            rotations: Vec::new(),
+            revocations: BTreeMap::new(),
+            windows: BTreeMap::new(),
+            negative: negative.cloned(),
+            grant_revocations: Vec::new(),
+            consent_revocations: BTreeMap::new(),
+            declared_material: BTreeMap::new(),
+            declared_material_keyset: BTreeMap::new(),
+            trusted: BTreeSet::new(),
+            trust_sources: BTreeMap::new(),
+            material_keyset: BTreeMap::new(),
+        }
+    }
+
+    /// Python `Context.rebuild`: the key state, trust, declared material and
+    /// grant/consent state of the outcome `snapshot`, with the revocations,
+    /// windows and negative reads of the computation (`None` revocations and
+    /// reads: outside the ladder, read from the valid records).
+    pub(crate) fn build(
+        world: &World,
+        snapshot: &[Outcome],
+        revocations: Option<&[KeyRev]>,
+        window_sets: &BTreeMap<String, KeyWindow>,
+        negative: Option<&NegativeReads>,
+    ) -> Self {
+        let mut ctx = Self::empty(snapshot, negative);
+        for revocation in revocations.unwrap_or_default() {
+            ctx.add_revocation(revocation.clone());
+        }
+        for (key, (from, until)) in &world.pins {
+            ctx.windows
+                .insert(key.clone(), KeyWindow::Fixed(*from, *until));
+        }
+        for (key, window) in window_sets {
+            ctx.windows
+                .entry(key.clone())
+                .or_insert_with(|| window.clone());
+        }
+        for &index in &world.members {
+            ctx.register_declared_material(world, index);
+            let keyset = world.slots[index].is_keyset();
+            let digest_string = world.slots[index].digest.clone().unwrap_or_default();
+            let outcome = &snapshot[index];
+            if !outcome.is_valid() {
+                if let Some(declaration) = outcome.admitted_declaration.clone() {
+                    ctx.add_declaration_facts(declaration, keyset, &digest_string);
+                }
+                if let Some(rotation) = outcome.admitted_rotation.clone() {
+                    ctx.add_rotation_facts(rotation, keyset);
+                }
+                continue;
+            }
+            if let Some(revocation) = &outcome.key_revocation {
+                if revocations.is_none() {
+                    ctx.add_revocation(revocation.clone());
+                }
+            }
+            if negative.is_none() {
+                if let Some(revocation) = &outcome.grant_revocation {
+                    ctx.grant_revocations.push(revocation.clone());
+                }
+                if let Some(revocation) = &outcome.consent_revocation {
+                    ctx.consent_revocations
+                        .entry(revocation.target_digest.clone())
+                        .or_default()
+                        .push(revocation.clone());
+                }
+            }
+            if let Some(declaration) = outcome.key_declaration.clone() {
+                ctx.add_declaration_facts(declaration, keyset, &digest_string);
+            }
+            if let Some(rotation) = outcome.key_rotation.clone() {
+                ctx.add_rotation_facts(rotation, keyset);
+            }
+        }
+        if let Some(negative) = negative {
+            // S5-FIX3/N: the consent and grant revocations of the fixed reads,
+            // never the ones the outcome read finds valid.
+            for revocation in &negative.consent {
+                ctx.consent_revocations
+                    .entry(revocation.target_digest.clone())
+                    .or_default()
+                    .push(revocation.clone());
+            }
+            ctx.grant_revocations.extend(negative.grant.iter().cloned());
+        }
+        ctx
+    }
+
+    fn add_revocation(&mut self, revocation: KeyRev) {
+        self.revocations
+            .entry(revocation.key_id.clone())
+            .or_default()
+            .push(revocation);
+    }
+
+    /// Python `KeyState.add_declaration` (keyset first, then the earliest
+    /// `(recorded_at, digest)`) plus the trust bookkeeping of
+    /// `Context.rebuild`.
+    fn add_declaration_facts(&mut self, declaration: KeyDecl, keyset: bool, digest: &str) {
+        record_source(&mut self.material_keyset, &declaration.key_id, keyset);
+        if matches!(declaration.key_type.as_str(), "human" | "organization") {
+            self.trusted.insert(declaration.key_id.clone());
+            self.trust_sources
+                .entry(declaration.key_id.clone())
+                .or_default()
+                .insert((keyset, digest.to_owned()));
+        }
+        let replace = match self.declarations.get(&declaration.key_id) {
+            None => true,
+            Some(current) => {
+                if current.keyset && !declaration.keyset {
+                    false
+                } else if declaration.keyset && !current.keyset {
+                    true
+                } else {
+                    order_less(
+                        &(declaration.recorded_at, declaration.digest.clone()),
+                        &(current.recorded_at, current.digest.clone()),
+                    )
+                }
+            }
+        };
+        if replace {
+            self.declarations
+                .insert(declaration.key_id.clone(), declaration);
+        }
+    }
+
+    fn add_rotation_facts(&mut self, rotation: KeyRot, keyset: bool) {
+        record_source(&mut self.material_keyset, &rotation.new_key, keyset);
+        if rotation.old_public_key.is_some() {
+            record_source(&mut self.material_keyset, &rotation.old_key, keyset);
+        }
+        self.rotations.push(rotation);
+    }
+
+    /// Python `Context._register_declared_material`: a structurally valid
+    /// declaration whose signatures other than its subject key's all passed in
+    /// the outcome read supplies its material, trusted or not (S2-FIX5, F72,
+    /// F73); the first such declaration in registration order wins.
+    fn register_declared_material(&mut self, world: &World, index: usize) {
+        let outcome = &self.snapshot[index];
+        if !outcome.envelope || outcome.nonsubject_failed || !outcome.nonsubject_passed {
+            return;
+        }
+        let slot = &world.slots[index];
+        let Some(envelope) = slot.record.as_ref().and_then(RecordFile::envelope) else {
+            return;
+        };
+        if envelope.kind != "weave.key.declared" {
+            return;
+        }
+        let Some(key) = envelope.body.get_str("key") else {
+            return;
+        };
+        if self.declared_material.contains_key(key) {
+            return;
+        }
+        let Some(schema) = slot.decl_schema.as_ref() else {
+            return;
+        };
+        let Ok(public_key) = <[u8; 32]>::try_from(schema.public_key.as_slice()) else {
+            return;
+        };
+        if digest::derive_key_id(&public_key) != key {
+            return;
+        }
+        self.declared_material
+            .insert(key.to_owned(), (public_key, schema.key_type.clone()));
+        self.declared_material_keyset
+            .insert(key.to_owned(), slot.is_keyset());
+    }
+
+    /// Declared material of a key (Python `declaration_material`, and
+    /// `owner_declaration`).
+    pub(crate) fn declaration_material(&self, key: &str) -> Option<&([u8; 32], String)> {
+        self.declared_material.get(key)
+    }
+
+    /// Python `KeyState.public_key`: a valid or admitted declaration, else
+    /// the first rotation that lists the key's material explicitly.
+    pub(crate) fn public_key(&self, key: &str) -> Option<[u8; 32]> {
+        if let Some(declaration) = self.declarations.get(key) {
+            return Some(declaration.public_key);
+        }
+        for rotation in &self.rotations {
+            if rotation.new_key == key {
+                return Some(rotation.new_public_key);
+            }
+            if rotation.old_key == key {
+                if let Some(old) = rotation.old_public_key {
+                    return Some(old);
+                }
+            }
+        }
+        None
+    }
+
+    /// Python `KeyState.is_declared`.
+    pub(crate) fn is_declared(&self, key: &str) -> bool {
+        self.public_key(key).is_some()
+    }
+
+    /// Python `KeyState.key_type`: the class of the key's valid or admitted
+    /// governing declaration (§9.3 reads it; a rotation names no class).
+    pub(crate) fn key_type(&self, key: &str) -> Option<&str> {
+        self.declarations
+            .get(key)
+            .map(|declaration| declaration.key_type.as_str())
+    }
+
+    /// Python `trusted_by_another_record` (S2-FIX3/F72): "already trusted"
+    /// never comes from the declaration being judged.
+    pub(crate) fn trusted_by_another_record(&self, key: &str, digest: &str, keyset: bool) -> bool {
+        self.trust_sources.get(key).is_some_and(|sources| {
+            sources
+                .iter()
+                .any(|(side, source)| *side != keyset || source != digest)
+        })
+    }
+
+    /// Python `KeyState.rotation_successors`: explicit `old_key -> new_key`
+    /// successors through the rotations of the key state, at most 8 steps.
+    pub(crate) fn rotation_successors(&self, key: &str) -> BTreeSet<String> {
+        let mut result: BTreeSet<String> = BTreeSet::new();
+        let mut frontier = vec![key.to_owned()];
+        for _ in 0..crate::limits::MAX_GRANT_CHAIN {
+            let mut next: Vec<String> = Vec::new();
+            for current in &frontier {
+                for rotation in &self.rotations {
+                    if &rotation.old_key != current {
+                        continue;
+                    }
+                    let successor = &rotation.new_key;
+                    if result.contains(successor) || successor == key {
+                        continue;
+                    }
+                    result.insert(successor.clone());
+                    next.push(successor.clone());
+                }
+            }
+            if next.is_empty() {
+                break;
+            }
+            frontier = next;
+        }
+        result
+    }
+
+    /// Python `KeyState.check_signature_effects` (§9.4): the window check,
+    /// then the revocation effects, then an undecided window (S5-FIX3/W:
+    /// `E_KEY_UNKNOWN`). `at_recorded_time` is the §11.5 previous-link rule
+    /// (S1-FIX5 X2).
+    pub(crate) fn check_effects(
+        &self,
+        key: &str,
+        at: Timestamp,
+        evidence: &ChainEvidence,
+        at_recorded_time: bool,
+    ) -> Result<(), Code> {
+        let mut undecided = false;
+        match self.windows.get(key) {
+            Some(KeyWindow::Set { windows, strict }) => {
+                let inside: Vec<bool> = windows
+                    .iter()
+                    .map(|window| inside_window(*window, at))
+                    .collect();
+                if !inside.iter().any(|&flag| flag) {
+                    return Err(e::KEY_EXPIRED);
+                }
+                undecided = *strict && !inside.iter().all(|&flag| flag);
+            }
+            Some(KeyWindow::Fixed(from, until)) if !inside_window(Some((*from, *until)), at) => {
+                return Err(e::KEY_EXPIRED);
+            }
+            Some(KeyWindow::Fixed(..)) | None => {}
+        }
+        let revocations: &[KeyRev] = self.revocations.get(key).map_or(&[], Vec::as_slice);
+        // Family 1: retired/other, never rescuable.
+        if revocations
+            .iter()
+            .any(|revocation| !revocation.compromise && at >= revocation.effective_at)
+        {
+            return Err(e::KEY_REVOKED);
+        }
+        // Family 2: key compromise with the earliest T.
+        let earliest = revocations
+            .iter()
+            .filter(|revocation| revocation.compromise)
+            .map(|revocation| revocation.effective_at)
+            .min();
+        if let Some(effective_at) = earliest {
+            if at_recorded_time {
+                if at >= effective_at {
+                    return Err(e::KEY_COMPROMISED);
+                }
+            } else {
+                match evidence.rescue(effective_at.to_unix_millis()) {
+                    Rescue::Rescued => {}
+                    Rescue::Untrusted => return Err(e::TS_UNTRUSTED),
+                    Rescue::Fails => return Err(e::KEY_COMPROMISED),
+                }
+            }
+        }
+        if undecided {
+            return Err(e::KEY_UNKNOWN);
+        }
+        Ok(())
+    }
+
+    /// Python `Context.consent_revoked_as_of` (§8.6): `Err` is
+    /// `E_DEPENDENCY_UNDECIDED` (a revocation that the fixed reads find only
+    /// possibly valid applies, and none they find certainly valid does).
+    pub(crate) fn consent_revoked_as_of(
+        &self,
+        consent_digest: &str,
+        at: Timestamp,
+    ) -> Result<Option<ConsentRev>, Code> {
+        let hits: Vec<&ConsentRev> = self
+            .consent_revocations
+            .get(consent_digest)
+            .map(|list| {
+                list.iter()
+                    .filter(|revocation| revocation.effective_at <= at)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let Some(negative) = &self.negative else {
+            return Ok(hits.first().map(|revocation| (*revocation).clone()));
+        };
+        for revocation in &hits {
+            if negative.status(&revocation.digest) == Some(ReadStatus::Certain) {
+                return Ok(Some((*revocation).clone()));
+            }
+        }
+        if hits.is_empty() {
+            Ok(None)
+        } else {
+            Err(e::DEPENDENCY_UNDECIDED)
+        }
+    }
+
+    fn effective_grant_revocations(&self, digest: &str, at: Timestamp) -> Vec<&GrantRev> {
+        self.grant_revocations
+            .iter()
+            .filter(|revocation| {
+                revocation.target_digest == digest && revocation.effective_at <= at
+            })
+            .collect()
+    }
+
+    /// Python `GrantState.revocation_as_of`: a revocation of the grant
+    /// effective at `at` that is valid (certainly valid under the fixed
+    /// reads).
+    pub(crate) fn grant_revoked_as_of(&self, digest: &str, at: Timestamp) -> bool {
+        self.effective_grant_revocations(digest, at)
+            .iter()
+            .any(|revocation| match &self.negative {
+                None => true,
+                Some(negative) => negative.status(&revocation.digest) == Some(ReadStatus::Certain),
+            })
+    }
+
+    /// Python `GrantState.revocation_undecided` (S5-FIX3/N).
+    pub(crate) fn grant_revocation_undecided(&self, digest: &str, at: Timestamp) -> bool {
+        let Some(negative) = &self.negative else {
+            return false;
+        };
+        self.effective_grant_revocations(digest, at)
+            .iter()
+            .any(|revocation| negative.status(&revocation.digest) != Some(ReadStatus::Certain))
+    }
+
+    /// Python `Context.negative_target`: whether a reference's target is
+    /// valid, as a check made only then reads it (S5-FIX3/N).
+    pub(crate) fn negative_target(&self, resolution: &Resolution) -> Option<ReadStatus> {
+        let Some(negative) = &self.negative else {
+            return (resolution.state == FOUND).then_some(ReadStatus::Certain);
+        };
+        let target = resolution.target.as_ref()?;
+        if target.placeholder {
+            return None;
+        }
+        if resolution.state != FOUND && resolution.state != UNVERIFIABLE {
+            return None;
+        }
+        negative.status(target.digest.as_deref().unwrap_or_default())
+    }
+
+    /// Python `Context.kind_claim_contradicts` (§6.4).
+    pub(crate) fn kind_claim_contradicts(
+        &self,
+        reference: &RefObject,
+        resolution: &Resolution,
+    ) -> Option<ReadStatus> {
+        let claim = reference.kind.as_deref()?;
+        if resolution.state == ERASED {
+            return kind_claim_mismatch(reference, resolution).then_some(ReadStatus::Certain);
+        }
+        let status = self.negative_target(resolution)?;
+        let target = resolution.target.as_ref()?;
+        match target.kind.as_deref() {
+            None => None,
+            Some(kind) if kind == claim => None,
+            Some(_) => Some(status),
+        }
+    }
+
+    /// The target view of a registered record (Python `_target_view`).
+    fn target_view(&self, world: &World, index: usize) -> TargetView {
+        let outcome = &self.snapshot[index];
+        let slot = &world.slots[index];
+        let kind = if outcome.placeholder {
+            Some("weave.erased".to_owned())
+        } else if outcome.envelope {
+            slot.record.as_ref().map(|record| record.kind().to_owned())
+        } else {
+            slot.record
+                .as_ref()
+                .and_then(|record| record.object.get_str("kind"))
+                .filter(|kind| crate::patterns::is_kind_name(kind))
+                .map(str::to_owned)
+        };
+        TargetView {
+            slot: index,
+            kind,
+            verdict: outcome.verdict(),
+            digest: slot.digest.clone(),
+            placeholder: outcome.placeholder,
+        }
+    }
+
+    /// Python `refs.resolve_reference` against the outcome read (§6.3).
+    pub(crate) fn resolve(&self, world: &World, reference: &RefObject) -> Resolution {
+        let simple = |state| Resolution {
+            state,
+            target: None,
+        };
+        if !digest::is_sha256_digest(&reference.digest) {
+            return simple(UNVERIFIABLE);
+        }
+        let lookup = identity_key(&reference.origin, &reference.id);
+        let candidates: Vec<TargetView> = match world.member_index.get(&lookup) {
+            Some(indices) if !indices.is_empty() => indices
+                .iter()
+                .map(|&index| self.target_view(world, index))
+                .collect(),
+            _ => return simple(MISSING),
+        };
+        let payload = |target: &TargetView| -> Option<String> {
+            world.slots[target.slot]
+                .record
+                .as_ref()
+                .and_then(RecordFile::erased)
+                .map(|placeholder| placeholder.digest.clone())
+        };
+        let live_exact: Vec<&TargetView> = candidates
+            .iter()
+            .filter(|target| {
+                !target.placeholder && target.digest.as_deref() == Some(reference.digest.as_str())
+            })
+            .collect();
+        let placeholder_exact: Vec<&TargetView> = candidates
+            .iter()
+            .filter(|target| {
+                target.placeholder && payload(target).as_deref() == Some(reference.digest.as_str())
+            })
+            .collect();
+        for target in &live_exact {
+            if target.verdict_or_unverifiable() == Verdict::Valid {
+                return Resolution {
+                    state: FOUND,
+                    target: Some((*target).clone()),
+                };
+            }
+        }
+        for target in &placeholder_exact {
+            if target.verdict_or_unverifiable() == Verdict::Erased {
+                return Resolution {
+                    state: ERASED,
+                    target: Some((*target).clone()),
+                };
+            }
+        }
+        if let Some(target) = live_exact.first().or(placeholder_exact.first()) {
+            return Resolution {
+                state: UNVERIFIABLE,
+                target: Some((*target).clone()),
+            };
+        }
+        simple(UNVERIFIABLE)
+    }
+}
+
+/// Python `refs.kind_claim_mismatch`.
+pub(crate) fn kind_claim_mismatch(reference: &RefObject, resolution: &Resolution) -> bool {
+    let Some(claim) = reference.kind.as_deref() else {
+        return false;
+    };
+    if resolution.state == MISSING || resolution.state == UNVERIFIABLE {
+        return false;
+    }
+    let Some(target) = &resolution.target else {
+        return false;
+    };
+    let kind = if resolution.state == ERASED {
+        Some("weave.erased")
+    } else {
+        target.kind.as_deref()
+    };
+    kind.is_some_and(|kind| kind != claim)
+}
+
+// ---------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------
+
+/// Key of [`World::equations`].
+type EquationKey = ([u8; 32], Vec<u8>, Vec<u8>);
+
+/// Order key of the §5.3 declaration-resolution order: claimed `recorded_at`,
+/// then the §2.2 record digest.
+pub(crate) type OrderKey = (Timestamp, String);
+
+/// Order key of the §9.5 ladder (Python `_ladder_order`): a record whose
+/// `recorded_at` is not a TS literal comes after every other.
+type LadderOrder = (u8, Option<Timestamp>, String);
+
+/// The settled outcome of a target's verification context.
+pub(crate) struct Settled {
+    /// Every slot's outcome; the target records' reports come from here.
+    pub outcomes: Vec<Outcome>,
+    /// The context the records of the last ladder world were judged against
+    /// (the manifest signature and the previous link read its key state).
+    pub ctx: Ctx,
+}
+
 /// One target's verification context.
 pub struct World {
     pub(crate) slots: Vec<Slot>,
     pub(crate) target_count: usize,
     pub(crate) options: VerifyOptions,
     pub(crate) evidence: ChainEvidence,
-    /// Context slots by full record identity `(origin.project, origin.instance,
-    /// id)` (§4.1, §6.3, §10.3: "the same `origin` and `id`").
+    /// Every slot by full record identity (container cross-checks).
     pub(crate) by_origin_id: HashMap<IdentityKey, Vec<usize>>,
-    pub(crate) trusted: BTreeMap<String, TrustedKey>,
-    /// The trust closure on the declarations' signature equations alone
-    /// (`build_trust`), from which each ladder world's trust is refined
-    /// ([`World::refine_trust`], S5/X3).
-    pub(crate) trusted_base: BTreeMap<String, TrustedKey>,
-    /// Each slot's declaration issue under [`World::trusted_base`].
-    pub(crate) decl_issue_base: Vec<DeclIssue>,
-    /// Set while [`World::settle_windows`] runs: the admissions are then
-    /// settled by it, round by round, and never started on demand.
-    pub(crate) windows_settling: bool,
-    /// The window choice of [`World::settle_windows`] (S5-FIX2/W) under which
-    /// one world is settled, as a window hypothesis: the target declarations
-    /// whose windows are chosen, the first declaration naming each chosen
-    /// window (§5.3).
-    pub(crate) window_hypothesis: BTreeSet<usize>,
-    /// Declarations that the window choices leave undecided (S5-FIX2/W): they
-    /// supply no material, govern no window and establish no trust.
-    pub(crate) window_excluded: BTreeSet<usize>,
-    /// Keyset declarations' class/window pins by key id (§5.3, T4).
-    pub(crate) keyset_pins: BTreeMap<String, KeysetPin>,
-    /// Governing class by key id (§5.3, U4).
-    pub(crate) governing_class: BTreeMap<String, String>,
-    /// Explicit rotation material candidates: (key id, rotation slot, material).
-    pub(crate) rotation_candidates: Vec<(String, usize, RotationMaterial)>,
-    /// True when this context verifies a container target (as opposed to one
-    /// standalone record).
+    /// True when this context verifies a container target.
     pub(crate) container_context: bool,
-    /// The key-lifecycle record whose subject-key signature is exempt from
-    /// the §9.4 effects while its admission is being decided (§5.3,
-    /// S2-FIX1/Q2); see [`World::rotation_admitted`].
-    pub(crate) exempt_subject: Option<usize>,
-    /// Declarations whose admission is being decided (cycle guard).
-    pub(crate) admitting: Vec<usize>,
-    /// Settled §5.3 admission of each declaration slot (memo, H1-S4).
-    pub(crate) admission_final: Vec<Option<bool>>,
-    /// Whether the admission pass over the whole context has run.
-    pub(crate) admission_phase: AdmissionPhase,
-    /// Members of the strongly connected component of the cosignature graph
-    /// the admission pass is settling.
-    pub(crate) admission_scc: Vec<bool>,
-    /// Set when an admission computation read an unsettled member of that
-    /// component (taken as not admitted).
-    pub(crate) admission_scc_unknown: bool,
-    /// Set when an admission computation read a provisional answer of a
-    /// cycle guard (a declaration or record already being decided further
-    /// up); such a result depends on its caller and is not memoised.
-    pub(crate) admission_provisional: bool,
-    /// The smallest record-evaluation depth whose in-progress computation a
-    /// cycle guard has handed out a provisional answer for, since the
-    /// innermost record evaluation began (`usize::MAX`: none). A record
-    /// evaluation at depth `d` that read such an answer for a depth below
-    /// `d` depends on a computation still running further up, so its report
-    /// is not memoised (S5/X2).
-    pub(crate) provisional_low: usize,
-    /// Depth of each declaration whose admission is being decided, parallel
-    /// to `admitting`.
-    pub(crate) admitting_depth: Vec<usize>,
-    /// Depth at which the exempt evaluation of `exempt_subject` started.
-    pub(crate) exempt_depth: usize,
-    /// Progress of the §9.5 revocation ladder ([`World::settle_revocations`]).
-    pub(crate) revocation_phase: AdmissionPhase,
-    /// The valid key revocations of the current ladder world, by revoked key
-    /// id (slot indices): the revocations ordered before the one being
-    /// decided while the ladder runs, every valid one afterwards (S5/X2).
-    pub(crate) valid_revocations: BTreeMap<String, Vec<usize>>,
-    /// Records whose evaluation is in progress.
-    pub(crate) running: usize,
-    /// Memoised Ed25519 equations by (public key, signature, message): the
-    /// trust closure re-checks the same signatures on every pass, so a long
-    /// cosignature chain in an unfavourable order cost a quadratic number of
-    /// curve operations (H1-S4).
+    /// The records of the verification context, in the Python verifier's
+    /// order: the keyset first, then the container record files by path. A
+    /// record target is not part of its own context.
+    pub(crate) members: Vec<usize>,
+    /// The members by full record identity, in member order (resolution).
+    pub(crate) member_index: HashMap<IdentityKey, Vec<usize>>,
+    /// The record target (slot 0) of a record verification.
+    pub(crate) record_target: Option<usize>,
+    /// Governing class by key id (§5.3, U4), from the members' structurally
+    /// valid declarations: the keyset's when it declares the key id, else the
+    /// earliest in declaration-resolution order.
+    pub(crate) governing: BTreeMap<String, String>,
+    /// Keyset declarations' windows by key id (§5.3, S1, T4).
+    pub(crate) pins: BTreeMap<String, (Option<Timestamp>, Option<Timestamp>)>,
+    /// Cached Ed25519 equation outcomes by (public key, signature, message): every
+    /// pass checks the same signatures again.
     pub(crate) equations: RefCell<HashMap<EquationKey, Result<(), Code>>>,
-}
-
-/// Key of [`World::equations`].
-type EquationKey = ([u8; 32], Vec<u8>, Vec<u8>);
-
-/// One state of `World::settle_under_hypothesis`: the trust closure (key id and
-/// source slot) and every slot's declaration issue (S5-FIX2/W).
-type SettleState = (Vec<(String, usize)>, Vec<DeclIssue>);
-
-/// Progress of the admission pass ([`World::settle_admissions`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AdmissionPhase {
-    /// Not run yet.
-    Pending,
-    /// Running.
-    Running,
-    /// Done: every declaration slot is settled.
-    Done,
+    /// The settled outcome, once computed.
+    pub(crate) settled: Option<Settled>,
 }
 
 impl World {
-    /// Builds the verification context from the target's record slots (in
-    /// report order) plus the local keyset.
-    ///
-    /// # Errors
-    /// A keyset file that is not a structurally valid record — canonical bytes,
-    /// envelope, signature presence/format, kind body — is a usage error
-    /// (§14.1). Any semantic or cryptographic failure of a keyset record is not
-    /// a usage error; it simply establishes no trust.
-    pub fn new(
-        slots: Vec<Option<RecordFile>>,
-        options: &VerifyOptions,
-    ) -> Result<Self, UsageError> {
-        let results: Vec<Result<RecordFile, Code>> = slots
-            .into_iter()
-            .map(|slot| slot.ok_or(e::JSON_INVALID))
-            .collect();
-        Self::from_results(results, options)
-    }
-
-    /// Builds the verification context when the caller already parsed the target
-    /// records and knows their parse/canonical error code (container records and
-    /// the record target use this form).
-    ///
-    /// # Errors
-    /// Same as [`World::new`].
-    pub fn from_results(
-        results: Vec<Result<RecordFile, Code>>,
-        options: &VerifyOptions,
-    ) -> Result<Self, UsageError> {
-        Self::from_results_with_context(results, Vec::new(), options)
-    }
-
-    /// Like [`World::from_results`], with further container records that are
-    /// part of the verification context but not reported (record files in
-    /// `records/` that the manifest does not list). Such a container is
-    /// invalid at the records listing; the extra records can still supply key
-    /// material to the manifest signature check of step (5).
-    ///
-    /// # Errors
-    /// Same as [`World::new`].
-    pub fn from_results_with_context(
-        results: Vec<Result<RecordFile, Code>>,
-        extra: Vec<RecordFile>,
-        options: &VerifyOptions,
-    ) -> Result<Self, UsageError> {
-        let target_count = results.len();
-        let mut world = Self {
-            slots: Vec::with_capacity(target_count + options.keyset.len()),
+    fn empty(target_count: usize, options: &VerifyOptions) -> Self {
+        Self {
+            slots: Vec::new(),
             target_count,
             options: options.clone(),
             evidence: ChainEvidence::none(),
             by_origin_id: HashMap::new(),
-            trusted: BTreeMap::new(),
-            trusted_base: BTreeMap::new(),
-            decl_issue_base: Vec::new(),
-            windows_settling: false,
-            window_hypothesis: BTreeSet::new(),
-            window_excluded: BTreeSet::new(),
-            keyset_pins: BTreeMap::new(),
-            governing_class: BTreeMap::new(),
-            rotation_candidates: Vec::new(),
             container_context: false,
-            exempt_subject: None,
-            admitting: Vec::new(),
-            admission_final: Vec::new(),
-            admission_phase: AdmissionPhase::Pending,
-            admission_scc: Vec::new(),
-            admission_scc_unknown: false,
-            admission_provisional: false,
-            provisional_low: usize::MAX,
-            admitting_depth: Vec::new(),
-            exempt_depth: 0,
-            revocation_phase: AdmissionPhase::Pending,
-            valid_revocations: BTreeMap::new(),
-            running: 0,
+            members: Vec::new(),
+            member_index: HashMap::new(),
+            record_target: None,
+            governing: BTreeMap::new(),
+            pins: BTreeMap::new(),
             equations: RefCell::new(HashMap::new()),
-        };
-        for result in results {
-            let slot = match result {
+            settled: None,
+        }
+    }
+
+    /// The verification context of a record target: the target in slot 0,
+    /// not part of its own context, and the keyset.
+    ///
+    /// # Errors
+    /// A keyset file that is not a structurally valid record is a usage
+    /// error (§14.1); so are two keyset declarations of one key id that
+    /// disagree on class or window (T4).
+    pub fn for_record_target(
+        parsed: Result<RecordFile, Code>,
+        options: &VerifyOptions,
+    ) -> Result<Self, UsageError> {
+        let mut world = Self::empty(1, options);
+        world.slots.push(match parsed {
+            Ok(record) => Slot::new(Some(record), None, SlotSource::Target),
+            Err(code) => Slot::new(None, Some(code), SlotSource::Target),
+        });
+        world.record_target = Some(0);
+        world.push_keyset()?;
+        world.finish_setup()?;
+        Ok(world)
+    }
+
+    /// The verification context of the keyset alone (the Python verifier
+    /// verifies the `--keys` records by themselves before the target).
+    ///
+    /// # Errors
+    /// Same as [`World::for_record_target`].
+    pub fn for_keyset(options: &VerifyOptions) -> Result<Self, UsageError> {
+        let mut world = Self::empty(0, options);
+        world.push_keyset()?;
+        world.finish_setup()?;
+        Ok(world)
+    }
+
+    /// The verification context of a container: the manifest-listed records
+    /// (reported, in manifest order, each with its file path when the file is
+    /// present), further record files of `records/` that the manifest does
+    /// not list (part of the context, not reported), and the keyset.
+    ///
+    /// # Errors
+    /// Same as [`World::for_record_target`].
+    pub fn for_container(
+        listed: Vec<(Option<String>, Result<RecordFile, Code>)>,
+        extra: Vec<(String, Result<RecordFile, Code>)>,
+        options: &VerifyOptions,
+    ) -> Result<Self, UsageError> {
+        let mut world = Self::empty(listed.len(), options);
+        for (path, result) in listed {
+            let mut slot = match result {
                 Ok(record) => Slot::new(Some(record), None, SlotSource::Target),
                 Err(code) => Slot::new(None, Some(code), SlotSource::Target),
             };
-            world.push_slot(slot);
+            slot.path = path;
+            world.slots.push(slot);
         }
-        for record in extra {
-            world.push_slot(Slot::new(Some(record), None, SlotSource::Target));
+        for (path, result) in extra {
+            let mut slot = match result {
+                Ok(record) => Slot::new(Some(record), None, SlotSource::Target),
+                Err(code) => Slot::new(None, Some(code), SlotSource::Target),
+            };
+            slot.path = Some(path);
+            world.slots.push(slot);
         }
-        for bytes in &options.keyset {
+        world.container_context = true;
+        world.push_keyset()?;
+        world.finish_setup()?;
+        Ok(world)
+    }
+
+    fn push_keyset(&mut self) -> Result<(), UsageError> {
+        for bytes in &self.options.keyset {
             // §14.1: a keyset file whose first failing check belongs to the
             // structural group is a usage error (exit 2); a structurally valid
             // file that fails a semantic or cryptographic rule establishes no
@@ -540,63 +1090,144 @@ impl World {
                     "--keys: a keyset file is not a structurally valid record ({code})"
                 ))
             })?;
+            if record.erased().is_some() {
+                return Err(UsageError(
+                    "--keys: a keyset file is not a normal record (E_JSON_INVALID)".to_owned(),
+                ));
+            }
             if let Some(code) = structural_error(&record) {
                 return Err(UsageError(format!(
                     "--keys: a keyset file is not a structurally valid record ({code})"
                 )));
             }
-            let slot = Slot::new(Some(record), None, SlotSource::Keyset);
-            world.push_slot(slot);
+            self.slots
+                .push(Slot::new(Some(record), None, SlotSource::Keyset));
         }
-        world.compute_digests_and_bodies()?;
-        world.build_trust()?;
-        world.admission_final = vec![None; world.slots.len()];
-        world.admission_scc = vec![false; world.slots.len()];
-        Ok(world)
+        Ok(())
     }
 
-    fn push_slot(&mut self, slot: Slot) {
-        self.slots.push(slot);
-    }
-
-    fn compute_digests_and_bodies(&mut self) -> Result<(), UsageError> {
+    fn finish_setup(&mut self) -> Result<(), UsageError> {
         for index in 0..self.slots.len() {
-            let (digest_string, kind) = {
-                let Some(record) = &self.slots[index].record else {
-                    continue;
-                };
-                (record.digest(), record.kind().to_owned())
+            let Some(record) = self.slots[index].record.as_ref() else {
+                continue;
             };
-            let invalid_code = self.slots[index]
+            let digest_string = record.digest();
+            if let Some(origin) = record.origin() {
+                self.by_origin_id
+                    .entry(identity_key(origin, record.id()))
+                    .or_default()
+                    .push(index);
+            }
+            let invalid = record.invalid().is_some();
+            let kind = record.kind().to_owned();
+            let body = if invalid || kind == "weave.erased" {
+                None
+            } else {
+                Some(kinds::parse_body_schema(record))
+            };
+            let schema = if kind == "weave.key.declared" && structural_error(record).is_none() {
+                record
+                    .envelope()
+                    .and_then(|envelope| kinds::parse_key_declared_schema(envelope).ok())
+            } else {
+                None
+            };
+            let slot = &mut self.slots[index];
+            slot.digest = Some(digest_string);
+            slot.decl_schema = schema;
+            match body {
+                Some(Ok(body)) => slot.body = Some(body),
+                Some(Err(code)) => slot.body_error = Some(code),
+                None => {}
+            }
+        }
+        // Members: the keyset first, then the container record files by path
+        // (one slot per file); a record target is not a member.
+        let mut members: Vec<usize> = (0..self.slots.len())
+            .filter(|&index| self.slots[index].is_keyset())
+            .collect();
+        if self.container_context {
+            let mut files: BTreeMap<String, usize> = BTreeMap::new();
+            for (index, slot) in self.slots.iter().enumerate() {
+                if slot.is_keyset() {
+                    continue;
+                }
+                if let Some(path) = &slot.path {
+                    files.entry(path.clone()).or_insert(index);
+                }
+            }
+            members.extend(files.into_values());
+        }
+        self.members = members;
+        for &index in &self.members {
+            let Some(identity) = self.slots[index]
                 .record
                 .as_ref()
-                .and_then(|record| record.invalid().map(|partial| partial.code));
-            if let Some(record) = &self.slots[index].record {
-                if let Some(origin) = record.origin() {
-                    let key = identity_key(origin, record.id());
-                    self.by_origin_id.entry(key).or_default().push(index);
-                }
-            }
-            self.slots[index].digest = Some(digest_string);
-            if let Some(code) = invalid_code {
-                self.slots[index].envelope_error = Some(code);
-                continue;
-            }
-            if kind == "weave.erased" {
-                continue;
-            }
-            let Some(body_result) = self.slots[index].record.as_ref().map(kinds::parse_body) else {
+                .and_then(resolution_identity)
+            else {
                 continue;
             };
-            match body_result {
-                Ok(body) => {
-                    self.slots[index].body = Some(body);
+            self.member_index.entry(identity).or_default().push(index);
+        }
+        self.compute_pins_and_classes()
+    }
+
+    /// Keyset window pins (with the T4 conflict usage error) and the
+    /// governing classes of the members (Python
+    /// `Context._rebuild_governing_classes`).
+    fn compute_pins_and_classes(&mut self) -> Result<(), UsageError> {
+        type Pin = (String, Option<Timestamp>, Option<Timestamp>);
+        let mut pins: BTreeMap<String, Pin> = BTreeMap::new();
+        for slot in &self.slots {
+            if !slot.is_keyset() {
+                continue;
+            }
+            let Some(body) = slot.decl_schema.as_ref() else {
+                continue;
+            };
+            let pin = (body.key_type.clone(), body.valid_from, body.valid_until);
+            match pins.get(&body.key) {
+                None => {
+                    pins.insert(body.key.clone(), pin);
                 }
-                Err(code) => {
-                    self.slots[index].body_error = Some(code);
+                Some(existing) if *existing != pin => {
+                    return Err(UsageError(format!(
+                        "--keys: two keyset declarations for {} disagree on key_type or validity window",
+                        body.key
+                    )));
                 }
+                Some(_) => {}
             }
         }
+        self.pins = pins
+            .into_iter()
+            .map(|(key, (_, from, until))| (key, (from, until)))
+            .collect();
+        let mut best: BTreeMap<String, (bool, OrderKey, String)> = BTreeMap::new();
+        for &index in &self.members {
+            let slot = &self.slots[index];
+            let Some(body) = slot.decl_schema.as_ref() else {
+                continue;
+            };
+            let Some(order) = self.order_key(index) else {
+                continue;
+            };
+            let keyset = slot.is_keyset();
+            let replace = match best.get(&body.key) {
+                None => true,
+                Some((current_keyset, current, _)) => {
+                    (keyset && !current_keyset)
+                        || (keyset == *current_keyset && order_less(&order, current))
+                }
+            };
+            if replace {
+                best.insert(body.key.clone(), (keyset, order, body.key_type.clone()));
+            }
+        }
+        self.governing = best
+            .into_iter()
+            .map(|(key, (_, _, class))| (key, class))
+            .collect();
         Ok(())
     }
 
@@ -622,178 +1253,79 @@ impl World {
         self.evidence = evidence;
     }
 
-    /// Evaluates one target record by slot index.
+    /// The timestamp evidence attached to the context.
+    #[must_use]
+    pub fn timestamp_evidence(&self) -> &ChainEvidence {
+        &self.evidence
+    }
+
+    /// The declaration-resolution order key of a slot.
+    pub(crate) fn order_key(&self, index: usize) -> Option<OrderKey> {
+        let record = self.slots[index].record.as_ref()?;
+        let envelope = record.envelope()?;
+        Some((envelope.recorded_at, self.slots[index].digest.clone()?))
+    }
+
+    /// Governing class of a key id (§5.3), independent of any verdict.
+    pub(crate) fn governing_class_of(&self, key: &str) -> Option<&str> {
+        self.governing.get(key).map(String::as_str)
+    }
+
+    /// [`ed25519::verify`], cached in [`World::equations`].
+    pub(crate) fn verify_equation(
+        &self,
+        public_key: &[u8; 32],
+        signature: &[u8],
+        message: &[u8],
+    ) -> Result<(), Code> {
+        let key: EquationKey = (*public_key, signature.to_vec(), message.to_vec());
+        if let Some(outcome) = self.equations.borrow().get(&key) {
+            return *outcome;
+        }
+        let outcome = ed25519::verify(public_key, signature, message);
+        self.equations.borrow_mut().insert(key, outcome);
+        outcome
+    }
+
+    /// Evaluates one target record by slot index (settling the context first).
     pub fn evaluate(&mut self, index: usize) -> RecordReport {
-        match &self.slots[index].eval {
-            EvalState::Done(report) => return (**report).clone(),
-            EvalState::Running => {
-                // A record whose evaluation needs itself (a rotation whose
-                // material a declaration it depends on needs, for example):
-                // the cycle guard's answer is "not valid" (§5.3, the least
-                // fixed point), provisional up to that record's depth.
-                self.admission_provisional = true;
-                self.provisional_low = self.provisional_low.min(self.slots[index].running_depth);
-                let mut report = self.empty_report(index);
-                report.verdict = Verdict::Unverifiable;
-                report.errors.push(e::SIG_UNVERIFIABLE);
+        self.settle();
+        self.final_report(index)
+    }
+
+    /// Evaluates every target record, in slot order.
+    pub fn evaluate_all(&mut self) -> Vec<RecordReport> {
+        self.settle();
+        (0..self.target_count)
+            .map(|index| self.final_report(index))
+            .collect()
+    }
+
+    /// The settled report of a slot: its own outcome, or for a second listing
+    /// of one file the outcome of that file's record.
+    fn final_report(&self, index: usize) -> RecordReport {
+        let settled = self.settled.as_ref();
+        if let Some(report) = settled.and_then(|settled| settled.outcomes[index].report.clone()) {
+            return report;
+        }
+        if let Some(path) = &self.slots[index].path {
+            let member = self
+                .members
+                .iter()
+                .find(|&&member| self.slots[member].path.as_ref() == Some(path));
+            if let Some(report) = member.and_then(|&member| {
+                settled.and_then(|settled| settled.outcomes[member].report.clone())
+            }) {
                 return report;
             }
-            EvalState::Pending => {}
         }
-        self.settle_revocations_if_clean();
-        if let EvalState::Done(report) = &self.slots[index].eval {
-            // Decided on the §9.5 ladder just now.
-            return (**report).clone();
+        let mut report = self.empty_report(index);
+        if self.slots[index].record.is_none() {
+            let code = self.slots[index].parse_error.unwrap_or(e::JSON_INVALID);
+            report.errors = vec![code];
+            report.verdict = crate::record::effect(code);
         }
-        self.settle_admissions_if_clean();
-        self.slots[index].eval = EvalState::Running;
-        self.running += 1;
-        let depth = self.running;
-        self.slots[index].running_depth = depth;
-        // §9.4 (S2-FIX3/F79) and §5.3: the internal computation order never
-        // decides an outcome, so a report is memoised only when it is final.
-        // Two things make it provisional. (1) While the admission pass settles
-        // a strongly connected component, a record evaluated on its behalf
-        // may read a member of that component that is not settled yet, taken
-        // as not admitted (S4); `admission_scc_unknown` marks that. (2) A
-        // cycle guard (a record, a declaration's admission or a rotation's
-        // exempt evaluation already in progress further up) answers "not
-        // valid" for the computation in progress; a report that read such an
-        // answer for a computation above this record depends on how that
-        // computation ends, so it is handed back but not memoised, and the
-        // record is evaluated again when it is next needed (S5/X2: before
-        // this, such a report was memoised and kept an `E_KEY_UNKNOWN` that
-        // only held while its caller was undecided). An answer about this
-        // record itself or about a computation it started does not count:
-        // this record is the root of that cycle and its report is the least
-        // fixed point. Key revocations no longer take part in such cycles:
-        // they are decided beforehand, in order (`settle_revocations`).
-        //
-        // Defensive code (S5-FIX1 and S5-FIX2; reviews A low 1, 2 and 5, B
-        // low 1): three guards here are reached but have no witness, so
-        // removing one changes no vector and no outcome on the directed,
-        // keyset-split and rotation corpora (S5-FIX2 probes and mutants).
-        // - The S4 guards that clear the component flag on entry (R3) and
-        //   hand it back to the caller afterwards (R2): a record evaluated in
-        //   the middle of an admission pass that settles a strongly connected
-        //   component finds the flag set (in rotation corpora only, a
-        //   cosignature whose key has rotation material only), but its own
-        //   evaluation never reads an unsettled member since the S5/X2
-        //   ladder keeps revocations out of that path.
-        // - Not memoising a report that read a cycle guard's provisional
-        //   answer (L3, the `low < depth` part of `tentative`): reached on
-        //   vectors and corpora; it lost its last witness in S5-FIX1, when
-        //   every round of the window computation began to clear the memos
-        //   (vector `key-lifecycle/rotation-material-from-expired-key-not-memoised`
-        //   keeps the case).
-        // They stay so that a provisional report is never memoised.
-        let outer_unknown = std::mem::replace(&mut self.admission_scc_unknown, false);
-        let outer_low = std::mem::replace(&mut self.provisional_low, usize::MAX);
-        let report = crate::record::evaluate_normalized(self, index);
-        let low = self.provisional_low;
-        let tentative = self.admission_scc_unknown || low < depth;
-        self.admission_scc_unknown |= outer_unknown;
-        self.provisional_low = outer_low.min(if low < depth { low } else { usize::MAX });
-        self.running -= 1;
-        self.slots[index].eval = if tentative {
-            EvalState::Pending
-        } else {
-            EvalState::Done(Box::new(report.clone()))
-        };
         report
-    }
-
-    /// Runs [`World::settle_revocations`] once, when nothing is being decided
-    /// (no record, declaration or exempt evaluation in progress).
-    pub(crate) fn settle_revocations_if_clean(&mut self) {
-        if self.revocation_phase == AdmissionPhase::Pending
-            && self.running == 0
-            && self.admitting.is_empty()
-            && self.exempt_subject.is_none()
-            && self.admission_phase != AdmissionPhase::Running
-        {
-            self.settle_revocations();
-        }
-    }
-
-    /// The §9.5 ladder (S5/X2). §9.5 judges a revocation record R "against
-    /// the key state produced by prior valid revocations", and "the effect of
-    /// later records is ignored". The key state is more than the revocation
-    /// list of R's signing key: which declarations supply material, govern a
-    /// window and establish trust follows from §9.4 too (§5.3), so from every
-    /// revocation. The key revocations of the context (keyset and target
-    /// alike, §9.4) are therefore decided one at a time in ascending
-    /// `(recorded_at, record digest)` order, each in the world whose key state
-    /// holds exactly the valid revocations ordered before it: every other
-    /// memo (record reports, admissions, rotation admissions) belongs to one
-    /// world and is dropped when a valid revocation joins the key state. The
-    /// last world holds every valid revocation; the other records, the
-    /// manifest signature and the previous link are judged in it. The order
-    /// is total and a world only reads earlier decisions, so no outcome
-    /// depends on the internal computation order (§9.4, S2-FIX3/F79), and no
-    /// admission computation ever evaluates a revocation record.
-    pub(crate) fn settle_revocations(&mut self) {
-        self.revocation_phase = AdmissionPhase::Running;
-        let mut rungs: Vec<(OrderKey, usize)> = (0..self.slots.len())
-            .filter(|&index| matches!(self.slots[index].body, Some(KindBody::KeyRevoked(_))))
-            .filter_map(|index| self.order_key(index).map(|order| (order, index)))
-            .collect();
-        rungs.sort_by(|left, right| {
-            if order_less(&left.0, &right.0) {
-                std::cmp::Ordering::Less
-            } else if order_less(&right.0, &left.0) {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
-        self.valid_revocations.clear();
-        for (_, index) in rungs {
-            let report = self.evaluate(index);
-            let valid = report.verdict == Verdict::Valid;
-            self.slots[index].eval = EvalState::Done(Box::new(report));
-            self.slots[index].ladder_decided = true;
-            if !valid {
-                continue;
-            }
-            let Some(KindBody::KeyRevoked(body)) = self.slots[index].body.as_ref() else {
-                continue;
-            };
-            let key = body.key.clone();
-            self.valid_revocations.entry(key).or_default().push(index);
-            self.reset_world();
-        }
-        self.revocation_phase = AdmissionPhase::Done;
-    }
-
-    /// Starts a new ladder world: the trust closure goes back to the one on
-    /// the signature equations alone (refined again for the new world,
-    /// S5/X3), and every memo of the previous world is dropped.
-    fn reset_world(&mut self) {
-        self.trusted = self.trusted_base.clone();
-        for (slot, issue) in self.slots.iter_mut().zip(&self.decl_issue_base) {
-            slot.decl_issue = *issue;
-        }
-        self.reset_memos();
-    }
-
-    /// Drops the memos of the current world: record reports other than the
-    /// decided revocations, declaration and rotation admissions, and the
-    /// §9.4 failures recorded for rotations.
-    fn reset_memos(&mut self) {
-        for slot in &mut self.slots {
-            if !slot.ladder_decided {
-                slot.eval = EvalState::Pending;
-            }
-            slot.admission = None;
-            slot.lifecycle_failed.clear();
-        }
-        self.admission_final.fill(None);
-        self.admission_scc.fill(false);
-        self.admission_phase = AdmissionPhase::Pending;
-        self.admission_scc_unknown = false;
-        self.admission_provisional = false;
-        self.provisional_low = usize::MAX;
     }
 
     /// A report skeleton for one slot with whatever metadata is known.
@@ -887,27 +1419,11 @@ impl World {
         }
         facts
     }
-
-    /// Evaluates every target record, in slot order.
-    pub fn evaluate_all(&mut self) -> Vec<RecordReport> {
-        let count = self.target_count;
-        (0..count).map(|index| self.evaluate(index)).collect()
-    }
-
-    /// The timestamp evidence attached to the context.
-    #[must_use]
-    pub fn timestamp_evidence(&self) -> &ChainEvidence {
-        &self.evidence
-    }
 }
 
 // ---------------------------------------------------------------------------
-// Trust roots, governing class and declarations (§5.3, §9.1, R2, S1, T4, U4, V5)
+// The structural group (§14.1)
 // ---------------------------------------------------------------------------
-
-/// Order key of the §5.3 declaration-resolution order and of the §9.5
-/// revocation order: claimed `recorded_at`, then the §2.2 record digest.
-pub(crate) type OrderKey = (Timestamp, String);
 
 /// The structural group of §14.1 / §5.3 for one parsed record: canonical form
 /// (already passed when a `RecordFile` exists), envelope structure, `sigs`
@@ -945,7 +1461,7 @@ pub(crate) fn structural_error(record: &RecordFile) -> Option<Code> {
     if envelope.kind == "weave.key.declared" {
         return kinds::parse_key_declared_schema(envelope).err();
     }
-    match kinds::parse_body(record) {
+    match kinds::parse_body_schema(record) {
         Err(code)
             if matches!(
                 code,
@@ -958,745 +1474,284 @@ pub(crate) fn structural_error(record: &RecordFile) -> Option<Code> {
     }
 }
 
+/// The identity a record is found under by reference resolution (§6.3,
+/// Python `RecordView.subject_key`): a record whose envelope failed is still
+/// present when its own `origin` and `id` are well formed (S2/F44).
+fn resolution_identity(record: &RecordFile) -> Option<IdentityKey> {
+    match &record.parsed {
+        ParsedRecord::Normal(envelope) => Some(identity_key(&envelope.origin, &envelope.id)),
+        ParsedRecord::Erased(placeholder) => {
+            Some(identity_key(&placeholder.origin, &placeholder.id))
+        }
+        ParsedRecord::Invalid(_) => {
+            let origin = envelope::parse_origin(record.object.get("origin")?).ok()?;
+            let id = record.object.get_str("id")?;
+            crate::patterns::is_envelope_id(id).then(|| identity_key(&origin, id))
+        }
+    }
+}
+
+/// `left < right` in declaration-resolution order (`recorded_at`, then the
+/// record digest).
+pub(crate) fn order_less(left: &OrderKey, right: &OrderKey) -> bool {
+    match left.0.cmp(&right.0) {
+        std::cmp::Ordering::Less => true,
+        std::cmp::Ordering::Greater => false,
+        std::cmp::Ordering::Equal => utf16_cmp(&left.1, &right.1) == std::cmp::Ordering::Less,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Probes (Python `_probe` and friends)
+// ---------------------------------------------------------------------------
+
+/// The environment variable that turns the `HWPROBE` lines on.
+const PROBE_ENV: &str = "HYPHAWEAVE_PROBE";
+
+fn probe_enabled() -> bool {
+    std::env::var_os(PROBE_ENV).is_some_and(|value| !value.is_empty())
+}
+
+fn probe(line: &str) {
+    if probe_enabled() {
+        eprintln!("HWPROBE {line}");
+    }
+}
+
+/// A record or key identity in probe lines: the first 16 characters after
+/// the first `:` (Python `_short`).
+fn short(text: &str) -> String {
+    let rest = text.split_once(':').map_or(text, |(_, rest)| rest);
+    rest.chars().take(16).collect()
+}
+
+/// The first 16 hex digits of the SHA-256 of the lines joined by `\n`
+/// (Python `_lines_digest`).
+fn lines_digest(lines: &[String]) -> String {
+    let hash = digest::sha256(lines.join("\n").as_bytes());
+    let mut text = digest::to_lower_hex(&hash);
+    text.truncate(16);
+    text
+}
+
+fn side(slot: &Slot) -> &'static str {
+    if slot.is_keyset() {
+        "keyset"
+    } else {
+        "context"
+    }
+}
+
+/// A declaration's identity in §5.3: its side (keyset or not) and its digest.
+type DeclIdentity = (bool, String);
+
+fn identity_label(identity: &DeclIdentity) -> String {
+    format!(
+        "{}:{}",
+        if identity.0 { "keyset" } else { "context" },
+        short(&identity.1)
+    )
+}
+
+/// Per key id taking part, its declarations in declaration-resolution order:
+/// identity, normalised window and the window's raw label.
+type TakingPart = BTreeMap<String, Vec<(DeclIdentity, Window, String)>>;
+
+/// The windows each key id may take, with their raw labels.
+type PossibleWindows = BTreeMap<String, Vec<(Window, String)>>;
+
+/// §5.3 step 2 (Python `_possible_windows`): a key id may take the window of
+/// each of its declarations in the possible set U, in declaration-resolution
+/// order, up to and including its first declaration in the certain set L,
+/// and no window when none of its declarations is in L.
+fn possible_windows(
+    groups: &TakingPart,
+    certain: &BTreeSet<DeclIdentity>,
+    possible: &BTreeSet<DeclIdentity>,
+) -> PossibleWindows {
+    let mut out: PossibleWindows = BTreeMap::new();
+    for (key, group) in groups {
+        let mut windows: Vec<(Window, String)> = Vec::new();
+        let mut settled = false;
+        for (identity, window, label) in group {
+            if possible.contains(identity) && !windows.iter().any(|(known, _)| known == window) {
+                windows.push((*window, label.clone()));
+            }
+            if certain.contains(identity) {
+                settled = true;
+                break;
+            }
+        }
+        if !settled && !windows.iter().any(|(known, _)| known.is_none()) {
+            windows.push((None, "none".to_owned()));
+        }
+        out.insert(key.clone(), windows);
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// The §5.3 fixed point and the §9.5 ladder
+// ---------------------------------------------------------------------------
+
 impl World {
-    /// Builds the governing classes and the trusted-key fixed point.
-    ///
-    /// 1. Every structurally valid `weave.key.declared` (keyset and target) is
-    ///    a class candidate (§5.3, V5).
-    /// 2. The **governing class** of a key id is decided before, and
-    ///    independently of, the trust closure: the keyset declaration's class
-    ///    when the keyset declares the key id, otherwise the class of the
-    ///    structurally valid declaration with the smallest
-    ///    `(recorded_at, record digest)` pair (U4). Every structurally valid
-    ///    target declaration of a different class is invalid with
-    ///    `E_KEY_CLASS_CONFLICT` (S1).
-    /// 3. The trust closure: keyset human/organization declarations that pass
-    ///    their own checks are roots; automated declarations are trusted
-    ///    through a trusted owner's cosignature; target human/organization
-    ///    declarations are valid when their key is already trusted or when a
-    ///    trusted human/organization key cosigns them (R2).
-    /// 4. The keyset is the material source of a key it declares. The
-    ///    governing validity window (the keyset declaration's, otherwise that
-    ///    of the semantically valid context declaration with the smallest
-    ///    `(recorded_at, digest)`, S1) needs §5.3 admission and is decided
-    ///    where material is used ([`World::governing_window`], H1-S4).
-    ///
-    /// # Errors
-    /// Two structurally valid keyset declarations for one key id with a
-    /// different class or window are a usage error (§14.1, T4).
-    fn build_trust(&mut self) -> Result<(), UsageError> {
-        // (1) Structurally valid declarations.
-        let mut schema: Vec<(usize, kinds::KeyDeclaredBody)> = Vec::new();
-        for (index, slot) in self.slots.iter().enumerate() {
-            let Some(record) = slot.record.as_ref() else {
-                continue;
-            };
-            if record.kind() != "weave.key.declared" || structural_error(record).is_some() {
-                continue;
-            }
-            let Some(envelope) = record.envelope() else {
-                continue;
-            };
-            if let Ok(body) = kinds::parse_key_declared_schema(envelope) {
-                schema.push((index, body));
-            }
-        }
-        // Keyset pins and the keyset conflict usage error (T4).
-        self.keyset_pins.clear();
-        for (index, body) in &schema {
-            if self.slots[*index].source != SlotSource::Keyset {
-                continue;
-            }
-            let pin = KeysetPin {
-                class: body.key_type.clone(),
-                valid_from: body.valid_from,
-                valid_until: body.valid_until,
-            };
-            match self.keyset_pins.get(&body.key) {
-                None => {
-                    self.keyset_pins.insert(body.key.clone(), pin);
-                }
-                Some(existing) => {
-                    if existing.class != pin.class
-                        || existing.valid_from != pin.valid_from
-                        || existing.valid_until != pin.valid_until
-                    {
-                        return Err(UsageError(format!(
-                            "--keys: two keyset declarations for {} disagree on key_type or validity window",
-                            body.key
-                        )));
-                    }
-                }
-            }
-        }
-        // (2) Governing class.
-        self.governing_class.clear();
-        let mut best: BTreeMap<String, (OrderKey, String)> = BTreeMap::new();
-        for (index, body) in &schema {
-            if self.slots[*index].source == SlotSource::Keyset {
-                continue;
-            }
-            let Some(order) = self.order_key(*index) else {
-                continue;
-            };
-            let replace = match best.get(&body.key) {
-                None => true,
-                Some((current, _)) => order_less(&order, current),
-            };
-            if replace {
-                best.insert(body.key.clone(), (order, body.key_type.clone()));
-            }
-        }
-        for (key, (_, class)) in best {
-            self.governing_class.insert(key, class);
-        }
-        for (key, pin) in &self.keyset_pins {
-            self.governing_class.insert(key.clone(), pin.class.clone());
-        }
-        for (index, body) in &schema {
-            self.slots[*index].decl_schema = Some(body.clone());
-        }
-
-        // Declaration candidates for the trust closure: declarations whose body
-        // also passed the semantic body rules (rule 1, owner presence, window).
-        let mut candidates: Vec<usize> = Vec::new();
-        for index in 0..self.slots.len() {
-            let Some(KindBody::KeyDeclared(body)) = self.slots[index].body.as_ref() else {
-                continue;
-            };
-            if self.slots[index].decl_schema.is_none() {
-                continue;
-            }
-            let Ok(public_key) = <[u8; 32]>::try_from(body.public_key.as_slice()) else {
-                continue;
-            };
-            let info = DeclInfo {
-                class: body.key_type.clone(),
-                public_key,
-                owner: body.owner.clone(),
-                valid_from: body.valid_from,
-                valid_until: body.valid_until,
-            };
-            self.slots[index].decl = Some(info);
-            candidates.push(index);
-        }
-
-        // (3) Trust closure: keyset first, then the target declarations.
-        self.trusted.clear();
-        for pass_keyset_only in [true, false] {
-            let mut changed = true;
-            while changed {
-                changed = false;
-                for &index in &candidates {
-                    if pass_keyset_only && self.slots[index].source != SlotSource::Keyset {
-                        continue;
-                    }
-                    let Some(key) = self.decl_key(index) else {
-                        continue;
-                    };
-                    let already = self.trusted.contains_key(&key);
-                    if self.try_trust_candidate(index) && !already {
-                        changed = true;
-                    }
-                }
-            }
-        }
-        // Final pass so that every candidate's issue reflects the fixed point.
-        for &index in &candidates {
-            self.try_trust_candidate(index);
-        }
-
-        // (4) Material source of every trusted key: the keyset when it declares
-        // the key id. The governing validity window needs §5.3 admission,
-        // which needs §9.4 and so record evaluation; it is decided where
-        // material is used (`governing_window`, H1-S4), as admission is.
-        self.mark_keyset_material();
-        self.trusted_base = self.trusted.clone();
-        self.decl_issue_base = self.slots.iter().map(|slot| slot.decl_issue).collect();
-        self.collect_rotation_candidates();
-        Ok(())
+    /// The identity of a slot in §5.3 and in probe lines.
+    fn decl_identity(&self, index: usize) -> DeclIdentity {
+        (
+            self.slots[index].is_keyset(),
+            self.slots[index].digest.clone().unwrap_or_default(),
+        )
     }
 
-    /// A slot's declaration issue under the trust closure on the signature
-    /// equations alone (`build_trust`; while that closure is being built, the
-    /// issue it has reached so far). Whether a keyset declaration supplies
-    /// material reads this one (S5/X3).
-    fn base_issue(&self, index: usize) -> DeclIssue {
-        self.decl_issue_base
-            .get(index)
-            .copied()
-            .unwrap_or(self.slots[index].decl_issue)
-    }
-
-    /// Step (4) of [`World::build_trust`]: a trusted key's material comes
-    /// from the keyset when the declaration that made it trusted is a keyset
-    /// record. The closure takes the keyset first, so that is the keyset
-    /// declaration whenever it passes; when it does not (it supplies no
-    /// material, §5.3, S5/X1), the material comes from a context declaration
-    /// and the key is accepted through the context (`N_KEY_TOFU`, §14.9),
-    /// although its window stays the keyset's (S1; S5-FIX1/K).
-    fn mark_keyset_material(&mut self) {
-        let sources: Vec<(String, bool)> = self
-            .trusted
-            .iter()
-            .map(|(key, entry)| {
-                (
-                    key.clone(),
-                    self.slots[entry.source].source == SlotSource::Keyset,
-                )
-            })
-            .collect();
-        for (key, from_keyset) in sources {
-            if let Some(entry) = self.trusted.get_mut(&key) {
-                entry.from_keyset = from_keyset;
-            }
-        }
-    }
-
-    /// S5/X3 (§5.3: declarations that are not semantically valid "never
-    /// govern the window or establish trust"; §9.1 rule 4). The trust
-    /// closure of `build_trust` checks the equations of the signatures only;
-    /// whether a declaration's other signatures pass §9.4 (its §5.3
-    /// admission) depends on the revocations of the ladder world. Once the
-    /// world's admissions are settled, the closure is built again from the
-    /// keyset roots over the admitted declarations only: a declaration whose
-    /// owner or trusting cosignature fails §9.4, or whose other signature has
-    /// no material, neither becomes trusted nor makes another declaration of
-    /// its key "already trusted", and each declaration's own issue (its
-    /// reported §9.1 rule 3/4 outcome) and the trusted material of ordinary
-    /// signatures follow that closure ([`World::settle_windows`] settles the
-    /// admissions again under it). Admission does not read trust directly (a
-    /// cosignature on a declaration may use an untrusted declaration's
-    /// material, and the same key gives the same equation); the keyset's own
-    /// material keeps the issue of the equation closure, as before
-    /// (`decl_issue_base`).
-    fn refine_trust(&mut self) {
-        let candidates: Vec<usize> = (0..self.slots.len())
-            .filter(|&index| self.slots[index].decl.is_some())
-            .collect();
-        let admitted: Vec<bool> = candidates
-            .iter()
-            .map(|&index| self.declaration_admitted(index))
-            .collect();
-        self.trusted.clear();
-        for pass_keyset_only in [true, false] {
-            let mut changed = true;
-            while changed {
-                changed = false;
-                for (position, &index) in candidates.iter().enumerate() {
-                    if !admitted[position]
-                        || (pass_keyset_only && self.slots[index].source != SlotSource::Keyset)
-                    {
-                        continue;
-                    }
-                    let Some(key) = self.decl_key(index) else {
-                        continue;
-                    };
-                    let already = self.trusted.contains_key(&key);
-                    if self.try_trust_candidate(index) && !already {
-                        changed = true;
-                    }
-                }
-            }
-        }
-        for &index in &candidates {
-            self.slots[index].decl_issue = self.candidate_issue(index);
-        }
-        self.mark_keyset_material();
-    }
-
-    /// The declaration-resolution order key of a slot.
-    pub(crate) fn order_key(&self, index: usize) -> Option<OrderKey> {
-        let record = self.slots[index].record.as_ref()?;
-        let envelope = record.envelope()?;
-        Some((envelope.recorded_at, self.slots[index].digest.clone()?))
-    }
-
-    /// The declared key id of a declaration candidate.
-    pub(crate) fn decl_key(&self, index: usize) -> Option<String> {
-        self.slots[index]
-            .decl_schema
-            .as_ref()
-            .map(|body| body.key.clone())
-    }
-
-    /// Governing class of a key id (§5.3), independent of trust.
-    pub(crate) fn governing_class_of(&self, key: &str) -> Option<&str> {
-        self.governing_class.get(key).map(String::as_str)
-    }
-
-    /// Evaluates one declaration candidate against the current trusted set and
-    /// records its issue; registers its key when it is valid. Returns true when
-    /// the declaration is valid.
-    fn try_trust_candidate(&mut self, index: usize) -> bool {
-        let issue = self.candidate_issue(index);
-        self.slots[index].decl_issue = issue;
-        if issue != DeclIssue::None {
-            return false;
-        }
-        let (Some(key), Some(decl)) = (self.decl_key(index), self.slots[index].decl.clone()) else {
-            return false;
-        };
-        if !self.trusted.contains_key(&key) {
-            let class = self
-                .governing_class_of(&key)
-                .unwrap_or(decl.class.as_str())
-                .to_owned();
-            self.trusted.insert(
-                key,
-                TrustedKey {
-                    class,
-                    public_key: decl.public_key,
-                    from_keyset: self.slots[index].source == SlotSource::Keyset,
-                    source: index,
-                },
-            );
-        }
-        true
-    }
-
-    /// The §9.1 rule order for one declaration: self-signature (rule 2), owner
-    /// binding (rule 3), governing class and trust (rule 4).
-    fn candidate_issue(&self, index: usize) -> DeclIssue {
-        let Some(decl) = self.slots[index].decl.clone() else {
-            return DeclIssue::BodyInvalid;
-        };
-        let Some(key) = self.decl_key(index) else {
-            return DeclIssue::BodyInvalid;
-        };
-        let Some(record) = self.slots[index].record.as_ref() else {
-            return DeclIssue::BodyInvalid;
-        };
-        let Some(digest_string) = self.slots[index].digest.as_deref() else {
-            return DeclIssue::BodyInvalid;
-        };
-        let message = digest::record_signature_message(digest_string);
-        // Rule 2: a valid self-signature (unknown-algorithm entries ignored).
-        if !signed_by(self, record, &key, &decl.public_key, &message) {
-            return DeclIssue::SelfSignature;
-        }
-        let is_keyset = self.slots[index].source == SlotSource::Keyset;
-        let automated = !matches!(decl.class.as_str(), "human" | "organization");
-        // Rule 3: owner binding for automated classes.
-        if automated {
-            let Some(owner) = decl.owner.as_deref() else {
-                return DeclIssue::OwnerMissing;
-            };
-            match self.governing_class_of(owner) {
-                None => return DeclIssue::OwnerUnknown,
-                Some(class) if !matches!(class, "human" | "organization") => {
-                    return DeclIssue::OwnerMissing;
-                }
-                Some(_) => {}
-            }
-        }
-        // Rule 4: the governing class (S1, U4) ...
-        if self.governing_class_of(&key) != Some(decl.class.as_str()) {
-            return DeclIssue::ClassConflict;
-        }
-        // ... then trust.
-        if automated {
-            let owner = decl.owner.as_deref().unwrap_or_default();
-            let owner_material = self
-                .trusted
-                .get(owner)
-                .map(|trusted| trusted.public_key)
-                .or_else(|| {
-                    self.declared_material(owner)
-                        .map(|material| material.public_key)
-                });
-            let cosigned = owner_material
-                .is_some_and(|material| signed_by(self, record, owner, &material, &message));
-            if !cosigned {
-                return DeclIssue::NotCosigned;
-            }
-            // S5-FIX1/W (§5.3): a declaration that no consistent window
-            // hypothesis decides establishes no trust.
-            if !self.trusted.contains_key(owner) || self.window_excluded.contains(&index) {
-                return DeclIssue::OwnerUntrusted;
-            }
-            return DeclIssue::None;
-        }
-        if !is_keyset && self.window_excluded.contains(&index) {
-            return DeclIssue::UntrustedSelfAttested;
-        }
-        // "Already trusted" means trusted through a record other than this
-        // declaration: a declaration never keeps itself trusted (§5.3,
-        // S2-FIX3/F72).
-        if is_keyset
-            || self
-                .trusted
-                .get(&key)
-                .is_some_and(|trusted| trusted.source != index)
-        {
-            return DeclIssue::None;
-        }
-        if self.cosigned_by_trusted_human(record, &message, &key) {
-            DeclIssue::None
-        } else {
-            DeclIssue::UntrustedSelfAttested
-        }
-    }
-
-    /// The §9.1 rules of a declaration that need no verified signature, for
-    /// a record at §4.4 step 5 (S2-FIX1/Q3): owner binding (rule 3), the
-    /// governing class (rule 4) and, for an automated key, whether its
-    /// resolving owner is trusted (rule 3: `E_KEY_UNTRUSTED`, unverifiable,
-    /// which §4.4 step 5 reports instead of the step-5 code; FIX1 R2). The
-    /// self-signature and the trust that needs a verified cosignature are not
-    /// evaluated; `None` when all pass.
-    pub(crate) fn decl_issue_without_signatures(&mut self, index: usize) -> Option<Code> {
-        let decl = self.slots[index].decl.clone()?;
-        let key = self.decl_key(index)?;
-        if !matches!(decl.class.as_str(), "human" | "organization") {
-            let Some(owner) = decl.owner.as_deref() else {
-                return Some(e::KEY_OWNER_MISSING);
-            };
-            if !self.owner_resolves(owner) {
-                return Some(e::KEY_UNKNOWN);
-            }
-            match self.governing_class_of(owner) {
-                None => return Some(e::KEY_UNKNOWN),
-                Some(class) if !matches!(class, "human" | "organization") => {
-                    return Some(e::KEY_OWNER_MISSING);
-                }
-                Some(_) => {}
-            }
-        }
-        if self.governing_class_of(&key) != Some(decl.class.as_str()) {
-            return Some(e::KEY_CLASS_CONFLICT);
-        }
-        if let Some(owner) = decl
-            .owner
-            .as_deref()
-            .filter(|_| !matches!(decl.class.as_str(), "human" | "organization"))
-        {
-            if !self.trusted.contains_key(owner) || self.window_excluded.contains(&index) {
-                return Some(e::KEY_UNTRUSTED);
-            }
-        }
-        None
-    }
-
-    fn cosigned_by_trusted_human(
+    /// Python `_outcome_lines`: the positive facts of an outcome (sorted) and
+    /// the state a pass reads (sorted). A positive fact is a valid record
+    /// (`V`), a semantically valid declaration (`D`), a rotation supplying
+    /// material (`R`), a structurally valid declaration whose signatures other
+    /// than its subject key's all passed (`M`) and a signature that passed
+    /// (`S<index>:<key>`).
+    fn outcome_lines(
         &self,
-        record: &RecordFile,
-        message: &[u8],
-        own_key: &str,
-    ) -> bool {
-        let Ok(Some(entries)) = envelope::parse_sigs(&record.object) else {
-            return false;
-        };
-        entries.iter().any(|entry| {
-            entry.known_algorithm
-                && entry.key != own_key
-                && self.trusted.get(&entry.key).is_some_and(|trusted| {
-                    matches!(trusted.class.as_str(), "human" | "organization")
-                        && self
-                            .verify_equation(&trusted.public_key, &entry.decoded_value, message)
-                            .is_ok()
-                })
-        })
-    }
-
-    /// Public-key material of a key from any `weave.key.declared` record of the
-    /// context that passes the §14.1 structural group (`sigs` present and well
-    /// formed, the body schema; §5.3 "Material for a signature check", S2-FIX5)
-    /// and whose `body.key`/`body.public_key` are consistent (the key id is the
-    /// derivation of the public key). Trust and the other body rules are not
-    /// required: §11.3 and §4.4 ask whether a key "resolves through a
-    /// declaration", which is a question of available material (F41), and the
-    /// signatures other than the subject key's are judged by
-    /// [`World::declaration_admitted`]. A keyset declaration that fails
-    /// its own checks is ignored (§14.1: it "does not establish trust and is
-    /// ignored"), so it supplies no material either (S2 review A low-1).
-    pub(crate) fn declared_material(&self, key: &str) -> Option<DeclaredMaterial> {
-        self.declared_material_slots(key)
-            .into_iter()
-            .next()
-            .map(|(_, material)| material)
-    }
-
-    /// Every declaration slot that can supply `key`'s material under
-    /// [`World::declared_material`]: keyset declarations first (the keyset is
-    /// the source of a key it declares, §14.9), then context order.
-    fn declared_material_slots(&self, key: &str) -> Vec<(usize, DeclaredMaterial)> {
-        let mut slots: Vec<(usize, DeclaredMaterial)> = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(index, slot)| {
-                let record = slot.record.as_ref()?;
-                let envelope = record.envelope()?;
-                if envelope.kind != "weave.key.declared"
-                    || envelope.body.get_str("key") != Some(key)
-                {
-                    return None;
-                }
-                let from_keyset = slot.source == SlotSource::Keyset;
-                if from_keyset && self.base_issue(index) != DeclIssue::None {
-                    return None;
-                }
-                // §5.3 "Material for a signature check" (S2-FIX5): only a
-                // declaration that passes the §14.1 structural group (`sigs`
-                // present and well formed, the body schema such as `key_type`
-                // and `algorithm`) supplies material: the group the governing
-                // class is taken from, so `decl_schema` is set (`build_trust`)
-                // exactly for these declarations.
-                slot.decl_schema.as_ref()?;
-                let text = envelope.body.get_str("public_key")?;
-                let bytes = crate::b64::decode_exact(text, 32).ok()?;
-                if digest::derive_key_id(&bytes) != key {
-                    return None;
-                }
-                let public_key = <[u8; 32]>::try_from(bytes.as_slice()).ok()?;
-                Some((
-                    index,
-                    DeclaredMaterial {
-                        public_key,
-                        from_keyset,
-                    },
-                ))
-            })
-            .collect();
-        slots.sort_by_key(|(_, material)| !material.from_keyset);
-        slots
-    }
-
-    /// [`World::declared_material`] restricted to declarations admitted as
-    /// material sources under §5.3 (S2-FIX1/Q2).
-    fn admitted_declared_material(&mut self, key: &str) -> Option<DeclaredMaterial> {
-        for (index, material) in self.declared_material_slots(key) {
-            if self.declaration_admitted(index) {
-                return Some(material);
+        outcomes: &[Outcome],
+        attempted: &[usize],
+    ) -> (Vec<String>, Vec<String>) {
+        let mut positive: Vec<String> = Vec::new();
+        let mut state: Vec<String> = Vec::new();
+        for &index in attempted {
+            let slot = &self.slots[index];
+            let Some(digest_string) = slot.digest.as_deref() else {
+                continue;
+            };
+            let identity = format!("{}:{}", side(slot), short(digest_string));
+            let outcome = &outcomes[index];
+            let mut facts: Vec<String> = Vec::new();
+            if outcome.is_valid() {
+                facts.push("V".to_owned());
             }
+            if outcome.semantically_valid_declaration() {
+                facts.push("D".to_owned());
+            }
+            if outcome.rotation_material() {
+                facts.push("R".to_owned());
+            }
+            if outcome.nonsubject_passed && slot.decl_schema.is_some() {
+                facts.push("M".to_owned());
+            }
+            if let Some(report) = &outcome.report {
+                for (position, entry) in report.sigs.iter().enumerate() {
+                    if entry.state == "valid" {
+                        facts.push(format!("S{position}:{}", short(&entry.key)));
+                    }
+                }
+            }
+            for fact in &facts {
+                positive.push(format!("{fact} {identity}"));
+            }
+            let verdict = outcome.verdict().map_or("-", Verdict::as_str);
+            state.push(format!("{identity} {verdict} {}", facts.join(",")));
         }
-        None
+        positive.sort();
+        state.sort();
+        (positive, state)
     }
 
-    /// §5.3 (S2-FIX1/Q2): a declaration supplies key material, governs a
-    /// window and establishes trust only when every signature other than its
-    /// subject key's own (`body.key`) passes §9.4 at its claimed
-    /// `recorded_at`. Only those signatures are checked here (the subject
-    /// key's own §9.4 state never decides admission); a signature whose
-    /// equation fails is not a §9.4 outcome. A declaration whose admission is
-    /// already being decided further up (a cosignature cycle) is not
-    /// admitted: material must be grounded outside the cycle (§5.3,
-    /// S2-FIX3/F72: a signature counts only when its key resolves).
-    ///
-    /// Settled answers are memoised (H1-S4): without that, a context in which
-    /// every declaration is cosigned by the two before it took time
-    /// exponential in its length. [`World::settle_admissions`] settles every
-    /// declaration once, before the first record is evaluated; a call made
-    /// while it runs either reads a settled answer, takes an unsettled
-    /// member of the component being settled as not admitted (marked, so
-    /// the pass decides it), or computes the answer and memoises it when it
-    /// read no provisional answer.
-    pub(crate) fn declaration_admitted(&mut self, index: usize) -> bool {
-        if let Some(admitted) = self.admission_final[index] {
-            return admitted;
+    /// §5.3 step 4 (Python `_least_fixed_point`): one computation from no
+    /// outcome to its least fixed point. Every pass judges every attempted
+    /// record against a context built from the outcome of the pass before
+    /// only, with the windows and the negative reads held fixed; it ends when
+    /// the state a pass reads repeats. Returns the context of the last pass
+    /// and the positive-fact digest of every pass.
+    fn least_fixed_point(
+        &self,
+        outcomes: &mut [Outcome],
+        attempted: &[usize],
+        revocations: &[KeyRev],
+        window_sets: &BTreeMap<String, KeyWindow>,
+        negative: &NegativeReads,
+    ) -> (Ctx, Vec<String>) {
+        for &index in attempted {
+            outcomes[index] = Outcome::default();
         }
-        self.settle_admissions_if_clean();
-        if let Some(admitted) = self.admission_final[index] {
-            return admitted;
-        }
-        if self.admission_scc[index] {
-            self.admission_scc_unknown = true;
-            return false;
-        }
-        if let Some(position) = self.admitting.iter().position(|&member| member == index) {
-            self.admission_provisional = true;
-            self.provisional_low = self.provisional_low.min(self.admitting_depth[position]);
-            return false;
-        }
-        let outer_unknown = std::mem::replace(&mut self.admission_scc_unknown, false);
-        let outer_provisional = std::mem::replace(&mut self.admission_provisional, false);
-        let admitted = self.compute_admission(index);
-        if !self.admission_scc_unknown && !self.admission_provisional {
-            self.admission_final[index] = Some(admitted);
-        }
-        self.admission_scc_unknown |= outer_unknown;
-        self.admission_provisional |= outer_provisional;
-        admitted
-    }
-
-    /// Runs [`World::settle_admissions`] once, when no declaration and no
-    /// record is being decided (so no cycle guard can give it a provisional
-    /// answer).
-    fn settle_admissions_if_clean(&mut self) {
-        // Admissions read the key state of a ladder world, so the §9.5
-        // ladder is settled first (S5/X2). Every path to a signature check
-        // passes through here or through `evaluate`.
-        self.settle_revocations_if_clean();
-        if self.admission_phase == AdmissionPhase::Pending
-            && self.running == 0
-            && self.admitting.is_empty()
-            && self.exempt_subject.is_none()
-            && !self.windows_settling
-        {
-            self.settle_windows();
-        }
-    }
-
-    /// S5/X3, S5-FIX2/W: the trust closure, the governing windows and the
-    /// admissions of one ladder world, brought to agreement by a defined
-    /// computation that no iteration bound, parity, starting point or
-    /// internal order decides.
-    ///
-    /// Only a semantically valid declaration governs a window (§5.3), and a
-    /// cosignature outside its key's window fails §9.4, so windows and
-    /// semantic validity depend on each other. A *window choice* gives every
-    /// key id the keyset does not declare either no window or the window one
-    /// of its target declarations names ([`World::window_choice_groups`],
-    /// [`window_options`]); the choice is put to the world as a window
-    /// hypothesis holding the first declaration naming each chosen window
-    /// ([`World::governing_window`]). A choice is *consistent* when the world
-    /// settles under it ([`World::settle_under_hypothesis`]) and, for every
-    /// such key id, the first of its semantically valid target declarations
-    /// in the settled outcome names the chosen window (none when it has
-    /// none). Every choice is tried:
-    ///
-    /// - exactly one consistent choice: its outcome is the result;
-    /// - several: the declarations semantically valid in some but not all of
-    ///   their outcomes are left undecided;
-    /// - none: the declarations semantically valid in some but not all of
-    ///   the settled outcomes of every choice are left undecided; when there
-    ///   are none such, the declarations of every key id with more than one
-    ///   option, then every declaration taking part in the choice, and when
-    ///   no declaration takes part (the world oscillates whatever the
-    ///   windows), every declaration;
-    /// - more choices than [`WINDOW_CHOICE_LIMIT`]: every declaration taking
-    ///   part in the choice is left undecided.
-    ///
-    /// An undecided declaration supplies no material, governs no window and
-    /// establishes no trust (fail closed), and the choice is made again
-    /// without it. Each round leaves at least one more declaration
-    /// undecided, so the computation ends.
-    fn settle_windows(&mut self) {
-        self.windows_settling = true;
-        self.window_excluded.clear();
+        let mut digests: Vec<String> = Vec::new();
+        let mut previous_positive: Vec<String> = Vec::new();
+        let mut previous_state: Option<Vec<String>> = None;
         loop {
-            let groups = self.window_choice_groups();
-            let taking_part: BTreeSet<usize> =
-                groups.iter().flatten().map(|(index, _)| *index).collect();
-            let options: Vec<Vec<Option<(usize, Window)>>> =
-                groups.iter().map(|group| window_options(group)).collect();
-            let size = options
-                .iter()
-                .fold(1usize, |size, option| size.saturating_mul(option.len()));
-            if size > WINDOW_CHOICE_LIMIT {
-                self.window_excluded.extend(taking_part);
-                continue;
+            let ctx = Ctx::build(
+                self,
+                outcomes,
+                Some(revocations),
+                window_sets,
+                Some(negative),
+            );
+            for &index in attempted {
+                outcomes[index] = crate::record::attempt_record(self, &ctx, index);
             }
-            let mut consistent: Vec<(BTreeSet<usize>, BTreeSet<usize>)> = Vec::new();
-            let mut settled_outcomes: Vec<BTreeSet<usize>> = Vec::new();
-            let mut picks: Vec<usize> = vec![0; options.len()];
-            loop {
-                let chosen: Vec<Option<(usize, Window)>> = picks
-                    .iter()
-                    .zip(&options)
-                    .map(|(pick, option)| option[*pick])
-                    .collect();
-                let hypothesis: BTreeSet<usize> =
-                    chosen.iter().flatten().map(|(index, _)| *index).collect();
-                if self.settle_under_hypothesis(&hypothesis) {
-                    let found = self.semantically_valid_declarations();
-                    let windows: Vec<Window> = chosen
-                        .iter()
-                        .map(|pick| pick.and_then(|(_, window)| window))
-                        .collect();
-                    if window_choice(&groups, &found) == windows {
-                        consistent.push((hypothesis, found.clone()));
-                    }
-                    settled_outcomes.push(found);
-                }
-                // The next choice (mixed radix over the options of each key).
-                let mut position = 0;
-                while position < picks.len() {
-                    picks[position] += 1;
-                    if picks[position] < options[position].len() {
-                        break;
-                    }
-                    picks[position] = 0;
-                    position += 1;
-                }
-                if position == picks.len() {
-                    break;
-                }
+            let (positive, state) = self.outcome_lines(outcomes, attempted);
+            debug_assert!(
+                {
+                    let now: BTreeSet<&String> = positive.iter().collect();
+                    previous_positive.iter().all(|fact| now.contains(fact))
+                },
+                "a pass lost a positive fact"
+            );
+            digests.push(lines_digest(&positive));
+            if previous_state.as_ref() == Some(&state) {
+                return (ctx, digests);
             }
-            if consistent.len() == 1 {
-                let (hypothesis, _) = consistent.remove(0);
-                self.settle_under_hypothesis(&hypothesis);
-                break;
-            }
-            let outcomes: Vec<BTreeSet<usize>> = if consistent.is_empty() {
-                settled_outcomes
-            } else {
-                consistent.into_iter().map(|(_, found)| found).collect()
-            };
-            let mut undecided: BTreeSet<usize> = outcomes
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|index| !outcomes.iter().all(|found| found.contains(index)))
-                .collect();
-            if undecided.is_empty() {
-                // The declarations of the key ids with a choice to make: a key
-                // id with one option takes part in no disagreement.
-                undecided = groups
-                    .iter()
-                    .zip(&options)
-                    .filter(|(_, option)| option.len() > 1)
-                    .flat_map(|(group, _)| group.iter().map(|(index, _)| *index))
-                    .collect();
-            }
-            if undecided.is_empty() {
-                undecided = taking_part;
-            }
-            if undecided.is_empty() {
-                undecided = (0..self.slots.len())
-                    .filter(|index| {
-                        self.slots[*index].decl.is_some() && !self.window_excluded.contains(index)
-                    })
-                    .collect();
-            }
-            if undecided.is_empty() {
-                // Unreachable: with every declaration undecided no declaration
-                // supplies material, so the world settles.
-                break;
-            }
-            self.window_excluded.extend(undecided);
+            previous_positive = positive;
+            previous_state = Some(state);
         }
-        self.windows_settling = false;
     }
 
-    /// The target declarations taking part in the window choice of
-    /// [`World::settle_windows`] (S5-FIX2/W): one group per key id that the
-    /// keyset does not declare, holding its structurally valid target
-    /// declarations that are not undecided, in declaration-resolution order,
-    /// each with the window it names ([`declared_window`]). A keyset key's
-    /// window is its keyset declaration's (S1, S5-FIX1/K), so it takes no
-    /// part.
-    fn window_choice_groups(&self) -> Vec<Vec<(usize, Window)>> {
-        let mut groups: BTreeMap<String, Vec<(OrderKey, usize)>> = BTreeMap::new();
-        for index in 0..self.slots.len() {
-            if self.slots[index].source == SlotSource::Keyset
-                || self.slots[index].decl.is_none()
-                || self.window_excluded.contains(&index)
-            {
+    /// §5.3 step 1 (Python `_taking_part`): per key id the keyset does not
+    /// declare, its structurally valid context declarations in
+    /// declaration-resolution order. A declaration with an inverted window
+    /// takes part like any other; it can never be semantically valid, so it
+    /// never changes the outcome.
+    fn taking_part(&self) -> TakingPart {
+        type Entry = (OrderKey, DeclIdentity, Window, String);
+        let mut groups: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
+        for &index in &self.members {
+            let slot = &self.slots[index];
+            if slot.is_keyset() {
                 continue;
             }
-            let (Some(key), Some(order)) = (self.decl_key(index), self.order_key(index)) else {
+            let Some(body) = slot.decl_schema.as_ref() else {
                 continue;
             };
-            if self.keyset_pins.contains_key(&key) {
+            if self.pins.contains_key(&body.key) {
                 continue;
             }
-            groups.entry(key).or_default().push((order, index));
+            let Some(envelope) = slot.record.as_ref().and_then(RecordFile::envelope) else {
+                continue;
+            };
+            let order = (
+                envelope.recorded_at,
+                slot.digest.clone().unwrap_or_default(),
+            );
+            let window: Window = if body.valid_from.is_none() && body.valid_until.is_none() {
+                None
+            } else {
+                Some((body.valid_from, body.valid_until))
+            };
+            let label = if window.is_none() {
+                "none".to_owned()
+            } else {
+                format!(
+                    "[{},{}]",
+                    envelope.body.get_str("valid_from").unwrap_or("-"),
+                    envelope.body.get_str("valid_until").unwrap_or("-")
+                )
+            };
+            groups.entry(body.key.clone()).or_default().push((
+                order,
+                self.decl_identity(index),
+                window,
+                label,
+            ));
         }
         groups
-            .into_values()
-            .map(|mut group| {
+            .into_iter()
+            .map(|(key, mut group)| {
                 group.sort_by(|left, right| {
                     if order_less(&left.0, &right.0) {
                         std::cmp::Ordering::Less
@@ -1706,895 +1761,703 @@ impl World {
                         left.1.cmp(&right.1)
                     }
                 });
-                group
+                let entries = group
                     .into_iter()
-                    .map(|(_, index)| (index, declared_window(self.slots[index].decl.as_ref())))
-                    .collect()
+                    .map(|(_, identity, window, label)| (identity, window, label))
+                    .collect();
+                (key, entries)
             })
             .collect()
     }
 
-    /// One world under the fixed window choice `hypothesis` (S5-FIX2/W): the
-    /// admissions are settled, the trust closure is refined over the
-    /// admitted declarations, and the two repeat from an empty trust closure
-    /// until the closure and every declaration's issue repeat a state
-    /// already reached. The rounds are not monotone in general (a key that
-    /// becomes trusted can make a rotation valid that retires it), so the
-    /// repeat may close a cycle of several states. Returns true when the
-    /// world *settles*: the repeated state is the one of the round just
-    /// before (a fixed point). A longer cycle is an oscillation, whatever
-    /// phase the last round happens to be in. The stop is a repeat, never a
-    /// round count.
-    fn settle_under_hypothesis(&mut self, hypothesis: &BTreeSet<usize>) -> bool {
-        self.window_hypothesis = hypothesis.clone();
-        self.trusted.clear();
-        let mut seen: Vec<SettleState> = Vec::new();
-        loop {
-            self.reset_memos();
-            self.settle_admissions();
-            self.refine_trust();
-            let state = (
-                self.trusted
-                    .iter()
-                    .map(|(key, trusted)| (key.clone(), trusted.source))
-                    .collect::<Vec<_>>(),
-                self.slots
-                    .iter()
-                    .map(|slot| slot.decl_issue)
-                    .collect::<Vec<_>>(),
-            );
-            if seen.contains(&state) {
-                return seen.last() == Some(&state);
+    /// The window checks of one computation (Python `_window_sets`).
+    fn window_sets(windows: &PossibleWindows, strict: bool) -> BTreeMap<String, KeyWindow> {
+        windows
+            .iter()
+            .map(|(key, options)| {
+                (
+                    key.clone(),
+                    KeyWindow::Set {
+                        windows: options.iter().map(|(window, _)| *window).collect(),
+                        strict,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// The declarations taking part that are semantically valid in an
+    /// outcome (Python `_semantic_declarations`).
+    fn semantic_declarations(
+        &self,
+        outcomes: &[Outcome],
+        attempted: &[usize],
+        taking_part: &BTreeSet<DeclIdentity>,
+    ) -> BTreeSet<DeclIdentity> {
+        attempted
+            .iter()
+            .filter(|&&index| outcomes[index].semantically_valid_declaration())
+            .map(|&index| self.decl_identity(index))
+            .filter(|identity| taking_part.contains(identity))
+            .collect()
+    }
+
+    /// The valid members of an outcome with their consent and grant
+    /// revocations (Python `_negative_facts`); the ladder's revocation
+    /// records are members too, valid as the ladder decided them.
+    fn negative_facts(
+        &self,
+        outcomes: &[Outcome],
+    ) -> (BTreeSet<String>, Vec<ConsentRev>, Vec<GrantRev>) {
+        let mut valid: BTreeSet<String> = BTreeSet::new();
+        let mut consent: Vec<ConsentRev> = Vec::new();
+        let mut grant: Vec<GrantRev> = Vec::new();
+        for &index in &self.members {
+            let outcome = &outcomes[index];
+            let Some(digest_string) = self.slots[index].digest.as_ref() else {
+                continue;
+            };
+            if !outcome.is_valid() {
+                continue;
             }
-            seen.push(state);
+            valid.insert(digest_string.clone());
+            if let Some(revocation) = &outcome.consent_revocation {
+                consent.push(revocation.clone());
+            }
+            if let Some(revocation) = &outcome.grant_revocation {
+                grant.push(revocation.clone());
+            }
+        }
+        (valid, consent, grant)
+    }
+
+    fn probe_round(
+        world: &str,
+        round: usize,
+        sets: (&BTreeSet<DeclIdentity>, &BTreeSet<DeclIdentity>),
+        certain_valid: &BTreeSet<String>,
+        possible_valid: Option<&BTreeSet<String>>,
+        windows: &PossibleWindows,
+    ) {
+        if !probe_enabled() {
+            return;
+        }
+        let sorted_labels = |set: &BTreeSet<DeclIdentity>| {
+            let mut labels: Vec<String> = set.iter().map(identity_label).collect();
+            labels.sort();
+            labels.join(",")
+        };
+        let valid_digest = |set: &BTreeSet<String>| {
+            let mut shorts: Vec<String> = set.iter().map(|digest| short(digest)).collect();
+            shorts.sort();
+            lines_digest(&shorts)
+        };
+        let window_text: Vec<String> = windows
+            .iter()
+            .map(|(key, options)| {
+                let mut labels: Vec<String> =
+                    options.iter().map(|(_, label)| label.clone()).collect();
+                labels.sort();
+                format!("{}:[{}]", short(key), labels.join(","))
+            })
+            .collect();
+        probe(&format!(
+            "R world={world} round={round} L=[{}] U=[{}] Lv={} Uv={} PW={{{}}}",
+            sorted_labels(sets.0),
+            sorted_labels(sets.1),
+            valid_digest(certain_valid),
+            possible_valid.map_or_else(|| "-".to_owned(), valid_digest),
+            window_text.join(",")
+        ));
+    }
+
+    fn probe_computation(world: &str, round: usize, mode: &str, digests: &[String]) {
+        probe(&format!(
+            "F world={world} round={round} mode={mode} passes={} facts={}",
+            digests.len(),
+            digests.join(",")
+        ));
+    }
+
+    /// One world of the §9.5 ladder (Python `_settle_world`, S5-FIX3/W,
+    /// S5-FIX3/N): every member except the revocation records, judged from no
+    /// outcome by the alternating fixed point. A certain set L and a possible
+    /// set U of the declarations taking part give the windows each key id may
+    /// take ([`possible_windows`]); a certain set Lv and a possible set Uv of
+    /// the records give the negative reads. Each round computes once with
+    /// every window check strict and the negative reads reading Uv (the next
+    /// L and Lv) and once with every window check lenient and the negative
+    /// reads reading Lv (the next U and Uv), until the four sets repeat. The
+    /// outcome is the strict computation of the last round. Uv starts as the
+    /// records valid in a lenient computation whose negative reads find no
+    /// record valid (round 0); a record not valid there is valid in no
+    /// computation.
+    fn settle_world(
+        &self,
+        outcomes: &mut [Outcome],
+        rungs: &BTreeSet<usize>,
+        world: &str,
+        revocations: &[KeyRev],
+    ) -> Ctx {
+        let attempted: Vec<usize> = self
+            .members
+            .iter()
+            .copied()
+            .filter(|index| !rungs.contains(index))
+            .collect();
+        let groups = self.taking_part();
+        let taking_part: BTreeSet<DeclIdentity> = groups
+            .values()
+            .flatten()
+            .map(|(identity, _, _)| identity.clone())
+            .collect();
+        if probe_enabled() {
+            let mut labels: Vec<String> = taking_part.iter().map(identity_label).collect();
+            labels.sort();
+            probe(&format!("W world={world} D=[{}]", labels.join(",")));
+        }
+        let mut certain: BTreeSet<DeclIdentity> = BTreeSet::new();
+        let mut possible: BTreeSet<DeclIdentity> = taking_part.clone();
+        let mut certain_valid: BTreeSet<String> = BTreeSet::new();
+        let mut certain_consent: Vec<ConsentRev> = Vec::new();
+        let mut certain_grant: Vec<GrantRev> = Vec::new();
+
+        // Round 0: the possible set Uv.
+        let mut windows = possible_windows(&groups, &certain, &possible);
+        Self::probe_round(
+            world,
+            0,
+            (&certain, &possible),
+            &certain_valid,
+            None,
+            &windows,
+        );
+        let (_, digests) = self.least_fixed_point(
+            outcomes,
+            &attempted,
+            revocations,
+            &Self::window_sets(&windows, false),
+            &NegativeReads::default(),
+        );
+        Self::probe_computation(world, 0, "lenient", &digests);
+        let (mut possible_valid, mut possible_consent, mut possible_grant) =
+            self.negative_facts(outcomes);
+        let mut round = 0usize;
+        loop {
+            round += 1;
+            windows = possible_windows(&groups, &certain, &possible);
+            Self::probe_round(
+                world,
+                round,
+                (&certain, &possible),
+                &certain_valid,
+                Some(&possible_valid),
+                &windows,
+            );
+            let strict_reads = NegativeReads {
+                strict: true,
+                certain: certain_valid.clone(),
+                possible: possible_valid.clone(),
+                consent: possible_consent.clone(),
+                grant: possible_grant.clone(),
+            };
+            let (_, digests) = self.least_fixed_point(
+                outcomes,
+                &attempted,
+                revocations,
+                &Self::window_sets(&windows, true),
+                &strict_reads,
+            );
+            Self::probe_computation(world, round, "strict", &digests);
+            let next_certain = self.semantic_declarations(outcomes, &attempted, &taking_part);
+            let (next_certain_valid, next_certain_consent, next_certain_grant) =
+                self.negative_facts(outcomes);
+            let lenient_reads = NegativeReads {
+                strict: false,
+                certain: certain_valid.clone(),
+                possible: certain_valid.clone(),
+                consent: certain_consent.clone(),
+                grant: certain_grant.clone(),
+            };
+            let (_, digests) = self.least_fixed_point(
+                outcomes,
+                &attempted,
+                revocations,
+                &Self::window_sets(&windows, false),
+                &lenient_reads,
+            );
+            Self::probe_computation(world, round, "lenient", &digests);
+            let next_possible = self.semantic_declarations(outcomes, &attempted, &taking_part);
+            let (next_possible_valid, next_possible_consent, next_possible_grant) =
+                self.negative_facts(outcomes);
+            // §5.3 step 6: each round only narrows.
+            debug_assert!(
+                certain.is_subset(&next_certain)
+                    && next_certain.is_subset(&next_possible)
+                    && next_possible.is_subset(&possible),
+                "windows not narrowing"
+            );
+            debug_assert!(
+                certain_valid.is_subset(&next_certain_valid)
+                    && next_certain_valid.is_subset(&next_possible_valid)
+                    && next_possible_valid.is_subset(&possible_valid),
+                "negative reads not narrowing"
+            );
+            if next_certain == certain
+                && next_possible == possible
+                && next_certain_valid == certain_valid
+                && next_possible_valid == possible_valid
+            {
+                break;
+            }
+            certain = next_certain;
+            possible = next_possible;
+            certain_valid = next_certain_valid;
+            possible_valid = next_possible_valid;
+            certain_consent = next_certain_consent;
+            certain_grant = next_certain_grant;
+            possible_consent = next_possible_consent;
+            possible_grant = next_possible_grant;
+        }
+        // The outcome of the world: the strict computation of the last round.
+        let final_reads = NegativeReads {
+            strict: true,
+            certain: certain_valid,
+            possible: possible_valid,
+            consent: possible_consent,
+            grant: possible_grant,
+        };
+        let (ctx, digests) = self.least_fixed_point(
+            outcomes,
+            &attempted,
+            revocations,
+            &Self::window_sets(&windows, true),
+            &final_reads,
+        );
+        Self::probe_computation(world, round, "final", &digests);
+        ctx
+    }
+
+    /// Python `_is_key_revocation`: a record whose `kind` member is
+    /// `weave.key.revoked` (a rung of the §9.5 ladder), whatever its validity.
+    fn is_key_revocation(&self, index: usize) -> bool {
+        self.slots[index]
+            .record
+            .as_ref()
+            .is_some_and(|record| record.object.get_str("kind") == Some("weave.key.revoked"))
+    }
+
+    /// Python `_ladder_order`.
+    fn ladder_order(&self, index: usize) -> LadderOrder {
+        let slot = &self.slots[index];
+        let digest_string = slot.digest.clone().unwrap_or_default();
+        let recorded_at = slot
+            .record
+            .as_ref()
+            .and_then(|record| record.object.get_str("recorded_at"))
+            .and_then(Timestamp::parse);
+        match recorded_at {
+            Some(at) => (0, Some(at), digest_string),
+            None => (1, None, digest_string),
         }
     }
 
-    /// The target declarations of the current outcome that are semantically
-    /// valid (§5.3): their issue is `None` under the refined trust closure
-    /// and they are admitted as material sources. Keyset declarations are
-    /// left out: a keyset key's window is its keyset declaration's whatever
-    /// happens (S1). So are the declarations already left undecided: they
-    /// establish no trust, so they are never semantically valid, and leaving
-    /// them out by construction keeps every round's undecided set new, so
-    /// [`World::settle_windows`] ends whatever a single check answers
-    /// (S5-FIX1/W, S5-FIX2/W).
-    fn semantically_valid_declarations(&mut self) -> BTreeSet<usize> {
-        let candidates: Vec<usize> = (0..self.slots.len())
-            .filter(|&index| {
-                self.slots[index].source != SlotSource::Keyset
-                    && !self.window_excluded.contains(&index)
-                    && self.slots[index].decl.is_some()
-                    && self.slots[index].decl_issue == DeclIssue::None
-            })
+    fn settle_ladder_world(
+        &self,
+        outcomes: &mut [Outcome],
+        rungs: &BTreeSet<usize>,
+        decided: &[KeyRev],
+    ) -> Ctx {
+        let prefix: Vec<String> = decided
+            .iter()
+            .map(|revocation| short(&revocation.digest))
             .collect();
-        candidates
-            .into_iter()
-            .filter(|&index| self.declaration_admitted(index))
-            .collect()
+        let world = lines_digest(&prefix);
+        probe(&format!("L world={world} C=[{}]", prefix.join(",")));
+        self.settle_world(outcomes, rungs, &world, decided)
     }
 
-    /// Settles the §5.3 admission of every declaration slot without
-    /// recursion along cosignature chains (H1-S4). The cosignature graph — a
-    /// declaration depends on every declaration of a key that makes one of
-    /// its other signatures — is split into strongly connected components,
-    /// settled dependencies first (iterative Tarjan), so a chain of any length
-    /// is decided one link at a time. Inside a component, the least fixed
-    /// point (S2-FIX3/F72: material must be grounded outside a cycle) is
-    /// reached with a worklist: a member is computed with the unsettled
-    /// members taken as not admitted; `true` settles it, and so does `false`
-    /// when it read no unsettled member; a settled member puts the members
-    /// that depend on it back on the list; what is left at the end is not
-    /// admitted. Each member is computed at most once per settled
-    /// dependency. Dependencies that only record evaluation reveals (a
-    /// rotation's or a revocation's signer) are computed on demand.
-    pub(crate) fn settle_admissions(&mut self) {
-        self.admission_phase = AdmissionPhase::Running;
-        let count = self.slots.len();
-        let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
-        let mut members: Vec<usize> = Vec::new();
-        for (index, slot) in self.slots.iter().enumerate() {
+    /// S5/X1, S5/X2 (§9.4, §9.5; Python `_verify_on_ladder`): the key
+    /// revocations of the context are decided one at a time in ascending
+    /// `(recorded_at, record digest)` order, each judged in the world whose
+    /// key state holds exactly the valid revocations before it; a valid one
+    /// joins every later world. Returns the context of the last world (with
+    /// `cutoff`, the world of the revocations ordered strictly before it).
+    fn ladder(&self, outcomes: &mut [Outcome], cutoff: Option<&LadderOrder>) -> Ctx {
+        let mut rungs: Vec<(LadderOrder, usize)> = self
+            .members
+            .iter()
+            .copied()
+            .filter(|&index| self.is_key_revocation(index))
+            .map(|index| (self.ladder_order(index), index))
+            .collect();
+        rungs.sort();
+        let rung_set: BTreeSet<usize> = rungs.iter().map(|(_, index)| *index).collect();
+        let mut decided: Vec<KeyRev> = Vec::new();
+        let mut worlds: Option<Ctx> = None;
+        for (order, rung) in &rungs {
+            if cutoff.is_some_and(|cutoff| order >= cutoff) {
+                break;
+            }
+            let ctx = match worlds.take() {
+                Some(ctx) => ctx,
+                None => self.settle_ladder_world(outcomes, &rung_set, &decided),
+            };
+            outcomes[*rung] = crate::record::attempt_record(self, &ctx, *rung);
+            let outcome = &outcomes[*rung];
+            if outcome.is_valid() {
+                if let Some(revocation) = outcome.key_revocation.clone() {
+                    decided.push(revocation);
+                    continue;
+                }
+            }
+            worlds = Some(ctx);
+        }
+        match worlds {
+            Some(ctx) => ctx,
+            None => self.settle_ladder_world(outcomes, &rung_set, &decided),
+        }
+    }
+
+    /// Settles the verification context once: the ladder over the members
+    /// and, for a record target, the target judged in it (Python
+    /// `verify_single_record`: a revocation target in the world of the keyset
+    /// revocations before it, any other target against the keyset's final
+    /// outcome outside the ladder).
+    pub(crate) fn settle(&mut self) {
+        if self.settled.is_some() {
+            return;
+        }
+        let mut outcomes: Vec<Outcome> = vec![Outcome::default(); self.slots.len()];
+        let ctx = match self.record_target {
+            None => self.ladder(&mut outcomes, None),
+            Some(target) => {
+                let ctx = if self.is_key_revocation(target) {
+                    let cutoff = self.ladder_order(target);
+                    self.ladder(&mut outcomes, Some(&cutoff))
+                } else {
+                    let _ = self.ladder(&mut outcomes, None);
+                    Ctx::build(self, &outcomes, None, &BTreeMap::new(), None)
+                };
+                outcomes[target] = crate::record::attempt_record(self, &ctx, target);
+                ctx
+            }
+        };
+        self.settled = Some(Settled { outcomes, ctx });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Manifest signature (§11.3) and previous link (§11.5)
+// ---------------------------------------------------------------------------
+
+impl World {
+    /// Python `_candidate_manifest_keys`: the keyset's valid or admitted
+    /// declarations, then the container records' declared (structurally
+    /// valid) and rotated material, a record skipped when it supplies no
+    /// material (S2-FIX4/F83: a declaration whose other signature failed; a
+    /// rotation that is neither valid nor admitted, or with
+    /// `invalid_rotations_excluded` any rotation that is not valid). Returns
+    /// the material and whether it came from the keyset.
+    fn manifest_candidates(
+        &self,
+        outcomes: &[Outcome],
+        invalid_rotations_excluded: bool,
+    ) -> BTreeMap<String, ([u8; 32], bool)> {
+        let mut candidates: BTreeMap<String, ([u8; 32], bool)> = BTreeMap::new();
+        let mut keyset_declarations: BTreeMap<String, KeyDecl> = BTreeMap::new();
+        for &index in &self.members {
+            if !self.slots[index].is_keyset() {
+                continue;
+            }
+            let outcome = &outcomes[index];
+            let declaration = if outcome.is_valid() {
+                outcome.key_declaration.clone()
+            } else {
+                outcome.admitted_declaration.clone()
+            };
+            if let Some(declaration) = declaration {
+                let replace = keyset_declarations
+                    .get(&declaration.key_id)
+                    .is_none_or(|current| {
+                        order_less(
+                            &(declaration.recorded_at, declaration.digest.clone()),
+                            &(current.recorded_at, current.digest.clone()),
+                        )
+                    });
+                if replace {
+                    keyset_declarations.insert(declaration.key_id.clone(), declaration);
+                }
+            }
+        }
+        for (key, declaration) in keyset_declarations {
+            candidates.insert(key, (declaration.public_key, true));
+        }
+        for &index in &self.members {
+            let slot = &self.slots[index];
+            if slot.is_keyset() {
+                continue;
+            }
+            let outcome = &outcomes[index];
             let Some(envelope) = slot.record.as_ref().and_then(RecordFile::envelope) else {
                 continue;
             };
-            if envelope.kind != "weave.key.declared" {
-                continue;
-            }
-            members.push(index);
-            if let Some(key) = envelope.body.get_str("key") {
-                by_key.entry(key.to_owned()).or_default().push(index);
-            }
-        }
-        let mut depends: Vec<Vec<usize>> = vec![Vec::new(); count];
-        for &index in &members {
-            let Some(record) = self.slots[index].record.as_ref() else {
-                continue;
-            };
-            let Some(envelope) = record.envelope() else {
-                continue;
-            };
-            let subject = envelope.body.get_str("key");
-            let Ok(Some(entries)) = envelope::parse_sigs(&record.object) else {
-                continue;
-            };
-            let mut targets: Vec<usize> = entries
-                .iter()
-                .filter(|entry| entry.known_algorithm && Some(entry.key.as_str()) != subject)
-                .filter_map(|entry| by_key.get(&entry.key))
-                .flatten()
-                .copied()
-                .collect();
-            targets.sort_unstable();
-            targets.dedup();
-            depends[index] = targets;
-        }
-        let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); count];
-        for &index in &members {
-            for &target in &depends[index] {
-                dependents[target].push(index);
-            }
-        }
-        for component in strongly_connected_components(&members, &depends) {
-            for &member in &component {
-                self.admission_scc[member] = true;
-            }
-            let mut queued = vec![false; count];
-            let mut provisional = vec![false; count];
-            let mut work: std::collections::VecDeque<usize> = component.iter().copied().collect();
-            for &member in &component {
-                queued[member] = true;
-            }
-            while let Some(member) = work.pop_front() {
-                queued[member] = false;
-                if self.admission_final[member].is_some() {
-                    continue;
+            let body = &envelope.body;
+            match envelope.kind.as_str() {
+                "weave.key.declared" => {
+                    if outcome.envelope && outcome.nonsubject_failed {
+                        continue;
+                    }
+                    let Some(schema) = slot.decl_schema.as_ref() else {
+                        continue;
+                    };
+                    let Ok(public_key) = <[u8; 32]>::try_from(schema.public_key.as_slice()) else {
+                        continue;
+                    };
+                    if digest::derive_key_id(&public_key) == schema.key {
+                        candidates
+                            .entry(schema.key.clone())
+                            .or_insert((public_key, false));
+                    }
                 }
-                self.admission_scc_unknown = false;
-                self.admission_provisional = false;
-                let admitted = self.compute_admission(member);
-                provisional[member] = self.admission_provisional;
-                if self.admission_provisional || (!admitted && self.admission_scc_unknown) {
-                    continue;
-                }
-                self.admission_final[member] = Some(admitted);
-                for &dependent in &dependents[member] {
-                    if self.admission_scc[dependent]
-                        && self.admission_final[dependent].is_none()
-                        && !queued[dependent]
+                "weave.key.rotated" => {
+                    let invalid = outcome.envelope && !outcome.is_valid();
+                    if invalid
+                        && (invalid_rotations_excluded || outcome.admitted_rotation.is_none())
                     {
-                        queued[dependent] = true;
-                        work.push_back(dependent);
+                        continue;
+                    }
+                    let decode = |member: &str| -> Option<[u8; 32]> {
+                        let text = body.get_str(member)?;
+                        let bytes = crate::b64::decode_exact(text, 32).ok()?;
+                        <[u8; 32]>::try_from(bytes.as_slice()).ok()
+                    };
+                    let Some(new_public_key) = decode("new_public_key") else {
+                        continue;
+                    };
+                    let old_listed = body
+                        .get("old_public_key")
+                        .is_some_and(|value| !value.is_null());
+                    let old_public_key = if old_listed {
+                        let Some(old) = decode("old_public_key") else {
+                            continue;
+                        };
+                        Some(old)
+                    } else {
+                        None
+                    };
+                    if let Some(new_key) = body.get_str("new_key") {
+                        if digest::derive_key_id(&new_public_key) == new_key {
+                            candidates
+                                .entry(new_key.to_owned())
+                                .or_insert((new_public_key, false));
+                        }
+                    }
+                    if let (Some(old), Some(old_key)) = (old_public_key, body.get_str("old_key")) {
+                        if digest::derive_key_id(&old) == old_key {
+                            candidates.entry(old_key.to_owned()).or_insert((old, false));
+                        }
                     }
                 }
-            }
-            for &member in &component {
-                self.admission_scc[member] = false;
-            }
-            // Only unsettled members kept each other out: none is grounded.
-            // A member whose answer was provisional is left for on-demand
-            // computation, and then so is every other unsettled member: it
-            // may have been kept out by the provisional one, whose answer is
-            // not known yet, so "none is grounded" does not follow
-            // (S5-FIX1: with the trust closure grown from empty, a cosigner's
-            // declaration could be left provisional while the declaration it
-            // grounds was forced to false).
-            let any_provisional = component
-                .iter()
-                .any(|&member| self.admission_final[member].is_none() && provisional[member]);
-            if !any_provisional {
-                for &member in &component {
-                    if self.admission_final[member].is_none() {
-                        self.admission_final[member] = Some(false);
-                    }
-                }
+                _ => {}
             }
         }
-        self.admission_scc_unknown = false;
-        self.admission_provisional = false;
-        self.admission_phase = AdmissionPhase::Done;
+        candidates
     }
 
-    /// The §5.3 admission of one declaration, computed (see
-    /// [`World::declaration_admitted`] for the memo around it).
-    fn compute_admission(&mut self, index: usize) -> bool {
-        if self.window_excluded.contains(&index) {
-            // S5-FIX1/W: no consistent window hypothesis decides it.
-            return false;
-        }
-        let Some(record) = self.slots[index].record.clone() else {
-            return true;
-        };
-        let Some(envelope) = record.envelope().cloned() else {
-            return true;
-        };
-        let Some(subject) = envelope.body.get_str("key").map(str::to_owned) else {
-            return true;
-        };
-        let Ok(Some(entries)) = envelope::parse_sigs(&record.object) else {
-            return true;
-        };
-        let Some(digest_string) = self.slots[index].digest.clone() else {
-            return true;
-        };
-        let message = digest::record_signature_message(&digest_string);
-        self.admitting.push(index);
-        self.admitting_depth.push(self.running);
-        let mut admitted = true;
-        for entry in entries
+    /// Python `_judge_manifest_signatures`: `Err` for no known-algorithm
+    /// entry (`E_SIG_UNVERIFIABLE`) or an entry whose equation fails
+    /// (`E_MANIFEST_SIG_INVALID`); otherwise the keys of the entries that
+    /// verify and whether an entry's key has no material.
+    fn judge_manifest_signatures(
+        &self,
+        signatures: &[SigEntry],
+        message: &[u8],
+        candidates: &BTreeMap<String, ([u8; 32], bool)>,
+    ) -> Result<(Vec<String>, bool), Code> {
+        let known: Vec<&SigEntry> = signatures
             .iter()
-            .filter(|entry| entry.known_algorithm && entry.key != subject)
-        {
-            let resolution = self.check_signature(&SigCheck {
-                key_id: &entry.key,
-                signature: &entry.decoded_value,
-                message: &message,
-                claimed_at: envelope.recorded_at,
-                self_material: None,
-                manifest: false,
-                revocation_cutoff: None,
-                allow_untrusted_declaration: true,
-            });
-            // A key that the trust closure trusted only through a declaration
-            // that is itself not admitted has no material here: its signature
-            // cannot hand trust on either (§5.3: such a declaration
-            // "establishes no trust").
-            // §5.3 (S2-FIX3/F72): a signature counts only when its key
-            // resolves, its §3.4 equation holds and it passes §9.4; any other
-            // outcome leaves the declaration without material of any kind.
-            if resolution.state != SigState::Valid {
-                admitted = false;
-                break;
-            }
-        }
-        self.admitting.pop();
-        self.admitting_depth.pop();
-        admitted
-    }
-
-    /// The trusted state of `key`, when a declaration that made it trusted is
-    /// admitted as a material source (§5.3, S2-FIX1/Q2).
-    fn admitted_trusted(&mut self, key: &str) -> Option<TrustedKey> {
-        let trusted = self.trusted.get(key)?.clone();
-        if self.declaration_admitted(trusted.source) {
-            return Some(trusted);
-        }
-        let others: Vec<usize> = (0..self.slots.len())
-            .filter(|&index| {
-                index != trusted.source
-                    && self.slots[index].decl.is_some()
-                    && self.slots[index].decl_issue == DeclIssue::None
-                    && self.decl_key(index).as_deref() == Some(key)
-            })
+            .filter(|entry| entry.known_algorithm)
             .collect();
-        for index in others {
-            if self.declaration_admitted(index) {
-                return Some(trusted);
-            }
+        if known.is_empty() {
+            return Err(e::SIG_UNVERIFIABLE);
         }
-        None
-    }
-
-    /// Collects the explicit-material candidates of every structurally sound
-    /// `weave.key.rotated` record; they supply material only once the rotation
-    /// record itself is valid (§5.3, §9.2 rule 5).
-    fn collect_rotation_candidates(&mut self) {
-        self.rotation_candidates.clear();
-        for index in 0..self.slots.len() {
-            let Some(KindBody::KeyRotated(body)) = self.slots[index].body.clone() else {
+        let mut invalid = false;
+        let mut unknown = false;
+        let mut signers: Vec<String> = Vec::new();
+        for entry in known {
+            let Some((public_key, _)) = candidates.get(&entry.key) else {
+                unknown = true;
                 continue;
             };
-            let class = self.slots[index]
-                .record
-                .as_ref()
-                .and_then(RecordFile::envelope)
-                .map(|envelope| envelope.actor.actor_type.clone())
-                .unwrap_or_default();
-            let from_keyset = self.slots[index].source == SlotSource::Keyset;
-            if let Ok(public_key) = <[u8; 32]>::try_from(body.new_public_key.as_slice()) {
-                self.rotation_candidates.push((
-                    body.new_key.clone(),
-                    index,
-                    RotationMaterial {
-                        public_key,
-                        class: class.clone(),
-                        from_keyset,
-                    },
-                ));
-            }
-            if let Some(old_public_key) = &body.old_public_key {
-                if let Ok(public_key) = <[u8; 32]>::try_from(old_public_key.as_slice()) {
-                    self.rotation_candidates.push((
-                        body.old_key.clone(),
-                        index,
-                        RotationMaterial {
-                            public_key,
-                            class,
-                            from_keyset,
-                        },
-                    ));
-                }
-            }
-        }
-    }
-
-    /// Explicit key material for `key` from a **valid** rotation record of the
-    /// context (first in context order), if any.
-    pub(crate) fn rotation_material(&mut self, key: &str) -> Option<RotationMaterial> {
-        let candidates: Vec<(usize, RotationMaterial)> = self
-            .rotation_candidates
-            .iter()
-            .filter(|(candidate_key, _, _)| candidate_key == key)
-            .map(|(_, index, material)| (*index, material.clone()))
-            .collect();
-        for (index, material) in candidates {
-            if self.rotation_admitted(index) {
-                return Some(material);
-            }
-        }
-        None
-    }
-
-    /// §5.3, kind page rule 3 (S2-FIX1/Q2): a rotation supplies key material
-    /// when every check passes apart from the §9.4 effects on the signature
-    /// of its subject key (`new_key`). A valid rotation is admitted; an
-    /// invalid one whose new-key signature failed §9.4 is evaluated once more
-    /// with that one signature exempt from §9.4, and admitted when that
-    /// evaluation is `valid`. An old-key signature that fails §9.4 is never
-    /// exempt, so such a rotation supplies no material.
-    pub(crate) fn rotation_admitted(&mut self, index: usize) -> bool {
-        if self.slot_is_valid(index) {
-            return true;
-        }
-        if let Some(admitted) = self.slots[index].admission {
-            if self.exempt_subject == Some(index) {
-                // Re-entry while the exempt evaluation runs.
-                self.admission_provisional = true;
-                self.provisional_low = self.provisional_low.min(self.exempt_depth);
-            }
-            return admitted;
-        }
-        let Some(KindBody::KeyRotated(body)) = self.slots[index].body.clone() else {
-            return false;
-        };
-        if self.exempt_subject.is_some() {
-            self.admission_provisional = true;
-            self.provisional_low = self.provisional_low.min(self.exempt_depth);
-            return false;
-        }
-        if !self.slots[index].lifecycle_failed.contains(&body.new_key) {
-            return false;
-        }
-        // Guard against re-entry while the exempt evaluation runs.
-        self.slots[index].admission = Some(false);
-        self.exempt_subject = Some(index);
-        self.exempt_depth = self.running;
-        let report = crate::record::evaluate_normalized(self, index);
-        self.exempt_subject = None;
-        let admitted = report.verdict == Verdict::Valid;
-        self.slots[index].admission = Some(admitted);
-        admitted
-    }
-
-    /// True when the record in `index` evaluates to `valid`.
-    pub(crate) fn slot_is_valid(&mut self, index: usize) -> bool {
-        if matches!(self.slots[index].eval, EvalState::Running) {
-            self.admission_provisional = true;
-            self.provisional_low = self.provisional_low.min(self.slots[index].running_depth);
-            return false;
-        }
-        self.evaluate(index).verdict == Verdict::Valid
-    }
-
-    /// Class of a key if its material is available (trusted declaration or
-    /// valid explicit rotation material).
-    pub(crate) fn key_class(&mut self, key: &str) -> Option<String> {
-        if let Some(trusted) = self.trusted.get(key) {
-            return Some(trusted.class.clone());
-        }
-        self.rotation_material(key).map(|material| material.class)
-    }
-}
-
-/// Strongly connected components of the graph `depends` restricted to
-/// `nodes`, each component after every component it depends on (Tarjan's
-/// algorithm with an explicit stack, so a long chain cannot exhaust the call
-/// stack).
-fn strongly_connected_components(nodes: &[usize], depends: &[Vec<usize>]) -> Vec<Vec<usize>> {
-    const UNSEEN: usize = usize::MAX;
-    let count = depends.len();
-    let mut number = vec![UNSEEN; count];
-    let mut low = vec![0usize; count];
-    let mut on_stack = vec![false; count];
-    let mut stack: Vec<usize> = Vec::new();
-    let mut components: Vec<Vec<usize>> = Vec::new();
-    let mut next = 0usize;
-    for &root in nodes {
-        if number[root] != UNSEEN {
-            continue;
-        }
-        // (node, index of the next dependency to visit)
-        let mut frames: Vec<(usize, usize)> = vec![(root, 0)];
-        number[root] = next;
-        low[root] = next;
-        next += 1;
-        stack.push(root);
-        on_stack[root] = true;
-        while let Some(&mut (node, ref mut position)) = frames.last_mut() {
-            if let Some(&target) = depends[node].get(*position) {
-                *position += 1;
-                if number[target] == UNSEEN {
-                    number[target] = next;
-                    low[target] = next;
-                    next += 1;
-                    stack.push(target);
-                    on_stack[target] = true;
-                    frames.push((target, 0));
-                } else if on_stack[target] {
-                    low[node] = low[node].min(number[target]);
-                }
+            if entry.decoded_value.len() != 64
+                || self
+                    .verify_equation(public_key, &entry.decoded_value, message)
+                    .is_err()
+            {
+                invalid = true;
                 continue;
             }
-            frames.pop();
-            if let Some(&(parent, _)) = frames.last() {
-                low[parent] = low[parent].min(low[node]);
-            }
-            if low[node] == number[node] {
-                let mut component = Vec::new();
-                while let Some(member) = stack.pop() {
-                    on_stack[member] = false;
-                    component.push(member);
-                    if member == node {
-                        break;
-                    }
+            signers.push(entry.key.clone());
+        }
+        if invalid {
+            return Err(e::MANIFEST_SIG_INVALID);
+        }
+        Ok((signers, unknown))
+    }
+
+    /// Python `_check_manifest_signer_effects`: invalid-first across the
+    /// entries — an invalid §9.4 outcome, then an undecided window (`Ok(true)`,
+    /// reported as `E_KEY_UNKNOWN`), then another unverifiable outcome.
+    fn manifest_signer_effects(
+        ctx: &Ctx,
+        keys: &[String],
+        created_at: Timestamp,
+        evidence: &ChainEvidence,
+    ) -> Result<bool, Code> {
+        let mut undecided = false;
+        let mut unverifiable: Option<Code> = None;
+        for key in keys {
+            match ctx.check_effects(key, created_at, evidence, false) {
+                Ok(()) => {}
+                Err(e::KEY_UNKNOWN) => undecided = true,
+                Err(code) if crate::record::effect(code) == Verdict::Invalid => return Err(code),
+                Err(code) => {
+                    unverifiable.get_or_insert(code);
                 }
-                component.sort_unstable();
-                components.push(component);
             }
         }
-    }
-    components
-}
-
-/// True when `left` precedes `right` in the declaration-resolution order.
-/// S5-FIX2/W (§5.3): the largest window choice space
-/// ([`World::settle_windows`]) a verifier enumerates in one ladder world. A
-/// world whose space is larger leaves every declaration taking part in the
-/// choice undecided (fail closed).
-pub(crate) const WINDOW_CHOICE_LIMIT: usize = 4096;
-
-/// A validity window a declaration names (S5-FIX2/W); `None` for a
-/// declaration that names none.
-type Window = Option<(Option<Timestamp>, Option<Timestamp>)>;
-
-/// The window a structurally valid declaration names: a window with neither
-/// bound restricts nothing, exactly as no window, so it is the same value.
-fn declared_window(decl: Option<&DeclInfo>) -> Window {
-    let decl = decl?;
-    if decl.valid_from.is_none() && decl.valid_until.is_none() {
-        return None;
-    }
-    Some((decl.valid_from, decl.valid_until))
-}
-
-/// The distinct windows one key id can take (S5-FIX2/W): no window, then
-/// each window first named by a declaration of the group, with that
-/// declaration. A declaration naming a window already offered (or none) adds
-/// no option, since the outcome depends on the window only.
-fn window_options(group: &[(usize, Window)]) -> Vec<Option<(usize, Window)>> {
-    let mut options: Vec<Option<(usize, Window)>> = vec![None];
-    let mut offered: Vec<Window> = vec![None];
-    for &(index, window) in group {
-        if !offered.contains(&window) {
-            offered.push(window);
-            options.push(Some((index, window)));
+        if undecided {
+            return Ok(true);
+        }
+        match unverifiable {
+            Some(code) => Err(code),
+            None => Ok(false),
         }
     }
-    options
-}
 
-/// The windows the semantically valid declarations `found` give (S5-FIX2/W):
-/// for each group of [`World::window_choice_groups`], the window of its first
-/// declaration in `found`, `None` when it has none there or that
-/// declaration names none.
-fn window_choice(groups: &[Vec<(usize, Window)>], found: &BTreeSet<usize>) -> Vec<Window> {
-    groups
-        .iter()
-        .map(|group| {
-            group
-                .iter()
-                .find(|(index, _)| found.contains(index))
-                .and_then(|(_, window)| *window)
-        })
-        .collect()
-}
-
-pub(crate) fn order_less(left: &OrderKey, right: &OrderKey) -> bool {
-    match left.0.cmp(&right.0) {
-        std::cmp::Ordering::Less => true,
-        std::cmp::Ordering::Greater => false,
-        std::cmp::Ordering::Equal => utf16_cmp(&left.1, &right.1) == std::cmp::Ordering::Less,
-    }
-}
-
-/// True when the record carries a valid `ed25519` signature by `key` made with
-/// `public_key` over `message` (unknown-algorithm entries are ignored, §3.6).
-fn signed_by(
-    world: &World,
-    record: &RecordFile,
-    key: &str,
-    public_key: &[u8; 32],
-    message: &[u8],
-) -> bool {
-    let Ok(Some(entries)) = envelope::parse_sigs(&record.object) else {
-        return false;
-    };
-    entries.iter().any(|entry| {
-        entry.known_algorithm
-            && entry.key == key
-            && world
-                .verify_equation(public_key, &entry.decoded_value, message)
-                .is_ok()
-    })
-}
-
-impl World {
-    /// [`ed25519::verify`], memoised in [`World::equations`].
-    pub(crate) fn verify_equation(
-        &self,
-        public_key: &[u8; 32],
-        signature: &[u8],
-        message: &[u8],
-    ) -> Result<(), Code> {
-        let key: EquationKey = (*public_key, signature.to_vec(), message.to_vec());
-        if let Some(outcome) = self.equations.borrow().get(&key) {
-            return *outcome;
+    /// Checks the manifest attestation signatures (§11.3), as the Python
+    /// verifier does at step (5): the material of the keyset and of the
+    /// container's own key-lifecycle records (trust is not required), every
+    /// `ed25519` entry judged, then the §9.4 effects of the last ladder world
+    /// at `created_at`. An entry whose key's window is undecided there is an
+    /// entry whose key cannot be established (`E_KEY_UNKNOWN`, the record
+    /// pipeline runs, S5-FIX3/W).
+    pub fn check_manifest_signatures(
+        &mut self,
+        signatures: &[SigEntry],
+        manifest_digest: &str,
+        created_at: &Timestamp,
+    ) -> ManifestSigOutcome {
+        self.settle();
+        let Some(settled) = self.settled.as_ref() else {
+            return ManifestSigOutcome::default();
+        };
+        let message = digest::manifest_signature_message(manifest_digest);
+        let candidates = self.manifest_candidates(&settled.outcomes, false);
+        let mut outcome = ManifestSigOutcome::default();
+        let (signers, unknown) =
+            match self.judge_manifest_signatures(signatures, &message, &candidates) {
+                Ok(result) => result,
+                Err(code) => {
+                    outcome.code = Some(code);
+                    outcome.stop = code != e::SIG_UNVERIFIABLE;
+                    return outcome;
+                }
+            };
+        if unknown {
+            outcome.code = Some(e::KEY_UNKNOWN);
+            // §11.3 (S2-FIX2b): an invalid §9.4 outcome of a verified entry
+            // replaces `E_KEY_UNKNOWN`.
+            if let Err(code) =
+                Self::manifest_signer_effects(&settled.ctx, &signers, *created_at, &self.evidence)
+            {
+                if crate::record::effect(code) == Verdict::Invalid {
+                    outcome.code = Some(code);
+                    outcome.stop = true;
+                }
+            }
+            return outcome;
         }
-        let outcome = ed25519::verify(public_key, signature, message);
-        self.equations.borrow_mut().insert(key, outcome);
+        outcome.context_trusted = signers
+            .iter()
+            .any(|key| candidates.get(key).is_some_and(|(_, keyset)| !keyset));
+        match Self::manifest_signer_effects(&settled.ctx, &signers, *created_at, &self.evidence) {
+            Ok(false) => {}
+            Ok(true) => outcome.code = Some(e::KEY_UNKNOWN),
+            Err(code) => {
+                outcome.code = Some(code);
+                outcome.stop = true;
+            }
+        }
         outcome
     }
+
+    /// Verifies a supplied `--previous` container's attestation signatures in
+    /// **this** (the target's) verification context (§11.5 W1, X2, X5; Python
+    /// `_read_previous_identity`): unknown algorithms ignored, at least one
+    /// `ed25519` entry, every `ed25519` entry made by a §11.3 required key of
+    /// the target context (a rotation that is not valid supplies no
+    /// material) and verifying, then each signer trusted in the target's
+    /// final key state (a valid or admitted declaration, or the old key of
+    /// such a rotation to a declared key) and passing the §9.4 rules at the
+    /// previous manifest's `created_at`: inside every window its key may take
+    /// in the last ladder world, and `created_at >= T` breaks the link.
+    ///
+    /// Returns `(verified, context_trusted)`.
+    pub fn check_previous_signatures(
+        &mut self,
+        signatures: &[SigEntry],
+        manifest_digest: &str,
+        created_at: Timestamp,
+    ) -> (bool, bool) {
+        self.settle();
+        let Some(settled) = self.settled.as_ref() else {
+            return (false, false);
+        };
+        let message = digest::manifest_signature_message(manifest_digest);
+        let candidates = self.manifest_candidates(&settled.outcomes, true);
+        let Ok((signers, unknown)) =
+            self.judge_manifest_signatures(signatures, &message, &candidates)
+        else {
+            return (false, false);
+        };
+        if unknown {
+            return (false, false);
+        }
+        let context_trusted = signers
+            .iter()
+            .any(|key| candidates.get(key).is_some_and(|(_, keyset)| !keyset));
+        let ctx = &settled.ctx;
+        let declared: BTreeSet<&String> = ctx.declarations.keys().collect();
+        let rotated_old: BTreeSet<&String> = ctx
+            .rotations
+            .iter()
+            .filter(|rotation| {
+                rotation.old_public_key.is_some() && declared.contains(&rotation.new_key)
+            })
+            .map(|rotation| &rotation.old_key)
+            .collect();
+        for key in &signers {
+            if !declared.contains(key) && !rotated_old.contains(key) {
+                return (false, context_trusted);
+            }
+            if ctx
+                .check_effects(key, created_at, &ChainEvidence::none(), true)
+                .is_err()
+            {
+                return (false, context_trusted);
+            }
+        }
+        (true, context_trusted)
+    }
 }
 
 // ---------------------------------------------------------------------------
-// Signature checking and key lifecycle (§3.4, §9.4, §9.5)
+// Container cross-record checks (§10.3, §8.5, §5.4 idempotency)
 // ---------------------------------------------------------------------------
-
-/// Key material resolved for one signature.
-struct SignatureMaterial {
-    public_key: [u8; 32],
-    class: Option<String>,
-    /// Validity window from the governing declaration, when the material came
-    /// from a trusted declaration.
-    window: Option<(Option<Timestamp>, Option<Timestamp>)>,
-    /// Provenance of the material.
-    source: MaterialSource,
-    /// The TOFU predicate of §14.9: the material came from the verification
-    /// context rather than from the local keyset.
-    context_trusted: bool,
-}
-
-/// One signature check request (§3.4 + §9.4).
-pub(crate) struct SigCheck<'a> {
-    /// Key id named by the signature entry.
-    pub key_id: &'a str,
-    /// Decoded signature bytes.
-    pub signature: &'a [u8],
-    /// Signature message.
-    pub message: &'a [u8],
-    /// The signature's claimed time (`recorded_at`, or a manifest's `created_at`).
-    pub claimed_at: Timestamp,
-    /// Material supplied by the record under verification itself.
-    pub self_material: Option<&'a [u8]>,
-    /// Manifest attestation mapping (§11.3).
-    pub manifest: bool,
-    /// For a `weave.key.revoked` record: only revocations ordered strictly
-    /// before this key count (§9.5, T9/U3).
-    pub revocation_cutoff: Option<&'a OrderKey>,
-    /// Accept material from a declared but untrusted declaration (manifest
-    /// signatures, §11.3).
-    pub allow_untrusted_declaration: bool,
-}
-
-/// Valid revocation state of one key (§9.4, S2/T2).
-#[derive(Clone, Debug, Default)]
-pub(crate) struct RevocationState {
-    /// Earliest `effective_at` among valid `retired`/`other` revocations.
-    pub retired_from: Option<Timestamp>,
-    /// Earliest `effective_at` among valid `key-compromise` revocations.
-    pub compromised_from: Option<Timestamp>,
-}
 
 impl World {
-    fn resolve_signature_material(&mut self, check: &SigCheck<'_>) -> Option<SignatureMaterial> {
-        let key_id = check.key_id;
-        if let Some(bytes) = check.self_material {
-            if let Ok(public_key) = <[u8; 32]>::try_from(bytes) {
-                let class = self.key_class(key_id);
-                // §9.1 rule 5 / §9.4 apply to every signature made by the key,
-                // a declaration's own self-signature included (F38).
-                let window = self.governing_window(key_id);
-                return Some(SignatureMaterial {
-                    public_key,
-                    class,
-                    window,
-                    source: MaterialSource::SelfRecord,
-                    // Material supplied by the record under verification is not
-                    // "context" material for the §14.9 TOFU predicate (pinned by
-                    // container/manifest-context-trusted-tofu; F33).
-                    context_trusted: false,
-                });
-            }
-        }
-        if let Some(trusted) = self.admitted_trusted(key_id) {
-            return Some(SignatureMaterial {
-                public_key: trusted.public_key,
-                class: Some(trusted.class.clone()),
-                window: self.governing_window(key_id),
-                source: MaterialSource::TrustedDeclaration,
-                context_trusted: !trusted.from_keyset,
-            });
-        }
-        if let Some(material) = self.rotation_material(key_id) {
-            return Some(SignatureMaterial {
-                public_key: material.public_key,
-                class: Some(material.class.clone()),
-                window: None,
-                source: MaterialSource::Rotation,
-                context_trusted: !material.from_keyset,
-            });
-        }
-        if check.allow_untrusted_declaration {
-            // §11.3: a required key resolves through a declaration; it need not
-            // be trusted for the cryptographic equation.
-            if let Some(material) = self.admitted_declared_material(key_id) {
-                return Some(SignatureMaterial {
-                    public_key: material.public_key,
-                    class: self.governing_class_of(key_id).map(str::to_owned),
-                    window: self.governing_window(key_id),
-                    source: MaterialSource::UntrustedDeclaration,
-                    context_trusted: !material.from_keyset,
-                });
-            }
-        }
-        None
-    }
-
-    /// The governing validity window of a key id (§5.3): the keyset pin,
-    /// else the window of the earliest target declaration of the key in the
-    /// window hypothesis of [`World::settle_windows`] (S5-FIX2/W), which
-    /// holds one declaration naming each chosen window; once the world is
-    /// settled under the one consistent choice, that is the window of the
-    /// key's first semantically valid declaration. A keyset key keeps the
-    /// window of its keyset declaration even when that declaration supplies
-    /// no material (S1; S5-FIX1/K).
-    pub(crate) fn governing_window(
-        &mut self,
-        key: &str,
-    ) -> Option<(Option<Timestamp>, Option<Timestamp>)> {
-        if let Some(pin) = self.keyset_pins.get(key) {
-            return Some((pin.valid_from, pin.valid_until));
-        }
-        let mut best: Option<(OrderKey, usize)> = None;
-        for &index in &self.window_hypothesis {
-            if self.decl_key(index).as_deref() != Some(key) || self.slots[index].decl.is_none() {
-                continue;
-            }
-            let Some(order) = self.order_key(index) else {
-                continue;
-            };
-            if best
-                .as_ref()
-                .is_none_or(|(current, _)| order_less(&order, current))
-            {
-                best = Some((order, index));
-            }
-        }
-        let (_, index) = best?;
-        let info = self.slots[index].decl.as_ref()?;
-        Some((info.valid_from, info.valid_until))
-    }
-
-    /// Checks one signature through the context: key resolution, the §3.4
-    /// cryptography, then the §9.4 key-lifecycle effects at the claimed time.
-    /// The cryptography runs first, so a failing equation reports its §3.4
-    /// code even for an expired, revoked or compromised key (S8⑪).
-    pub(crate) fn check_signature(&mut self, check: &SigCheck<'_>) -> SignatureResolution {
-        if check.signature.len() != 64 {
-            let code = if check.manifest {
-                e::MANIFEST_SCHEMA
-            } else {
-                e::ENV_SIG_VALUE
-            };
-            return SignatureResolution::invalid(code);
-        }
-        let Some(material) = self.resolve_signature_material(check) else {
-            return SignatureResolution {
-                state: SigState::Unverified(e::KEY_UNKNOWN),
-                key_class: self.governing_class_of(check.key_id).map(str::to_owned),
-                material_source: None,
-                material_from_context: false,
-            };
-        };
-        let result = |state: SigState, material: &SignatureMaterial| SignatureResolution {
-            state,
-            key_class: material.class.clone(),
-            material_source: Some(material.source),
-            material_from_context: material.context_trusted,
-        };
-        if let Err(code) =
-            self.verify_equation(&material.public_key, check.signature, check.message)
-        {
-            let mapped = if check.manifest {
-                e::MANIFEST_SIG_INVALID
-            } else {
-                code
-            };
-            return result(SigState::Invalid(mapped), &material);
-        }
-        if let Some((valid_from, valid_until)) = material.window {
-            if valid_from.is_some_and(|from| check.claimed_at < from)
-                || valid_until.is_some_and(|until| check.claimed_at > until)
-            {
-                return result(SigState::Invalid(e::KEY_EXPIRED), &material);
-            }
-        }
-        let state = self.key_revocation_state(check.key_id, check.revocation_cutoff);
-        // §9.4 rule 1: retired/other family, never rescuable.
-        if state
-            .retired_from
-            .is_some_and(|effective| check.claimed_at >= effective)
-        {
-            return result(SigState::Invalid(e::KEY_REVOKED), &material);
-        }
-        // §9.4 rule 2: compromise family with the earliest T.
-        if let Some(compromised_from) = state.compromised_from {
-            return match self.evidence.rescue(compromised_from.to_unix_millis()) {
-                Rescue::Rescued => result(SigState::Valid, &material),
-                Rescue::Untrusted => result(SigState::Unverified(e::TS_UNTRUSTED), &material),
-                Rescue::Fails => result(SigState::Invalid(e::KEY_COMPROMISED), &material),
-            };
-        }
-        result(SigState::Valid, &material)
-    }
-
-    /// Collects every **valid** key revocation of `key_id` in the verification
-    /// context, keyset records included, independent of record order (S2). With
-    /// a cutoff (the revocation record being judged), only revocations ordered
-    /// strictly before it count (§9.5, T9/U3). The valid revocations are those
-    /// of the current §9.5 ladder world ([`World::settle_revocations`], S5/X2):
-    /// this never evaluates a revocation record.
-    pub(crate) fn key_revocation_state(
-        &mut self,
-        key_id: &str,
-        cutoff: Option<&OrderKey>,
-    ) -> RevocationState {
-        // Reached only through `evaluate` or an admission, both of which
-        // settle the ladder first. Should a path ever read the key state
-        // before that, it fails closed in every build: the key counts as
-        // retired since the earliest instant, so no signature is valid
-        // (S5-FIX1, review B low 3); the code it reports, `E_KEY_REVOKED`,
-        // would then look ordinary although it is not (S5-FIX2, review B
-        // low 5). Defensive code: the S5-FIX2 probes never reach either
-        // branch on the vectors or the corpora.
-        if self.revocation_phase == AdmissionPhase::Pending {
-            self.settle_revocations_if_clean();
-        }
-        if self.revocation_phase == AdmissionPhase::Pending {
-            return RevocationState {
-                retired_from: Some(Timestamp {
-                    year: 0,
-                    month: 1,
-                    day: 1,
-                    hour: 0,
-                    minute: 0,
-                    second: 0,
-                    millisecond: 0,
-                }),
-                compromised_from: None,
-            };
-        }
-        let candidates = self
-            .valid_revocations
-            .get(key_id)
-            .cloned()
-            .unwrap_or_default();
-        let mut state = RevocationState::default();
-        for index in candidates {
-            if let Some(cutoff) = cutoff {
-                match self.order_key(index) {
-                    Some(order) if order_less(&order, cutoff) => {}
-                    _ => continue,
-                }
-            }
-            let Some(KindBody::KeyRevoked(body)) = self.slots[index].body.as_ref() else {
-                continue;
-            };
-            let slot = match body.reason {
-                RevokeReason::Compromise => &mut state.compromised_from,
-                RevokeReason::Retired | RevokeReason::Other => &mut state.retired_from,
-            };
-            if slot.is_none_or(|current| body.effective_at < current) {
-                *slot = Some(body.effective_at);
-            }
-        }
-        state
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Reference resolution (§6.3)
-// ---------------------------------------------------------------------------
-
-const FOUND: &str = "found";
-const MISSING: &str = "missing";
-const ERASED: &str = "erased";
-const UNVERIFIABLE: &str = "unverifiable";
-
-impl World {
-    /// Resolves one reference against the context.
-    pub(crate) fn resolve(&mut self, reference: &RefObject) -> Resolution {
-        // §2.7, §6.5 (S3-FIX1/D1): a digest the format cannot compute — an
-        // unsupported algorithm, or `sha256` with another number of digits
-        // than 64 (well-formed, but not a sha256 digest) — is unverifiable
-        // before any lookup, so an absent target is not `missing`.
-        if !digest::is_sha256_digest(&reference.digest) {
-            return Resolution::simple(UNVERIFIABLE);
-        }
-        let lookup = identity_key(&reference.origin, &reference.id);
-        let Some(indices) = self.by_origin_id.get(&lookup).cloned() else {
-            return Resolution::simple(MISSING);
-        };
-        if indices.is_empty() {
-            return Resolution::simple(MISSING);
-        }
-        let mut had_parseable = false;
-        for index in indices {
-            let Some(record) = self.slots[index].record.clone() else {
-                continue;
-            };
-            had_parseable = true;
-            match &record.parsed {
-                ParsedRecord::Erased(placeholder) => {
-                    if placeholder.digest == reference.digest {
-                        return Resolution {
-                            state: ERASED,
-                            target_slot: Some(index),
-                            target_kind: Some("weave.erased".to_owned()),
-                            target_sensitivity: None,
-                        };
-                    }
-                }
-                ParsedRecord::Invalid(_) => {
-                    if record.digest() == reference.digest {
-                        return Resolution::simple(UNVERIFIABLE);
-                    }
-                }
-                ParsedRecord::Normal(_) => {
-                    if record.digest() == reference.digest {
-                        let verdict = self.evaluate(index).verdict;
-                        if verdict == Verdict::Valid {
-                            let kind = record.kind().to_owned();
-                            let sensitivity = record
-                                .envelope()
-                                .and_then(|envelope| envelope.labels.as_ref())
-                                .and_then(|labels| labels.sensitivity_rank());
-                            return Resolution {
-                                state: FOUND,
-                                target_slot: Some(index),
-                                target_kind: Some(kind),
-                                target_sensitivity: sensitivity,
-                            };
-                        }
-                        return Resolution::simple(UNVERIFIABLE);
-                    }
-                }
-            }
-        }
-        let _ = had_parseable;
-        // The origin+id exists but no record carries the referenced digest.
-        Resolution::simple(UNVERIFIABLE)
-    }
-
     /// Finds a context record by `(origin, id, digest)` identity, ignoring the
     /// target's own verdict. Used by the erasure cross-checks, which concern the
     /// recorded identity rather than the record's individual verdict.
@@ -2606,11 +2469,9 @@ impl World {
                 continue;
             };
             let matches = match &record.parsed {
-                crate::envelope::ParsedRecord::Erased(placeholder) => {
-                    placeholder.digest == reference.digest
-                }
-                crate::envelope::ParsedRecord::Normal(_) => record.digest() == reference.digest,
-                crate::envelope::ParsedRecord::Invalid(_) => false,
+                ParsedRecord::Erased(placeholder) => placeholder.digest == reference.digest,
+                ParsedRecord::Normal(_) => record.digest() == reference.digest,
+                ParsedRecord::Invalid(_) => false,
             };
             if matches {
                 return Some(index);
@@ -2619,590 +2480,9 @@ impl World {
         None
     }
 
-    /// The record of a slot, when parseable.
-    pub(crate) fn record_of(&self, index: usize) -> Option<&RecordFile> {
-        self.slots[index].record.as_ref()
-    }
-
-    /// The parsed body of a slot, when it parsed.
-    pub(crate) fn body_of(&self, index: usize) -> Option<&KindBody> {
-        self.slots[index].body.as_ref()
-    }
-
-    /// The body error of a slot, when body parsing failed.
-    pub(crate) fn body_error(&self, index: usize) -> Option<Code> {
-        self.slots[index].body_error
-    }
-
-    /// The declaration trust outcome of a slot, as the record's §9.1 check
-    /// reports it: the trust closure's outcome, except that an owner whose
-    /// declarations all fail §5.3 does not resolve (rule 3 comes after the
-    /// self-signature, rule 2, and before everything else).
-    pub(crate) fn decl_issue(&mut self, index: usize) -> DeclIssue {
-        let issue = self.slots[index].decl_issue;
-        if matches!(issue, DeclIssue::SelfSignature | DeclIssue::BodyInvalid) {
-            return issue;
-        }
-        let owner = self.slots[index]
-            .decl
-            .as_ref()
-            .filter(|decl| !matches!(decl.class.as_str(), "human" | "organization"))
-            .and_then(|decl| decl.owner.clone());
-        match owner {
-            Some(owner) if !self.owner_resolves(&owner) => DeclIssue::OwnerUnknown,
-            _ => issue,
-        }
-    }
-
-    /// §9.1 rule 3 with §5.3 "Material for a signature check" (S2-FIX5; as
-    /// S2-FIX3/F73 for the structural half): an owner key resolves only
-    /// through a `weave.key.declared` record that passes the §14.1
-    /// structural group (`decl_schema`) and whose signatures other than its
-    /// subject key's all pass (`declaration_admitted`); trust is not
-    /// required. The trust closure runs before §9.4 can be evaluated, so
-    /// this is applied where the declaration's own check is reported, as
-    /// the rest of §5.3 is applied where material is used (F72).
-    pub(crate) fn owner_resolves(&mut self, owner: &str) -> bool {
-        let sources: Vec<usize> = (0..self.slots.len())
-            .filter(|&index| self.decl_key(index).as_deref() == Some(owner))
-            .collect();
-        sources
-            .into_iter()
-            .any(|index| self.declaration_admitted(index))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Grants and delegated grant chains (§5.4, §5.5, R1)
-// ---------------------------------------------------------------------------
-
-impl World {
-    /// The first item of the §5.4 list: `reference` resolves to a valid
-    /// `weave.grant` record with `action == "grant"` (a reference to a
-    /// revocation record is `E_GRANT_GRANTER`). Returns its slot and
-    /// grant specification; the coverage checks and the chain's validity at a
-    /// time ([`World::grant_usable_at`]) follow in the caller's order (S2/F69).
-    pub(crate) fn grant_resolve(
-        &mut self,
-        reference: &RefObject,
-    ) -> Result<(usize, kinds::GrantSpec), Code> {
-        let resolution = self.resolve(reference);
-        if resolution.state != FOUND {
-            // §5.4 with the two tiers of §5.5.2 step 1 (S2-FIX2/U2, Q6): a
-            // cited grant record that is present but itself invalid is
-            // `E_GRANT_GRANTER`; one that cannot be established is
-            // `E_GRANT_UNRESOLVED`.
-            return Err(if self.reference_target_invalid(reference) {
-                e::GRANT_GRANTER
-            } else {
-                e::GRANT_UNRESOLVED
-            });
-        }
-        let Some(index) = resolution.target_slot else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        let Some(KindBody::Grant(body)) = self.slots[index].body.clone() else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        if body.action != GrantActionKind::Grant {
-            return Err(e::GRANT_GRANTER);
-        }
-        let Some(spec) = body.grant.clone() else {
-            return Err(e::GRANT_GRANTER);
-        };
-        Ok((index, spec))
-    }
-
-    /// True when `reference` names a record of the context — same identity
-    /// and digest — that is **present but itself invalid**. The erasure page
-    /// judges an authorising grant in two tiers (S2-FIX1/Q1): such a record
-    /// is a disallowed basis (`E_ERASE_ACTOR`), while a grant that cannot be
-    /// established gives the grant codes (unverifiable).
-    pub(crate) fn reference_target_invalid(&mut self, reference: &RefObject) -> bool {
-        let lookup = identity_key(&reference.origin, &reference.id);
-        let Some(indices) = self.by_origin_id.get(&lookup).cloned() else {
-            return false;
-        };
-        for index in indices {
-            let Some(record) = self.slots[index].record.as_ref() else {
-                continue;
-            };
-            let matches = match &record.parsed {
-                crate::envelope::ParsedRecord::Erased(_) => false,
-                crate::envelope::ParsedRecord::Normal(_)
-                | crate::envelope::ParsedRecord::Invalid(_) => record.digest() == reference.digest,
-            };
-            if matches {
-                if matches!(self.slots[index].eval, EvalState::Running) {
-                    self.admission_provisional = true;
-                    self.provisional_low =
-                        self.provisional_low.min(self.slots[index].running_depth);
-                    continue;
-                }
-                return self.evaluate(index).verdict == Verdict::Invalid;
-            }
-        }
-        false
-    }
-
-    /// The remaining §5.4 items for a resolved grant: the whole delegation
-    /// chain judged at `at` (§5.5.2 steps 1–7, R1).
-    pub(crate) fn grant_usable_at(&mut self, index: usize, at: Timestamp) -> Result<(), Code> {
-        let Some(record) = self.slots[index].record.clone() else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        let actor = record
-            .envelope()
-            .map(|envelope| envelope.actor.clone())
-            .ok_or(e::GRANT_UNRESOLVED)?;
-        match actor.actor_type.as_str() {
-            "human" | "organization" => {}
-            "agent" => {
-                // §5.5.2: steps 1–5, then step 6 (validity at `at`), then
-                // step 7 (depth); the first failing step decides (P5 shape).
-                let too_deep = self.grant_chain_check(index, 0, crate::limits::MAX_GRANT_CHAIN)?;
-                self.grant_chain_validity(index, at)?;
-                if too_deep {
-                    return Err(e::GRANT_UNRESOLVED);
-                }
-                return Ok(());
-            }
-            _ => return Err(e::GRANT_UNRESOLVED),
-        }
-        self.grant_chain_validity(index, at)?;
-        let _ = actor;
-        Ok(())
-    }
-
-    /// Checks the delegation-chain structure of `slot` against its parents
-    /// (§5.5.2 steps 1–5). Returns `Ok(true)` when the walk reached the
-    /// step-7 depth bound: §5.5.2 evaluates its steps in order, so the caller
-    /// reports that `E_GRANT_UNRESOLVED` only after step 6 (validity) passed
-    /// (H1-FIX2 gate 5, docs/h1-findings.md F68).
-    fn grant_chain_check(
-        &mut self,
-        slot: usize,
-        depth: usize,
-        max_depth: usize,
-    ) -> Result<bool, Code> {
-        // §5.5.2 step 7 (S10, T8): at most MAX_GRANT_CHAIN links from the cited
-        // grant to its root; `max_depth` is one more when the record being
-        // verified is itself a grant, whose own link is not counted.
-        if depth > max_depth {
-            return Ok(true);
-        }
-        let Some(KindBody::Grant(body)) = self.slots[slot].body.clone() else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        if body.action != GrantActionKind::Grant {
-            return Err(e::GRANT_GRANTER);
-        }
-        let Some(child_spec) = body.grant.clone() else {
-            return Err(e::GRANT_GRANTER);
-        };
-        let Some(record) = self.slots[slot].record.clone() else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        let Some(actor) = record.envelope().map(|envelope| envelope.actor.clone()) else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        match actor.actor_type.as_str() {
-            "human" | "organization" => Ok(false),
-            "agent" => {
-                let Some(parent_ref) = actor.grant.clone() else {
-                    return Err(e::GRANT_UNRESOLVED);
-                };
-                let parent_resolution = self.resolve(&parent_ref);
-                if parent_resolution.state != FOUND {
-                    // §5.5.2 step 1, two tiers (S2-FIX2/U2, Q6): a parent
-                    // present but itself invalid is `E_GRANT_GRANTER`.
-                    return Err(if self.reference_target_invalid(&parent_ref) {
-                        e::GRANT_GRANTER
-                    } else {
-                        e::GRANT_UNRESOLVED
-                    });
-                }
-                let Some(parent_slot) = parent_resolution.target_slot else {
-                    return Err(e::GRANT_UNRESOLVED);
-                };
-                let Some(KindBody::Grant(parent_body)) = self.slots[parent_slot].body.clone()
-                else {
-                    return Err(e::GRANT_UNRESOLVED);
-                };
-                if parent_body.action != GrantActionKind::Grant {
-                    return Err(e::GRANT_GRANTER);
-                }
-                let Some(parent_spec) = parent_body.grant.clone() else {
-                    return Err(e::GRANT_GRANTER);
-                };
-                if !parent_spec.kinds.iter().any(|kind| kind == "weave.grant")
-                    || !parent_spec.actions.iter().any(|action| action == "grant")
-                {
-                    return Err(e::GRANT_GRANTER);
-                }
-                if !parent_spec.transferable {
-                    return Err(e::GRANT_NOT_TRANSFERABLE);
-                }
-                if parent_spec.grantee_key != actor.key {
-                    return Err(e::GRANT_GRANTER);
-                }
-                self.check_grant_is_subset(&actor.key, &child_spec, &parent_spec)?;
-                self.grant_chain_check(parent_slot, depth + 1, max_depth)
-            }
-            _ => Err(e::GRANT_UNRESOLVED),
-        }
-    }
-
-    fn check_grant_is_subset(
-        &self,
-        granter_key: &str,
-        child: &kinds::GrantSpec,
-        parent: &kinds::GrantSpec,
-    ) -> Result<(), Code> {
-        let _ = granter_key;
-        for kind in &child.kinds {
-            if !parent.kinds.contains(kind) {
-                return Err(e::GRANT_DELEGATION_EXCEEDS);
-            }
-        }
-        for action in &child.actions {
-            if !parent.actions.contains(action) {
-                return Err(e::GRANT_DELEGATION_EXCEEDS);
-            }
-        }
-        for scope in &child.scope {
-            if !parent.scope.contains(scope) {
-                return Err(e::GRANT_DELEGATION_EXCEEDS);
-            }
-        }
-        if child.valid_from < parent.valid_from {
-            return Err(e::GRANT_DELEGATION_EXCEEDS);
-        }
-        match (child.valid_until, parent.valid_until) {
-            (Some(child_until), Some(parent_until)) => {
-                if child_until > parent_until {
-                    return Err(e::GRANT_DELEGATION_EXCEEDS);
-                }
-            }
-            (None, Some(_)) => return Err(e::GRANT_DELEGATION_EXCEEDS),
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// Checks window and revocation state of the whole chain at one time
-    /// (§5.5.2 step 6, R1). The chain starts at `slot` and follows parents.
-    ///
-    /// "The entire chain — the cited grant and every ancestor — is judged":
-    /// the walk is not cut at the step-7 depth bound, so a revoked or expired
-    /// grant beyond the bound still reports its step-6 code, and the caller
-    /// reports step 7 only afterwards (H1-FIX2B Z1, docs/h1-findings.md F68).
-    /// Only a cycle stops it. Every link inside the bound already passed
-    /// steps 1–5 (`grant_chain_check`), so the `break`s below are reached only
-    /// beyond the bound: a link there that cannot be judged (not a grant,
-    /// unresolved) ends the walk and is left to step 7.
-    ///
-    /// The whole chain is judged for revocation first and for the windows
-    /// after: a link revoked anywhere gives `E_GRANT_REVOKED` even when a
-    /// nearer link is already outside its window (S2-FIX6, decision
-    /// 2026-11-16 #13; it used to be judged link by link).
-    fn grant_chain_validity(&mut self, slot: usize, at: Timestamp) -> Result<(), Code> {
-        let mut current = Some(slot);
-        let mut links: Vec<(usize, kinds::GrantSpec)> = Vec::new();
-        let mut cycle = false;
-        while let Some(index) = current {
-            if links.iter().any(|(visited, _)| *visited == index) {
-                cycle = true;
-                break;
-            }
-            let Some(KindBody::Grant(body)) = self.slots[index].body.clone() else {
-                break;
-            };
-            let Some(spec) = body.grant.clone() else {
-                break;
-            };
-            links.push((index, spec));
-            let Some(record) = self.slots[index].record.clone() else {
-                break;
-            };
-            current = record
-                .envelope()
-                .and_then(|envelope| envelope.actor.grant.clone())
-                .and_then(|parent| {
-                    let resolution = self.resolve(&parent);
-                    if resolution.state == FOUND {
-                        resolution.target_slot
-                    } else {
-                        None
-                    }
-                });
-        }
-        for (index, _) in &links {
-            if self.grant_revoked_at(*index, at) {
-                return Err(e::GRANT_REVOKED);
-            }
-        }
-        for (_, spec) in &links {
-            if at < spec.valid_from || spec.valid_until.is_some_and(|until| at > until) {
-                return Err(e::GRANT_EXPIRED);
-            }
-        }
-        if cycle {
-            return Err(e::GRANT_UNRESOLVED);
-        }
-        Ok(())
-    }
-
-    /// True when a grant record is revoked at `at` by a revocation record in the
-    /// context (§5.5.4, §9.6). The revocation's reference must name the grant
-    /// with a matching digest and `effective_at <= at`.
-    fn grant_revoked_at(&mut self, grant_slot: usize, at: Timestamp) -> bool {
-        let Some(grant_digest) = self.slots[grant_slot].digest.clone() else {
-            return false;
-        };
-        let mut revocation_slots: Vec<usize> = Vec::new();
-        for (index, slot) in self.slots.iter().enumerate() {
-            let Some(KindBody::Grant(body)) = slot.body.as_ref() else {
-                continue;
-            };
-            if body.action != GrantActionKind::Revoke {
-                continue;
-            }
-            let Some(revoke) = body.revoke.as_ref() else {
-                continue;
-            };
-            if revoke.revokes.digest == grant_digest && revoke.effective_at <= at {
-                revocation_slots.push(index);
-            }
-        }
-        // §5.5.4/§9.6 (S10): only a revocation record that is itself valid
-        // revokes anything.
-        revocation_slots
-            .into_iter()
-            .any(|index| self.slot_is_valid(index))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Consent revocation (§8.6)
-// ---------------------------------------------------------------------------
-
-impl World {
-    /// True when the consent record at `consent_slot` is revoked at `at`, either
-    /// because a `weave.consent.revoked` record in the context revokes it with
-    /// `effective_at <= at` (§8.6).
-    pub(crate) fn consent_revoked_at(&mut self, consent_slot: usize, at: Timestamp) -> bool {
-        let Some(consent_digest) = self.slots[consent_slot].digest.clone() else {
-            return false;
-        };
-        let mut candidates: Vec<usize> = Vec::new();
-        for (index, slot) in self.slots.iter().enumerate() {
-            if slot.kind() != Some("weave.consent.revoked") {
-                continue;
-            }
-            let Some(KindBody::ConsentRevoked(body)) = slot.body.as_ref() else {
-                continue;
-            };
-            if body.revokes.digest == consent_digest && body.effective_at <= at {
-                candidates.push(index);
-            }
-        }
-        for index in candidates {
-            let verdict = self.evaluate(index).verdict;
-            if verdict == Verdict::Valid {
-                return true;
-            }
-        }
-        false
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Manifest signature obligation (§11.3)
-// ---------------------------------------------------------------------------
-
-impl World {
-    /// Checks the manifest attestation signatures (§11.3).
-    ///
-    /// Unknown-algorithm entries are ignored; at least one `ed25519` entry must
-    /// exist (`E_SIG_UNVERIFIABLE` otherwise). **Every** `ed25519` entry is
-    /// judged in array order and the first failing entry decides the code
-    /// (W10): a key that does not resolve as a required key is `E_KEY_UNKNOWN`
-    /// (unverifiable), a failing equation is `E_MANIFEST_SIG_INVALID`, and a
-    /// key-state failure at the manifest's `created_at` is the §9.4 code. A
-    /// required key resolves through a `weave.key.declared` or a valid
-    /// `weave.key.rotated` record of the keyset or the container; it need not
-    /// be trusted for the equation (T17/A-L8).
-    pub fn check_manifest_signatures(
-        &mut self,
-        signatures: &[SigEntry],
-        manifest_digest: &str,
-        created_at: &Timestamp,
-    ) -> ManifestSigOutcome {
-        let message = digest::manifest_signature_message(manifest_digest);
-        let mut outcome = ManifestSigOutcome::default();
-        let mut any_known = false;
-        let mut first_equation_invalid: Option<Code> = None;
-        let mut first_lifecycle_invalid: Option<Code> = None;
-        let mut unknown_key = false;
-        let mut first_unverifiable: Option<Code> = None;
-        for entry in signatures {
-            if !entry.known_algorithm {
-                continue;
-            }
-            any_known = true;
-            let resolution = self.check_signature(&SigCheck {
-                key_id: &entry.key,
-                signature: &entry.decoded_value,
-                message: &message,
-                claimed_at: *created_at,
-                self_material: None,
-                manifest: true,
-                revocation_cutoff: None,
-                allow_untrusted_declaration: true,
-            });
-            // §11.5/§14.9: the check counts for the TOFU predicate when the
-            // context material verified the equation.
-            if !matches!(resolution.state, SigState::Invalid(e::MANIFEST_SIG_INVALID)) {
-                outcome.context_trusted |= resolution.material_from_context;
-            }
-            // §11.3 (S2-FIX2/U5, S2-FIX2b): invalid beats unverifiable across
-            // the entries, whatever their order — an entry that fails the
-            // equation (`E_MANIFEST_SIG_INVALID`, decided by step (5) before
-            // any §9.4 effect) first, then an invalid §9.4 outcome of an
-            // entry's key; only then `E_KEY_UNKNOWN`, which an unverifiable
-            // §9.4 outcome (`E_TS_UNTRUSTED`) does not override.
-            match resolution.state {
-                SigState::Valid => {}
-                SigState::Invalid(code)
-                    if matches!(code, e::KEY_EXPIRED | e::KEY_REVOKED | e::KEY_COMPROMISED) =>
-                {
-                    first_lifecycle_invalid.get_or_insert(code);
-                }
-                SigState::Invalid(code) => {
-                    first_equation_invalid.get_or_insert(code);
-                }
-                SigState::Unverified(code) if code == e::KEY_UNKNOWN => {
-                    unknown_key = true;
-                }
-                SigState::Unverified(code) => {
-                    first_unverifiable.get_or_insert(code);
-                }
-            }
-        }
-        outcome.code = first_equation_invalid
-            .or(first_lifecycle_invalid)
-            .or(unknown_key.then_some(e::KEY_UNKNOWN))
-            .or(first_unverifiable);
-        if !any_known {
-            outcome.code = Some(e::SIG_UNVERIFIABLE);
-        }
-        outcome
-    }
-
-    /// Verifies a supplied `--previous` container's attestation signatures in
-    /// **this** (the target's) verification context (§11.5 W1, X2, X5):
-    /// unknown algorithms ignored, at least one `ed25519` entry, and every
-    /// `ed25519` entry (1) resolves as a required key of the target context
-    /// and verifies, (2) is trusted in the target's final trust closure, and
-    /// (3) passes the validity window and every revocation family at the
-    /// previous manifest's `created_at` (`created_at >= T` breaks the link).
-    ///
-    /// Returns `(verified, context_trusted)`.
-    pub fn check_previous_signatures(
-        &mut self,
-        signatures: &[SigEntry],
-        manifest_digest: &str,
-        created_at: Timestamp,
-    ) -> (bool, bool) {
-        let message = digest::manifest_signature_message(manifest_digest);
-        let mut context_trusted = false;
-        let mut any_known = false;
-        let mut all_ok = true;
-        for entry in signatures {
-            if !entry.known_algorithm {
-                continue;
-            }
-            any_known = true;
-            // (1) Required key material: a declaration (keyset or target) or a
-            // valid rotation record's explicit material.
-            let material = match self.admitted_declared_material(&entry.key) {
-                Some(material) => Some((material.public_key, !material.from_keyset)),
-                None => self
-                    .rotation_material(&entry.key)
-                    .map(|material| (material.public_key, !material.from_keyset)),
-            };
-            let Some((public_key, from_context)) = material else {
-                all_ok = false;
-                continue;
-            };
-            if self
-                .verify_equation(&public_key, &entry.decoded_value, &message)
-                .is_err()
-            {
-                all_ok = false;
-                continue;
-            }
-            context_trusted |= from_context;
-            // (2) Trusted in the final closure, or the old key of a valid
-            // rotation (with explicit old material) whose new key is trusted.
-            let trusted =
-                self.trusted.contains_key(&entry.key) || self.rotated_to_trusted(&entry.key);
-            if !trusted {
-                all_ok = false;
-                continue;
-            }
-            // (3) Window and revocations at the previous `created_at`.
-            if let Some((from, until)) = self.governing_window(&entry.key) {
-                if from.is_some_and(|from| created_at < from)
-                    || until.is_some_and(|until| created_at > until)
-                {
-                    all_ok = false;
-                    continue;
-                }
-            }
-            let state = self.key_revocation_state(&entry.key, None);
-            if state.retired_from.is_some_and(|t| created_at >= t)
-                || state.compromised_from.is_some_and(|t| created_at >= t)
-            {
-                all_ok = false;
-            }
-        }
-        (any_known && all_ok, context_trusted)
-    }
-
-    /// True when `key` is the `old_key` of a valid rotation record that lists
-    /// `old_public_key` and whose `new_key` is trusted (§11.5 W1 rule 2).
-    fn rotated_to_trusted(&mut self, key: &str) -> bool {
-        let candidates: Vec<(usize, String)> = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(index, slot)| match slot.body.as_ref() {
-                Some(KindBody::KeyRotated(body))
-                    if body.old_key == key && body.old_public_key.is_some() =>
-                {
-                    Some((index, body.new_key.clone()))
-                }
-                _ => None,
-            })
-            .collect();
-        for (index, new_key) in candidates {
-            if self.trusted.contains_key(&new_key) && self.slot_is_valid(index) {
-                return true;
-            }
-        }
-        false
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Container cross-record checks (§10.3, §8.5, §5.4 idempotency)
-// ---------------------------------------------------------------------------
-
-impl World {
     /// Runs the cross-record checks of the container order (§14.5 step 8).
     pub fn container_cross_checks(&mut self) -> CrossCheckOutcome {
+        self.settle();
         let mut outcome = CrossCheckOutcome::default();
         let count = self.target_count;
         let mut local_only = false;
@@ -3210,14 +2490,11 @@ impl World {
         let mut placeholder_slots: Vec<usize> = Vec::new();
         let mut idempotency: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
         for (index, slot) in self.slots.iter().enumerate().take(count) {
-            let Some(record) = slot.record.clone() else {
+            let Some(record) = slot.record.as_ref() else {
                 continue;
             };
             match &record.parsed {
-                ParsedRecord::Erased(placeholder) => {
-                    placeholder_slots.push(index);
-                    let _ = placeholder;
-                }
+                ParsedRecord::Erased(_) => placeholder_slots.push(index),
                 ParsedRecord::Invalid(_) => {}
                 ParsedRecord::Normal(envelope) => {
                     if let Some(labels) = &envelope.labels {
@@ -3239,7 +2516,7 @@ impl World {
                     // that fails the structural group of §14.1 (envelope,
                     // `sigs` presence and format, body schema) is an invalid
                     // record, not "its erasure record".
-                    if record.kind() == "weave.erasure" && structural_error(&record).is_none() {
+                    if record.kind() == "weave.erasure" && structural_error(record).is_none() {
                         erasure_slots.push(index);
                     }
                 }
@@ -3248,11 +2525,8 @@ impl World {
         if local_only {
             outcome.container_errors.push(e::LABEL_LOCAL_ONLY_EXPORTED);
         }
-        for indices in idempotency.values() {
-            if indices.len() > 1 {
-                outcome.container_notices.push(n::IDEMPOTENCY_DUPLICATE);
-                break;
-            }
+        if idempotency.values().any(|indices| indices.len() > 1) {
+            outcome.container_notices.push(n::IDEMPOTENCY_DUPLICATE);
         }
         // Erasure cross-checks, evaluated from both directions.
         for &erasure_slot in &erasure_slots {
@@ -3262,21 +2536,13 @@ impl World {
             let erased_ref = body.erased.clone();
             let lookup = identity_key(&erased_ref.origin, &erased_ref.id);
             let candidates = self.by_origin_id.get(&lookup).cloned().unwrap_or_default();
-            let mut matching_placeholder: Option<usize> = None;
-            for candidate in candidates {
-                if candidate >= count {
-                    continue;
-                }
-                let Some(record) = self.slots[candidate].record.clone() else {
-                    continue;
-                };
-                if let ParsedRecord::Erased(placeholder) = &record.parsed {
-                    if matching_placeholder.is_none() {
-                        matching_placeholder = Some(candidate);
-                    }
-                    let _ = placeholder;
-                }
-            }
+            let matching_placeholder = candidates.into_iter().find(|&candidate| {
+                candidate < count
+                    && self.slots[candidate]
+                        .record
+                        .as_ref()
+                        .is_some_and(|record| record.erased().is_some())
+            });
             // §10.3 (S2-FIX3/F80/F82): rule 1 is evaluated for every erasure
             // record that is valid and for every erasure record that a
             // placeholder's `attestation` names, whatever its own verdict; an
@@ -3306,19 +2572,19 @@ impl World {
                         })
                 })
             };
-            if !named && self.evaluate(erasure_slot).verdict != Verdict::Valid {
+            if !named && self.final_report(erasure_slot).verdict != Verdict::Valid {
                 continue;
             }
             let Some(placeholder_slot) = matching_placeholder else {
                 outcome.container_errors.push(e::ERASE_DIGEST_MISMATCH);
                 continue;
             };
-            let placeholder = self.slots[placeholder_slot]
+            let Some(placeholder) = self.slots[placeholder_slot]
                 .record
                 .as_ref()
                 .and_then(RecordFile::erased)
-                .cloned();
-            let Some(placeholder) = placeholder else {
+                .cloned()
+            else {
                 continue;
             };
             if placeholder.digest != erased_ref.digest {
@@ -3328,11 +2594,10 @@ impl World {
             // Cross-checks use identity+digest matching, not the target's own
             // verdict: an erasure record can be invalid for its own reasons
             // (E_ERASE_ACTOR) while still being the attested record.
-            let Some(erasure_record) = self.slots[erasure_slot].record.clone() else {
+            let Some(erasure_record) = self.slots[erasure_slot].record.as_ref() else {
                 continue;
             };
-            let erasure_digest = erasure_record.digest();
-            if placeholder.attestation.digest != erasure_digest {
+            if placeholder.attestation.digest != erasure_record.digest() {
                 outcome.container_errors.push(e::ERASE_ATTESTATION);
             }
         }
@@ -3355,7 +2620,7 @@ impl World {
                 if candidate >= count {
                     continue;
                 }
-                let Some(record) = self.slots[candidate].record.clone() else {
+                let Some(record) = self.slots[candidate].record.as_ref() else {
                     continue;
                 };
                 match &record.parsed {
@@ -3376,14 +2641,12 @@ impl World {
             // the erasure record's `erased` reference and the placeholder's
             // original digest is rule 1, reported from the erasure-record side as
             // E_ERASE_DIGEST_MISMATCH.
-            let mut resolved_ok = false;
-            if let Some(target) = self.identity_match(&placeholder.attestation) {
-                if self.slots[target].kind() == Some("weave.erasure")
-                    && erasure_slots.contains(&target)
-                {
-                    resolved_ok = true;
-                }
-            }
+            let resolved_ok = self
+                .identity_match(&placeholder.attestation)
+                .is_some_and(|target| {
+                    self.slots[target].kind() == Some("weave.erasure")
+                        && erasure_slots.contains(&target)
+                });
             if !resolved_ok {
                 outcome.container_errors.push(e::ERASE_ATTESTATION);
             }
@@ -3400,109 +2663,184 @@ impl World {
     }
 }
 
-impl World {
-    /// Validates a grant record's own delegation chain at `at`: used by the
-    /// record pipeline's kind-semantics step for `weave.grant` records.
-    pub(crate) fn check_grant_record_chain(
-        &mut self,
-        index: usize,
-        at: Timestamp,
-    ) -> Result<(), Code> {
-        let Some(KindBody::Grant(body)) = self.slots[index].body.clone() else {
-            return Err(e::GRANT_SCHEMA);
-        };
-        if body.action != GrantActionKind::Grant {
-            return Ok(());
-        }
-        let Some(record) = self.slots[index].record.clone() else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        let Some(actor) = record.envelope().map(|envelope| envelope.actor.clone()) else {
-            return Err(e::GRANT_UNRESOLVED);
-        };
-        match actor.actor_type.as_str() {
-            // §5.5.2 step 6 (S9): a root grant record is not judged against
-            // its own window or revocation at its own `recorded_at`.
-            "human" | "organization" => Ok(()),
-            "agent" => {
-                let too_deep =
-                    self.grant_chain_check(index, 0, crate::limits::MAX_GRANT_CHAIN + 1)?;
-                // Only the ancestors are judged at the grant's own
-                // `recorded_at` (S9); the chain starts at the parent.
-                let parent = actor
-                    .grant
-                    .as_ref()
-                    .and_then(|reference| self.resolve(reference).target_slot)
-                    .ok_or(e::GRANT_UNRESOLVED)?;
-                self.grant_chain_validity(parent, at)?;
-                // §5.5.2 step 7 after step 6 (F68).
-                if too_deep {
-                    return Err(e::GRANT_UNRESOLVED);
-                }
-                Ok(())
-            }
-            _ => Err(e::GRANT_UNRESOLVED),
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ts(text: &str) -> Timestamp {
+        Timestamp::parse(text).expect("TS literal")
     }
 
-    /// The revoker keys authorised for a grant by §5.5.4: the explicit
-    /// `grant.revocation` list when present, otherwise the granter's key and its
-    /// explicit rotation successors (depth at most 8).
-    pub(crate) fn authorised_revoker_keys(&mut self, grant_slot: usize) -> Vec<String> {
-        let Some(KindBody::Grant(body)) = self.slots[grant_slot].body.clone() else {
-            return Vec::new();
+    #[test]
+    fn short_and_lines_digest_follow_python() {
+        assert_eq!(short("sha256:0123456789abcdef0123"), "0123456789abcdef");
+        assert_eq!(short("abc"), "abc");
+        // sha256("") = e3b0c442 98fc1c14 ...
+        assert_eq!(lines_digest(&[]), "e3b0c44298fc1c14");
+        assert_eq!(
+            lines_digest(&["a".to_owned(), "b".to_owned()]),
+            lines_digest(&["a\nb".to_owned()])
+        );
+    }
+
+    #[test]
+    fn inside_window_bounds_are_inclusive() {
+        let window = Some((
+            Some(ts("2026-01-01T00:00:00.000Z")),
+            Some(ts("2026-02-01T00:00:00.000Z")),
+        ));
+        assert!(inside_window(window, ts("2026-01-01T00:00:00.000Z")));
+        assert!(inside_window(window, ts("2026-02-01T00:00:00.000Z")));
+        assert!(!inside_window(window, ts("2025-12-31T23:59:59.999Z")));
+        assert!(!inside_window(window, ts("2026-02-01T00:00:00.001Z")));
+        assert!(inside_window(None, ts("1970-01-01T00:00:00.000Z")));
+    }
+
+    #[test]
+    fn possible_windows_stop_at_the_first_certain_declaration() {
+        let a: DeclIdentity = (false, "sha256:a".to_owned());
+        let b: DeclIdentity = (false, "sha256:b".to_owned());
+        let c: DeclIdentity = (false, "sha256:c".to_owned());
+        let wa: Window = Some((Some(ts("2026-01-01T00:00:00.000Z")), None));
+        let wb: Window = Some((None, Some(ts("2026-03-01T00:00:00.000Z"))));
+        let mut groups: TakingPart = BTreeMap::new();
+        groups.insert(
+            "k".to_owned(),
+            vec![
+                (a.clone(), wa, "A".to_owned()),
+                (b.clone(), wb, "B".to_owned()),
+                (c.clone(), wa, "C".to_owned()),
+            ],
+        );
+        let labels = |pw: &PossibleWindows| -> Vec<String> {
+            pw["k"].iter().map(|(_, label)| label.clone()).collect()
         };
-        let Some(spec) = body.grant.clone() else {
-            return Vec::new();
-        };
-        if let Some(revokers) = spec.revocation {
-            return revokers;
+        let all: BTreeSet<DeclIdentity> = [a.clone(), b.clone(), c.clone()].into_iter().collect();
+        // Nothing certain: every window of U once, plus no window.
+        assert_eq!(
+            labels(&possible_windows(&groups, &BTreeSet::new(), &all)),
+            ["A", "B", "none"]
+        );
+        // b certain: the windows up to b, no `none`.
+        let certain: BTreeSet<DeclIdentity> = std::iter::once(b.clone()).collect();
+        assert_eq!(
+            labels(&possible_windows(&groups, &certain, &all)),
+            ["A", "B"]
+        );
+        // a out of U, b certain: b's window only.
+        let possible: BTreeSet<DeclIdentity> = [b, c].into_iter().collect();
+        assert_eq!(
+            labels(&possible_windows(&groups, &certain, &possible)),
+            ["B"]
+        );
+    }
+
+    #[test]
+    fn window_sets_fail_outside_every_window_and_are_undecided_strictly() {
+        let mut ctx = Ctx::empty(&[], None);
+        let early: Window = Some((None, Some(ts("2026-01-01T00:00:00.000Z"))));
+        let evidence = ChainEvidence::none();
+        for strict in [true, false] {
+            ctx.windows.insert(
+                "k".to_owned(),
+                KeyWindow::Set {
+                    windows: vec![early, None],
+                    strict,
+                },
+            );
+            assert_eq!(
+                ctx.check_effects("k", ts("2025-06-01T00:00:00.000Z"), &evidence, false),
+                Ok(())
+            );
+            let later = ctx.check_effects("k", ts("2026-06-01T00:00:00.000Z"), &evidence, false);
+            assert_eq!(later, if strict { Err(e::KEY_UNKNOWN) } else { Ok(()) });
         }
-        let Some(record) = self.slots[grant_slot].record.clone() else {
-            return Vec::new();
+        ctx.windows.insert(
+            "k".to_owned(),
+            KeyWindow::Set {
+                windows: vec![early],
+                strict: false,
+            },
+        );
+        assert_eq!(
+            ctx.check_effects("k", ts("2026-06-01T00:00:00.000Z"), &evidence, false),
+            Err(e::KEY_EXPIRED)
+        );
+        // The revocation effects come before an undecided window.
+        ctx.windows.insert(
+            "k".to_owned(),
+            KeyWindow::Set {
+                windows: vec![early, None],
+                strict: true,
+            },
+        );
+        ctx.add_revocation(KeyRev {
+            key_id: "k".to_owned(),
+            compromise: false,
+            effective_at: ts("2026-03-01T00:00:00.000Z"),
+            digest: "sha256:r".to_owned(),
+        });
+        assert_eq!(
+            ctx.check_effects("k", ts("2026-06-01T00:00:00.000Z"), &evidence, false),
+            Err(e::KEY_REVOKED)
+        );
+    }
+
+    #[test]
+    fn negative_reads_are_three_valued() {
+        let reads = NegativeReads {
+            strict: true,
+            certain: std::iter::once("a".to_owned()).collect(),
+            possible: ["a".to_owned(), "b".to_owned()].into_iter().collect(),
+            consent: Vec::new(),
+            grant: Vec::new(),
         };
-        let Some(granter) = record.envelope().map(|envelope| envelope.actor.key.clone()) else {
-            return Vec::new();
+        assert_eq!(reads.status("a"), Some(ReadStatus::Certain));
+        assert_eq!(reads.status("b"), Some(ReadStatus::Possible));
+        assert_eq!(reads.status("c"), None);
+        let lenient = NegativeReads {
+            strict: false,
+            ..reads
         };
-        let mut authorised = vec![granter.clone()];
-        // Explicit rotation successors through valid rotation records only, at
-        // most MAX_GRANT_CHAIN rotation steps (§5.5.4, S10).
-        let rotations: Vec<(usize, String, String)> = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(index, slot)| match slot.body.as_ref() {
-                Some(KindBody::KeyRotated(rotated)) => {
-                    Some((index, rotated.old_key.clone(), rotated.new_key.clone()))
-                }
-                _ => None,
-            })
-            .collect();
-        let mut edges: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (index, old_key, new_key) in rotations {
-            if self.slot_is_valid(index) {
-                edges.entry(old_key).or_default().push(new_key);
-            }
-        }
-        let mut frontier = vec![granter];
-        let mut seen: BTreeSet<String> = authorised.iter().cloned().collect();
-        for _ in 0..crate::limits::MAX_GRANT_CHAIN {
-            let mut next = Vec::new();
-            for key in frontier {
-                if let Some(successors) = edges.get(&key) {
-                    for successor in successors {
-                        if seen.insert(successor.clone()) {
-                            authorised.push(successor.clone());
-                            next.push(successor.clone());
-                        }
-                    }
-                }
-            }
-            frontier = next;
-            if frontier.is_empty() {
-                break;
-            }
-        }
-        authorised
+        assert_eq!(lenient.status("b"), None);
+    }
+
+    #[test]
+    fn consent_revocations_under_fixed_reads() {
+        let at = ts("2026-06-01T00:00:00.000Z");
+        let revocation = ConsentRev {
+            digest: "sha256:r".to_owned(),
+            target_digest: "sha256:c".to_owned(),
+            effective_at: ts("2026-01-01T00:00:00.000Z"),
+        };
+        let mut ctx = Ctx::empty(&[], None);
+        ctx.consent_revocations
+            .insert("sha256:c".to_owned(), vec![revocation.clone()]);
+        assert_eq!(
+            ctx.consent_revoked_as_of("sha256:c", at),
+            Ok(Some(revocation.clone()))
+        );
+        ctx.negative = Some(NegativeReads {
+            strict: true,
+            possible: std::iter::once("sha256:r".to_owned()).collect(),
+            ..NegativeReads::default()
+        });
+        assert_eq!(
+            ctx.consent_revoked_as_of("sha256:c", at),
+            Err(e::DEPENDENCY_UNDECIDED)
+        );
+        ctx.negative = Some(NegativeReads {
+            strict: true,
+            certain: std::iter::once("sha256:r".to_owned()).collect(),
+            ..NegativeReads::default()
+        });
+        assert_eq!(
+            ctx.consent_revoked_as_of("sha256:c", at),
+            Ok(Some(revocation))
+        );
+        assert_eq!(
+            ctx.consent_revoked_as_of("sha256:c", ts("2025-01-01T00:00:00.000Z")),
+            Ok(None)
+        );
     }
 }
