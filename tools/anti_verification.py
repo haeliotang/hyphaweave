@@ -3028,7 +3028,10 @@ def _build_s5_fix1_catalogue() -> None:
               _KL + "window-two-consistent-states-fail-closed",
               _KL + "window-undecided-after-retired-revocation",
               _KL + "window-unique-state-by-case-analysis-only",
-              _KL + "window-unique-state-not-reached-from-no-window"),
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("s5fix1-manifest-window-structural", "container.py", "s5fix1.manifest-window",
              "S5-FIX1/M: the manifest signer's window comes from every structurally valid "
@@ -3073,7 +3076,10 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-two-consistent-states-fail-closed",
               _KL + "window-undecided-after-retired-revocation",
               _KL + "window-unique-state-by-case-analysis-only",
-              _KL + "window-unique-state-not-reached-from-no-window"),
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-lenient-check-strict", "keys.py", "s5fix3.w2-lenient",
              "S5-FIX3/W W2: the lenient window check is strict too, so U collapses to L "
@@ -3092,7 +3098,10 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-two-consistent-states-fail-closed",
               _KL + "window-undecided-after-retired-revocation",
               _KL + "window-unique-state-by-case-analysis-only",
-              _KL + "window-unique-state-not-reached-from-no-window"),
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-no-window-option-dropped", "verifier.py", "s5fix3.w3-no-window",
              "S5-FIX3/W W3: a key id none of whose declarations is certain may not take "
@@ -3140,7 +3149,10 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-oscillation-key-without-choice-kept",
               _KL + "window-rotation-chain-undecided",
               _KL + "window-rotation-cosigner-undecided",
-              _KL + "window-unique-state-not-reached-from-no-window"),
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "step10-failed-declaration-signs-manifest",
+              _KL + "step9-failed-declaration-cosigns",
+              _KL + "step9-failed-declaration-signs-manifest"),
              exact_pinned=True, together=g),
         _lit("s5fix3-windows-past-first-certain", "verifier.py", "s5fix3.w4-first-certain",
              "S5-FIX3/W W4: the possible windows go on past a key id's first certain "
@@ -3156,7 +3168,11 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-decided-in-two-rounds",
               _KL + "window-from-valid-declaration-compromised-control",
               _KL + "window-from-valid-declaration-undeclared-control",
-              _KL + "window-narrow-first-declarations-certain"),
+              _KL + "window-narrow-first-declarations-certain",
+              _KL + "equal-time-windows-earlier-digest-names-none",
+              _KL + "equal-time-windows-earlier-digest-names-t1",
+              _KL + "equal-time-windows-earlier-digest-names-t1-later-t4",
+              _KL + "equal-time-windows-earlier-digest-names-t4-later-t1"),
              exact_pinned=True, together=g),
         _lit("s5fix3-final-lenient", "verifier.py", "s5fix3.w5-final",
              "S5-FIX3/W W5: the outcome of a world is the lenient computation of the last "
@@ -3169,6 +3185,7 @@ def _build_s5_fix3_catalogue() -> None:
              "            possible=possible_valid,\n"
              "            consent_revocations=possible_consent,\n"
              "            grant_revocations=possible_grant,\n"
+             "            rotations=possible_rotations,\n"
              "        ),\n"
              "    )\n",
              "    context, digests = compute(\n"
@@ -3198,7 +3215,10 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-two-consistent-states-fail-closed",
               _KL + "window-undecided-after-retired-revocation",
               _KL + "window-unique-state-by-case-analysis-only",
-              _KL + "window-unique-state-not-reached-from-no-window"),
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-outside-every-window-undecided", "keys.py", "s5fix3.w6-expired",
              "S5-FIX3/W W6: a signature outside every window the key may take is undecided "
@@ -3216,7 +3236,9 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-decided-in-two-rounds",
               _KL + "window-from-valid-declaration-compromised-control",
               _KL + "window-from-valid-declaration-undeclared-control",
-              _KL + "window-narrow-first-declarations-certain"),
+              _KL + "window-narrow-first-declarations-certain",
+              _KL + "equal-time-windows-earlier-digest-names-t1",
+              _KL + "equal-time-windows-earlier-digest-names-t1-later-t4"),
              exact_pinned=True, together=g),
         _lit("s5fix3-undecided-before-revocations", "keys.py", "s5fix3.w7-order",
              "S5-FIX3/W W7: an undecided window is reported before the revocation effects",
@@ -3282,7 +3304,10 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-two-consistent-states-fail-closed",
               _KL + "window-undecided-after-retired-revocation",
               _KL + "window-unique-state-by-case-analysis-only",
-              _KL + "window-unique-state-not-reached-from-no-window"),
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-inverted-window-takes-no-part", "verifier.py", "s5fix3.w11-inverted",
              "S5-FIX3/W W11: a declaration with an inverted window takes no part in §5.3",
@@ -3321,7 +3346,10 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-consent-target-cycle-undecided",
               _KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-cycle-undecided",
-              _KL + "negative-read-propagation-cycle-undecided"),
+              _KL + "negative-read-propagation-cycle-undecided",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-propagation-possible-fails", "labels.py", "s5fix3.w16-propagation",
              "S5-FIX3/N W16: label propagation fails a record (E_LABEL_DOWNGRADE) on an "
@@ -3364,7 +3392,8 @@ def _build_s5_fix3_catalogue() -> None:
              "(E_GRANT_REVOKED)",
              "                \"E_GRANT_UNRESOLVED\", \"a grant revocation whose validity is undecided applies\"\n",
              "                \"E_GRANT_REVOKED\", \"ablation: an undecided revocation revokes\"\n",
-             (_KL + "negative-read-grant-revocation-cycle-undecided",),
+             (_KL + "negative-read-grant-revocation-cycle-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-failed-declaration-supplies-material", "verifier.py", "s5fix3.material",
              "S5-FIX3/W: a declaration that fails a later check of §14.5 (steps (9) and (10) "
@@ -3382,7 +3411,8 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-control",
               _KL + "negative-read-kind-claim-cycle-undecided",
-              _KL + "negative-read-propagation-cycle-undecided"),
+              _KL + "negative-read-propagation-cycle-undecided",
+              _KL + "step9-failed-declaration-cosigns"),
              exact_pinned=True, together=g),
         _lit("s5fix3-lenient-reads-possible", "verifier.py", "s5fix3.w17-lenient-reads",
              "S5-FIX3/N W17: the lenient computation's negative reads find the records of "
@@ -3410,6 +3440,74 @@ def _build_s5_fix3_catalogue() -> None:
     )
 
 
+def _build_s5_fix4_catalogue() -> None:
+    """S5-FIX4 (decision 2026-11-23 #3): positive reads through the fixed reads, the window tie order.
+
+    A check that passes only when another record is valid reads that record in the
+    computation itself; a strict computation that does not find it valid reads the
+    negation through the fixed reads of S5-FIX3/N (undecided while the record is in Uv).
+    One entry per call site, each ``exact_pinned`` and applied with
+    :data:`_S5F3_GUARDS_OFF`; and the equal-time order of the declarations a window is
+    resolved from (review A medium 4 of S5-FIX3), at the window call site alone. The Rust
+    side is reverse-verified at the same call sites.
+    """
+    g = _S5F3_GUARDS_OFF
+    _add(
+        _lit("s5fix4-consent-revocation-target-certain", "verifier.py",
+             "s5fix4.positive-consent-revocation",
+             "S5-FIX4: a consent revocation whose consent grant is only possibly valid fails "
+             "for certain (E_CONSENT_REVOKE_REF) instead of being undecided",
+             "                and context.target_possibly_valid(resolution)\n"
+             "            ):\n"
+             "                raise WeaveError(\n"
+             "                    \"E_DEPENDENCY_UNDECIDED\",\n",
+             "                and False  # ablation: an undecided target fails for certain\n"
+             "            ):\n"
+             "                raise WeaveError(\n"
+             "                    \"E_DEPENDENCY_UNDECIDED\",\n",
+             (_KL + "positive-read-consent-revocation-target-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-grant-revocation-target-certain", "grants.py",
+             "s5fix4.positive-grant-revocation",
+             "S5-FIX4: a grant revocation whose grant is only possibly valid fails for certain "
+             "(E_GRANT_REVOKE_REF) instead of being unresolved",
+             "    return context.target_possibly_valid(resolution)\n",
+             "    return False  # ablation: an undecided target fails for certain\n",
+             (_KL + "positive-read-grant-revocation-target-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-revocation-successor-certain", "grants.py",
+             "s5fix4.positive-successor",
+             "S5-FIX4: a grant revocation signed by a successor only through a possibly valid "
+             "rotation fails for certain (E_GRANT_REVOKE_SIGNER) instead of being unresolved",
+             "            and context.possible_rotation_successors(target_grant.actor_key)\n",
+             "            and frozenset()  # ablation: possible successors ignored\n",
+             (_KL + "positive-read-grant-revocation-successor-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-possible-rotations-not-collected", "verifier.py",
+             "s5fix4.possible-rotations",
+             "S5-FIX4: the possible outcome supplies no rotation facts to the strict "
+             "computation, so only the certain successors authorise a revoker",
+             "        if rotation is not None:\n"
+             "            rotations.append((rotation.old_key, rotation.new_key))\n",
+             "        if rotation is not None and False:  # ablation: no possible rotations\n"
+             "            rotations.append((rotation.old_key, rotation.new_key))\n",
+             (_KL + "positive-read-grant-revocation-successor-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-window-tie-digest-reversed", "verifier.py",
+             "s5fix4.window-tie-order",
+             "S5-FIX4: at the window resolution call site alone, declarations of one key id "
+             "with the same recorded_at are ordered by the reversed record digest (review A "
+             "medium 4 of S5-FIX3: no vector pinned this call site)",
+             "    order = (facts[2][0], view.loaded.digest or \"\")\n",
+             "    order = (facts[2][0], (view.loaded.digest or \"\").translate(str.maketrans(\"0123456789abcdef\", \"fedcba9876543210\")))  # ablation\n",
+             (_KL + "equal-time-windows-earlier-digest-names-none",
+              _KL + "equal-time-windows-earlier-digest-names-t1",
+              _KL + "equal-time-windows-earlier-digest-names-t1-later-t4",
+              _KL + "equal-time-windows-earlier-digest-names-t4-later-t1"),
+             exact_pinned=True, together=g),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
@@ -3418,6 +3516,7 @@ _build_s4_catalogue()
 _build_s5_catalogue()
 _build_s5_fix1_catalogue()
 _build_s5_fix3_catalogue()
+_build_s5_fix4_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner

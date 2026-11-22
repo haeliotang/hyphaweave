@@ -18536,7 +18536,7 @@ declare(
     "equations down to a bound of 2n+3 refinements, oscillated, and kept the last phase "
     "(decl-f2-a E_KEY_UNKNOWN); with 2n+4 it gave this outcome. S5-FIX2/W tries every "
     "window choice (four here) and finds this state the only consistent one; the outcome is "
-    "unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided by principle): the state is the only "
+    "unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided): the state is the only "
     "consistent one, but only a case analysis over the windows finds it; the alternating "
     "fixed point does not decide s5f-f2's and s5f-f4's windows, so the three declarations "
     "stay undecided (E_KEY_UNKNOWN: a signature whose key's window is undecided at its "
@@ -18674,8 +18674,7 @@ declare(
     "valid. S5-FIX2/W tries every window choice (no window or decl-f1-early's for s5f-f1): "
     "neither is consistent; decl-f1-early and decl-f4 are valid in some but not all of the "
     "settled outcomes and are undecided, while decl-f1-trusted is valid in all of them and "
-    "keeps its trust; the outcome is unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided by "
-    "principle): there is no consistent state (decl-f1-early valid needs s5f-f4's material, "
+    "keeps its trust; the outcome is unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided): there is no consistent state (decl-f1-early valid needs s5f-f4's material, "
     "which needs s5f-f1's cosignature on decl-f4 at T4 inside s5f-f1's window, which holds "
     "only when decl-f1-early is not valid). s5f-f1 may take decl-f1-early's window or none, "
     "and decl-f1-trusted's own signature at T4 is inside one but not the other: undecided, "
@@ -18878,7 +18877,7 @@ declare(
     "repeated state, took one phase of the oscillation as a consistent state, and reported "
     "the outcome of the empty hypothesis (decl-f2-1 valid, decl-f1-1 and decl-f2-0 "
     "E_KEY_EXPIRED); one more pass gave the Python verifier's answer. " + _S5F3 + ", "
-    "S5-FIX3/W (§5.3; decided by principle): the name is historical, as no computation of "
+    "S5-FIX3/W (§5.3; decided): the name is historical, as no computation of "
     "the alternating fixed point oscillates (each is a least fixed point and each round only "
     "narrows). The three declarations stay undecided; decl-f1-1's cosignature by s5f-f2 is "
     "inside some but not all of s5f-f2's possible windows, so it is reported E_KEY_UNKNOWN "
@@ -18929,7 +18928,7 @@ declare(
     "undecided gave H1 E_KEY_UNKNOWN for the manifest signature (decl-m without material), "
     "while the Python verifier, whose passes settle there, left only the declarations whose "
     "validity the settled outcomes disagree on undecided. " + _S5F3 + ", S5-FIX3/W (§5.3; "
-    "decided by principle): the name is historical. decl-f1-1 is reported E_KEY_UNKNOWN as in "
+    "decided): the name is historical. decl-f1-1 is reported E_KEY_UNKNOWN as in "
     "key-lifecycle/window-oscillation-fails-closed (E_KEY_UNTRUSTED before); decl-m takes no "
     "part in the undecided windows and its material passes the manifest signature as before.",
 )
@@ -18986,7 +18985,7 @@ declare(
     "in both, so d1 and d2 are undecided (no material, window or trust) and a2 and b2 govern: "
     "every signature by the two keys after T0 is E_KEY_EXPIRED. The first revision took the "
     "state reached from the empty hypothesis, the widest, and reported all four valid. "
-    + _S5F3 + ", S5-FIX3/W (§5.3; decided by principle): in the wider of the two consistent "
+    + _S5F3 + ", S5-FIX3/W (§5.3; decided): in the wider of the two consistent "
     "states all four are valid, so 'certainly fails' does not hold either. The alternating "
     "fixed point leaves both keys' windows undecided (valid_until T0 or none), every "
     "signature by them after T0 is inside one but not the other, and all four declarations "
@@ -19028,8 +19027,7 @@ declare(
     "key can take no window or that one, so there are 2^14 = 16384 window choices, more than "
     "WINDOW_CHOICE_LIMIT (4096, and more than twice it): every declaration taking part is "
     "undecided, untrusted although human-1 cosigns it. Trying every choice would find the one "
-    "consistent state, all fourteen valid. " + _S5F3 + ", S5-FIX3/W (§5.3; decided by "
-    "principle): renamed from key-lifecycle/window-choice-limit-fails-closed. No choice is "
+    "consistent state, all fourteen valid. " + _S5F3 + ", S5-FIX3/W (§5.3; decided): renamed from key-lifecycle/window-choice-limit-fails-closed. No choice is "
     "enumerated and there is no limit: every signature here is made at T1, inside every "
     "window the keys may take, so the first round makes all fourteen certain, the second "
     "confirms it, and all fourteen are valid, as at e63ef40. The expectation changed from "
@@ -19088,8 +19086,7 @@ declare(
     "window, where all three are valid, so s5f-f1 took decl-f1-1's window (ending T1), "
     "decl-f2-0 fell, and the two hypotheses cycled: it failed closed (decl-f1-1 E_KEY_UNKNOWN, "
     "decl-f2-0 E_KEY_UNTRUSTED) although a unique consistent state exists, the gap review B "
-    "named. e63ef40 gave this outcome. " + _S5F3 + ", S5-FIX3/W (§5.3; decided by "
-    "principle): the consistent state is unique, but only a case analysis over s5f-f1's and "
+    "named. e63ef40 gave this outcome. " + _S5F3 + ", S5-FIX3/W (§5.3; decided): the consistent state is unique, but only a case analysis over s5f-f1's and "
     "s5f-f2's windows reaches it; the alternating fixed point leaves the three declarations "
     "undecided, each with a signature whose key's window is undecided at its instant or "
     "whose key has no material (E_KEY_UNKNOWN). Fail closed; the expectation changed from "
@@ -19556,7 +19553,7 @@ declare(
         {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/N (§5.3 step 5, §8.6; decided by principle; design §4.4 point 3): x declares "
+    + ", S5-FIX3/N (§5.3 step 5, §8.6; decided, its code by principle; design §4.4 point 3): x declares "
     "the fresh key s5f3-h (no window, cosigned by org-1) and cites the consent c in "
     "labels.consent; r (T1) withdraws c from T1 and is signed by s5f3-h, whose only "
     "material is x. x valid gives s5f3-h material, r becomes valid and x fails "
@@ -19589,10 +19586,11 @@ declare(
         {"id": "x", "verdict": "invalid", "errors": ["E_CONSENT_REVOKED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/N (§5.3 step 5, §8.6; decided by principle): the records of "
+    + ", S5-FIX3/N (§5.3 step 5, §8.6; decided, its code by principle): the records of "
     "key-lifecycle/negative-read-consent-cycle-undecided with r signed by human-1 (keyset), so r is "
-    "certainly valid and x is E_CONSENT_REVOKED; a declaration that fails step 9 supplies "
-    "no material (§5.3: every check), so n, signed by s5f3-h, is E_KEY_UNKNOWN.",
+    "certainly valid and x is E_CONSENT_REVOKED; a declaration that fails step 9 is not "
+    "semantically valid and supplies no material for the signatures on other records (§5.3 "
+    "'Material for a signature check'), so n, signed by s5f3-h, is E_KEY_UNKNOWN.",
 )
 
 
@@ -19613,7 +19611,7 @@ declare(
         {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/N (§5.3 step 5, §6.4; decided by principle; design §4.4 point 3): x declares "
+    + ", S5-FIX3/N (§5.3 step 5, §6.4; decided, its code by principle; design §4.4 point 3): x declares "
     "s5f3-h (no window, cosigned by org-1) and refers to t (supersedes) claiming kind "
     "weave.grant; t is an example.note signed by s5f3-h, whose only material is x. x valid "
     "makes t valid, the reference found and its kind claim contradicted "
@@ -19642,10 +19640,11 @@ declare(
         {"id": "x", "verdict": "invalid", "errors": ["E_REF_KIND_MISMATCH"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/N (§5.3 step 5, §6.4; decided by principle): the records of "
+    + ", S5-FIX3/N (§5.3 step 5, §6.4; decided, its code by principle): the records of "
     "key-lifecycle/negative-read-kind-claim-cycle-undecided with t signed by human-1, so t is certainly valid and x "
-    "is E_REF_KIND_MISMATCH; x then supplies no material (a declaration that fails step 10 "
-    "fails a check, §5.3), so n is E_KEY_UNKNOWN.",
+    "is E_REF_KIND_MISMATCH; x then supplies no material for the signatures on other records "
+    "(a declaration that fails step 10 is not semantically valid, §5.3 'Material for a "
+    "signature check'), so n is E_KEY_UNKNOWN.",
 )
 
 
@@ -19669,7 +19668,7 @@ declare(
         {"id": "n2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided by principle; review B FIX2 high 1, review A FIX2 high 3, "
+    + ", S5-FIX3/W (§5.3; decided; review B FIX2 high 1, review A FIX2 high 3, "
     "witness_swap): d1 and d2 (T1, valid_until T0) declare s5f-f1 and s5f-f2, each cosigned "
     "by org-1 and by the other key; a2 and b2 (T2, no window) declare them again, cosigned "
     "by human-1; n1 and n2 (T3) are signed by s5f-f1 and s5f-f2. Two states are consistent: "
@@ -19699,7 +19698,7 @@ declare(
         {"id": "d2", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3 step 2; decided by principle; review A FIX1 witness, "
+    + ", S5-FIX3/W (§5.3 step 2; decided; review A FIX1 witness, "
     "multi_control_narrow_first): a2 and b2 (T2, valid_until T0, cosigned by human-1) are "
     "each key's first declaration and certainly valid; d1 and d2 (T3, no window) are "
     "cosigned by org-1 and by the other key. Each key's possible windows stop at its first "
@@ -19732,7 +19731,7 @@ declare(
         {"id": "n", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3 step 6; decided by principle; design bhole): s5f3-f and s5f3-g "
+    + ", S5-FIX3/W (§5.3 step 6; decided; design bhole): s5f3-f and s5f3-g "
     "cosign each other's first declarations df1 and dg1 (T1, valid_until T2); each also has "
     "a never-valid earlier declaration (df0, dg0 at T0, valid_from T5, cosigned by the "
     "undeclared s5f3-z) and a later one (T3, no window); dk1 (T1, valid_until T2) declares "
@@ -19764,7 +19763,7 @@ declare(
         {"id": "n", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3 step 6; decided by principle): the records of "
+    + ", S5-FIX3/W (§5.3 step 6; decided): the records of "
     "key-lifecycle/window-decided-in-three-rounds without df0 and dg0; the fixed point is "
     "reached in two rounds, with the same outcome.",
 )
@@ -19790,7 +19789,7 @@ declare(
         {"id": "rev-f1", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3 step 6, §9.4; decided by principle): the records of "
+    + ", S5-FIX3/W (§5.3 step 6, §9.4; decided): the records of "
     "key-lifecycle/window-swapped-two-states-notes-undecided without n2, with n1 at T4 and "
     "a retired revocation of s5f-f1 effective at T3 (signed by human-1). n1's signature is "
     "inside some but not all of s5f-f1's possible windows and at or after the retired "
@@ -19815,7 +19814,7 @@ declare(
         {"id": "rot-k", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3, §9.4 M1; decided by principle): the keyset declares s5f3-k "
+    + ", S5-FIX3/W (§5.3, §9.4 M1; decided): the keyset declares s5f3-k "
     "(valid_until T1) with a cosignature by the undeclared s5f3-z, so the keyset "
     "declaration supplies no material but pins the key's window (S1, S5-FIX1/K); rot-k "
     "rotates s5f3-j to s5f3-k with explicit material; note-k (T3) is signed by s5f3-k, "
@@ -19853,7 +19852,7 @@ declare(
         {"id": "note-i00", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3 step 1; decided by principle; review A FIX2 high 1, limit_inverted): "
+    + ", S5-FIX3/W (§5.3 step 1; decided; review A FIX2 high 1, limit_inverted): "
     "twelve fresh keys are each declared once (T1, valid_until T9, cosigned by human-1), "
     "and s5f3-i00 once more with an inverted window (valid_from T9 after valid_until T3). "
     "The inverted declaration takes part like any other but is never semantically valid "
@@ -19883,7 +19882,7 @@ declare(
         {"id": "x1-db", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided by principle; design §2.1, np_unique): the window gadget of "
+    + ", S5-FIX3/W (§5.3; decided; design §2.1, np_unique): the window gadget of "
     "the formula (x1): the variable x1 (two keys whose first declarations name [-, T0] and "
     "cosign each other, later ones no window) and one clause whose declaration c1-e is "
     "valid exactly when x1 is true. The one consistent state needs a case analysis on x1, "
@@ -19910,7 +19909,7 @@ declare(
         {"id": "rot-1", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided by principle; review A FIX2 high 2, osc_8102 o00291 of "
+    + ", S5-FIX3/W (§5.3; decided; review A FIX2 high 2, osc_8102 o00291 of "
     "review A's generator, minimised, with fresh keys): decl-f3-0 (T1, organization, "
     "valid_from .005) is cosigned by s5f3-o2 and by s5f3-o4, whose material is rotation "
     "rot-0's; decl-f2-1 (.003, window .003..T4) by s5f3-o3 and human-1; rot-1 rotates "
@@ -19940,7 +19939,7 @@ declare(
         {"id": "rot-1", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided by principle; review A FIX2 high 2, osc_8101 o00035 of "
+    + ", S5-FIX3/W (§5.3; decided; review A FIX2 high 2, osc_8101 o00035 of "
     "review A's generator, minimised, with fresh keys): s5f3-o1 has two declarations "
     "(decl-f1-1 at .008, valid_until .003, cosigned by s5f3-o4 whose material is rot-1's; "
     "decl-f1-0 at T3, window T2..T3, cosigned by s5f3-o3), and decl-f3-1 (T3) declares "
@@ -19964,7 +19963,7 @@ declare(
 
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3, §11.3; decided by principle; review A FIX2 high 1, osc_8101 o00542 "
+    + ", S5-FIX3/W (§5.3, §11.3; decided; review A FIX2 high 1, osc_8101 o00542 "
     "of review A's generator, minimised, with fresh keys): the manifest is signed by "
     "s5f3-o1, whose declarations decl-f1-1 and decl-f1-0 (T3) name valid_until .008 and T4; "
     "the manifest's created_at (T5) is after both, so whatever window s5f3-o1 takes the "
@@ -19992,7 +19991,7 @@ declare(
         {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/N (§5.3 step 5, §8.4; decided by principle): x declares the fresh key s5f3-h "
+    + ", S5-FIX3/N (§5.3 step 5, §8.4; decided, its code by principle): x declares the fresh key s5f3-h "
     "(no window, cosigned by org-1), carries no sensitivity and is derived_from t, an internal "
     "note signed by s5f3-h whose only material is x. x valid makes t valid, and then x fails "
     "label propagation, which takes the material away again: an odd cycle through label "
@@ -20019,7 +20018,7 @@ declare(
         {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/N (§5.3 step 5, §8.6; decided by principle): x declares the fresh key s5f3-h and "
+    + ", S5-FIX3/N (§5.3 step 5, §8.6; decided, its code by principle): x declares the fresh key s5f3-h and "
     "cites t in labels.consent; t is a weave.consent.revoked of c, signed by s5f3-h, whose only "
     "material is x. x valid makes t a valid withdrawal record cited as consent, and x fails; "
     "x failed leaves t without material and x passes: an odd cycle through the cited consent "
@@ -20047,7 +20046,7 @@ declare(
         {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/N (§5.3 step 5, §9.3, §6.4; decided by principle): g grants agent-1 and names "
+    + ", S5-FIX3/N (§5.3 step 5, §9.3, §6.4; decided, its code by principle): g grants agent-1 and names "
     "s5f3-h as a revoker; rv (T2) revokes g and is signed by s5f3-h, whose only material is x; "
     "a (T3) is agent-1's action under g; x declares s5f3-h and cites a with the kind claim "
     "weave.grant (a is an example.note), a mismatch that counts only if a is valid. x valid "
@@ -20081,6 +20080,406 @@ declare(
     "named twice is the same window: everything is valid. Witnesses the reading that the "
     "windows a key may take are a set (the documented-equivalent ablation "
     "s5fix3-same-window-counted-twice).",
+)
+
+
+# ---------------------------------------------------------------------------
+# S5-FIX4 (decision 2026-11-23 #3): the fourth revision of the S5 round. Positive
+# reads (a check that passes only when another record is valid) read the negation
+# through the fixed reads of S5-FIX3/N; the review evidence of S5-FIX3 as vectors.
+# ---------------------------------------------------------------------------
+
+_S5F4 = "S5-FIX4 (decision 2026-11-23 #3, can be overturned)"
+
+
+def _s5f4_window_gadget() -> list[dict[str, Any]]:
+    """S5-FIX4: review A's minimal gadget: s5f-f1 and s5f-f2 may take no window or valid_until T0.
+
+    d1 and d2 (T1, valid_until T0) declare s5f-f1 and s5f-f2, each cosigned by org-1 and the
+    other key; a2 and b2 (T2, no window) declare them again, cosigned by human-1. A signature
+    by s5f-f1 at T0 is inside every window the key may take; one after T0 is undecided.
+    """
+    decl = recordlib.key_declaration
+    return [
+        decl("s5f-f1", record_id="d1", recorded_at=recordlib.T1, cosigners=("org-1", "s5f-f2"), valid_until=recordlib.T0),
+        decl("s5f-f2", record_id="d2", recorded_at=recordlib.T1, cosigners=("org-1", "s5f-f1"), valid_until=recordlib.T0),
+        decl("s5f-f1", record_id="a2", recorded_at=recordlib.T2, cosigners=("human-1",)),
+        decl("s5f-f2", record_id="b2", recorded_at=recordlib.T2, cosigners=("human-1",)),
+    ]
+
+
+def _s5f4_consent_target_files() -> dict[str, bytes]:
+    """S5-FIX4: a consent revocation whose consent grant is only possibly valid (review A minrevref m1)."""
+    consent = recordlib.build_record(
+        kind="weave.consent.granted",
+        id="c1",
+        actor=recordlib.actor("s5f-f1"),
+        body={
+            "purpose": "p",
+            "scope": ["s"],
+            "valid_from": recordlib.T0,
+            "valid_until": None,
+            "data_subject": None,
+            "terms": None,
+        },
+        stage="accepted",
+        recorded_at=recordlib.T3,
+    )
+    consent = recordlib.signed(consent, "s5f-f1")
+    revocation = recordlib.build_record(
+        kind="weave.consent.revoked",
+        id="r1",
+        actor=recordlib.actor("human-1"),
+        body={
+            "revokes": _s5f3_ref(consent, "weave.consent.granted"),
+            "effective_at": recordlib.T4,
+            "reason": None,
+        },
+        stage="accepted",
+        recorded_at=recordlib.T4,
+    )
+    return _s5f_container(_s5f4_window_gadget() + [consent, recordlib.signed(revocation, "human-1")])
+
+
+def _s5f4_grant_target_files() -> dict[str, bytes]:
+    """S5-FIX4: a grant revocation whose grant is only possibly valid (review A minrevref m2)."""
+    grant = root_grant(record_id="g", granter="s5f-f1", revocation=("human-1",), valid_from=recordlib.T3, recorded_at=recordlib.T3)
+    revocation = grant_revocation(grant, record_id="gr", signer="human-1", effective_at=recordlib.T4)
+    action = agent_action(grant, record_id="act", key_name="agent-1", recorded_at=recordlib.T5, stage="accepted")
+    return _s5f_container(_s5f4_window_gadget() + [grant, revocation, action])
+
+
+def _s5f4_successor_files() -> dict[str, bytes]:
+    """S5-FIX4: a grant revocation signed by the granter's successor through a possibly valid rotation."""
+    declaration = recordlib.key_declaration("s5f3-z", record_id="dz", recorded_at=recordlib.T1, cosigners=("human-1",))
+    grant = root_grant(record_id="g", granter="s5f-f1", valid_from=recordlib.T0, recorded_at=recordlib.T0)
+    rotation = key_rotation(record_id="rot", old_name="s5f-f1", new_name="s5f3-z", signers=("s5f-f1", "s5f3-z"), recorded_at=recordlib.T3)
+    revocation = grant_revocation(grant, record_id="gr", signer="s5f3-z", effective_at=recordlib.T4)
+    action = agent_action(grant, record_id="act", key_name="agent-1", recorded_at=recordlib.T5, stage="accepted")
+    return _s5f_container(_s5f4_window_gadget() + [declaration, grant, rotation, revocation, action])
+
+
+def _s5f4_material_records(revoker: str) -> list[dict[str, Any]]:
+    """S5-FIX4: c, x (cites c in labels.consent) and r (withdraws c from T1, signed by *revoker*)."""
+    consent = _s5f3_consent_grant("c")
+    declaration = _s5f3_declaration_of_h(
+        labels={"sensitivity": "internal", "consent": _s5f3_ref(consent, "weave.consent.granted")}
+    )
+    revocation = recordlib.build_record(
+        kind="weave.consent.revoked",
+        id="r",
+        actor=recordlib.actor(revoker),
+        body={
+            "revokes": _s5f3_ref(consent, "weave.consent.granted"),
+            "effective_at": recordlib.T1,
+            "reason": None,
+        },
+        stage="accepted",
+        recorded_at=recordlib.T1,
+    )
+    return [consent, declaration, recordlib.signed(revocation, revoker)]
+
+
+def _s5f4_step10_records() -> list[dict[str, Any]]:
+    """S5-FIX4: t (example.note of human-1) and x citing it with the kind claim weave.grant."""
+    target = _s5f3_note("t", "human-1", recordlib.T1)
+    declaration = _s5f3_declaration_of_h(
+        refs=[{"rel": "supersedes", "ref": _s5f3_ref(target, "weave.grant")}]
+    )
+    return [target, declaration]
+
+
+def _s5f4_tie_files(window_a: str | None, window_b: str | None) -> dict[str, bytes]:
+    """S5-FIX4: two certain declarations of s5f3-h at the same instant naming different windows."""
+
+    def window(until: str | None) -> dict[str, Any]:
+        return {"valid_until": until} if until else {}
+
+    first = recordlib.key_declaration("s5f3-h", record_id="da", recorded_at=recordlib.T2, cosigners=("human-1",), **window(window_a))
+    second = recordlib.key_declaration("s5f3-h", record_id="db", recorded_at=recordlib.T2, cosigners=("org-1",), **window(window_b))
+    return _s5f_container([first, second, _s5f3_note("n", "s5f3-h", recordlib.T3)])
+
+
+declare(
+    "key-lifecycle",
+    "positive-read-consent-revocation-target-undecided",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_DEPENDENCY_UNDECIDED", "E_KEY_UNKNOWN"),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s5f4_consent_target_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "c1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "r1", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+    ],
+    notes=_S5F4
+    + ", S5-FIX3/N completed (§5.3 step 5, §8.6; the reading decided, decision 2026-11-21 #3 ②; "
+    "the code by principle, ③; review A high 1 of S5-FIX3, minrevref m1): d1, d2 (T1, "
+    "valid_until T0) and a2, b2 (T2, no window) make the windows of s5f-f1 and s5f-f2 "
+    "undecided (two consistent states). c1 is a consent grant signed by s5f-f1 at T3, valid "
+    "in the state where s5f-f1 has no window and E_KEY_EXPIRED in the other; r1 (T4, signed "
+    "by human-1) withdraws c1. A consent revocation passes only when its revokes target is "
+    "valid, so r1 is valid in the first state: the strict computation does not find c1 valid "
+    "but c1 is in the possible set, so r1 is E_DEPENDENCY_UNDECIDED (unverifiable), not "
+    "E_CONSENT_REVOKE_REF (invalid), which both verifiers reported at S5-FIX3.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "positive-read-grant-revocation-target-undecided",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED", "E_KEY_UNKNOWN"),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s5f4_grant_target_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "act", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "g", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "gr", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+    ],
+    notes=_S5F4
+    + ", S5-FIX3/N completed (§5.3 step 5, §5.5.4; the reading decided, decision 2026-11-21 "
+    "#3 ②; the code by principle, ③; review A high 1 of S5-FIX3, minrevref m2): the window "
+    "gadget of key-lifecycle/positive-read-consent-revocation-target-undecided; g is a root "
+    "grant of s5f-f1 (T3) to agent-1 naming human-1 as a revoker, gr (T4, signed by human-1) "
+    "revokes g and act (T5) is agent-1's action under g. g is valid only in the state where "
+    "s5f-f1 has no window, so gr, which passes only when g is valid, is E_GRANT_UNRESOLVED "
+    "(unverifiable), not E_GRANT_REVOKE_REF (invalid), which both verifiers reported at "
+    "S5-FIX3; act cannot establish g either (E_GRANT_UNRESOLVED).",
+)
+
+
+declare(
+    "key-lifecycle",
+    "positive-read-grant-revocation-successor-undecided",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED", "E_KEY_UNKNOWN"),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s5f4_successor_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "act", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "dz", "verdict": "valid", "errors": []},
+        {"id": "g", "verdict": "valid", "errors": []},
+        {"id": "gr", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+        {"id": "rot", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S5F4
+    + ", S5-FIX3/N completed (§5.3 step 5, §5.5.4; the reading decided, decision 2026-11-21 "
+    "#3 ②; the code by principle, ③; found by the S5-FIX4 inventory of the checks that pass "
+    "only when another record is valid): the window gadget of "
+    "key-lifecycle/positive-read-consent-revocation-target-undecided; g is a root grant of "
+    "s5f-f1 recorded at T0 (inside every window the key may take, so g is valid) with no "
+    "revocation list; dz (T1, cosigned by human-1) declares s5f3-z; rot (T3) rotates s5f-f1 "
+    "to s5f3-z and its old-key signature is undecided; gr (T4) revokes g and is signed by "
+    "s5f3-z only, an authorised revoker only as the granter's rotation successor (§5.5.4). "
+    "rot is valid in the state where s5f-f1 has no window, and gr with it; the strict "
+    "computation does not find rot valid but it supplies its facts in the possible outcome, "
+    "so gr is E_GRANT_UNRESOLVED (unverifiable), not E_GRANT_REVOKE_SIGNER (invalid), which "
+    "both verifiers reported at S5-FIX3; act is E_GRANT_UNRESOLVED through the undecided "
+    "revocation.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "step9-failed-declaration-signs-manifest",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_CONSENT_REVOKED",),
+    build=lambda case_dir: _s5f_container(_s5f4_material_records("human-1"), "s5f3-h"),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "c", "verdict": "valid", "errors": []},
+        {"id": "r", "verdict": "valid", "errors": []},
+        {"id": "x", "verdict": "invalid", "errors": ["E_CONSENT_REVOKED"]},
+    ],
+    notes=_S5F4
+    + ", §5.3 \"Material for a signature check\" (S2-FIX5; review A medium 3 and review B "
+    "medium 2 of S5-FIX3, mat910): x declares s5f3-h (cosigned by org-1) and cites the "
+    "consent c, which r (human-1) withdraws from T1, so x fails step (9) for certain "
+    "(E_CONSENT_REVOKED). The manifest is signed by s5f3-h, whose only material is x. A "
+    "declaration that fails a check other than the §14.1 structural group still supplies the "
+    "material a manifest signature is verified against: the manifest signature passes and the "
+    "container has no container error. Appendix A of S5-FIX3 said such a declaration supplies "
+    "no material; S5-FIX4 corrects it to the reading of §5.3 that both verifiers implement.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "step10-failed-declaration-signs-manifest",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_REF_KIND_MISMATCH",),
+    notices=("N_KIND_UNKNOWN_OPAQUE",),
+    build=lambda case_dir: _s5f_container(_s5f4_step10_records(), "s5f3-h"),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "t", "verdict": "valid", "errors": []},
+        {"id": "x", "verdict": "invalid", "errors": ["E_REF_KIND_MISMATCH"]},
+    ],
+    notes=_S5F4
+    + ", §5.3 \"Material for a signature check\" (S2-FIX5; review A medium 3 of S5-FIX3, "
+    "mat910): x declares s5f3-h and cites t (an example.note of human-1) with the kind claim "
+    "weave.grant, so x fails step (10) for certain (E_REF_KIND_MISMATCH); the manifest is "
+    "signed by s5f3-h, whose only material is x, and verifies: a declaration failing step "
+    "(10) still supplies the material of a manifest signature.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "step9-failed-declaration-cosigns",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_CONSENT_REVOKED", "E_KEY_UNTRUSTED"),
+    build=lambda case_dir: _s5f_container(
+        _s5f4_material_records("human-1")
+        + [recordlib.key_declaration("s5f-f1", record_id="y", recorded_at=recordlib.T3, cosigners=("s5f3-h",))],
+        "human-1",
+    ),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "c", "verdict": "valid", "errors": []},
+        {"id": "r", "verdict": "valid", "errors": []},
+        {"id": "x", "verdict": "invalid", "errors": ["E_CONSENT_REVOKED"]},
+        {"id": "y", "verdict": "unverifiable", "errors": ["E_KEY_UNTRUSTED"]},
+    ],
+    notes=_S5F4
+    + ", §5.3 \"Material for a signature check\" (S2-FIX5; review A medium 3 of S5-FIX3, "
+    "mat910): the records of key-lifecycle/step9-failed-declaration-signs-manifest (x fails "
+    "step (9) for certain) and y (T3), a declaration of s5f-f1 cosigned only by s5f3-h. The "
+    "cosignature is verified against the material of x, which fails step (9), and passes; x "
+    "establishes no trust (it is not semantically valid), so y is E_KEY_UNTRUSTED rather "
+    "than E_KEY_UNKNOWN. e63ef40's H1 found y valid (a base divergence that S5-FIX3 closed).",
+)
+
+
+declare(
+    "key-lifecycle",
+    "equal-time-windows-earlier-digest-names-none",
+    "container",
+    "container",
+    "valid",
+    notices=("N_KEY_TOFU", "N_KIND_UNKNOWN_OPAQUE"),
+    build=lambda case_dir: _s5f4_tie_files(recordlib.T1, None),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "da", "verdict": "valid", "errors": []},
+        {"id": "db", "verdict": "valid", "errors": []},
+        {"id": "n", "verdict": "valid", "errors": []},
+    ],
+    notes=_S5F4
+    + ", §5.3 step 2, declaration-resolution order (S1; review A medium 4 of S5-FIX3, tiewin "
+    "tie0): da (cosigned by human-1, valid_until T1) and db (cosigned by org-1, no window) "
+    "both declare s5f3-h at the same recorded_at T2 and are both certain, so only the record "
+    "digest orders them: db (sha256:0cfb583d...) comes before da (sha256:20dd0ea9...), governs, "
+    "names no window, and n (T3, signed by s5f3-h) is valid. With the digest order reversed "
+    "at the window resolution call site alone, da would govern and every record would be "
+    "E_KEY_EXPIRED. This vector and the three equal-time-windows-earlier-digest-* vectors "
+    "after it pin that call site in both verifiers.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "equal-time-windows-earlier-digest-names-t1",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KEY_EXPIRED",),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s5f4_tie_files(None, recordlib.T1),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "da", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
+        {"id": "db", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
+        {"id": "n", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
+    ],
+    notes=_S5F4
+    + ", §5.3 step 2, declaration-resolution order (review A medium 4 of S5-FIX3, tiewin "
+    "tie1): as key-lifecycle/equal-time-windows-earlier-digest-names-none with the windows "
+    "swapped: da names no window, db names valid_until T1, and db (sha256:363f0f42...) comes "
+    "before da (sha256:b1cd95f5...), so the window ends at T1 and da, db (T2) and n (T3) are "
+    "E_KEY_EXPIRED.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "equal-time-windows-earlier-digest-names-t1-later-t4",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KEY_EXPIRED",),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s5f4_tie_files(recordlib.T1, recordlib.T4),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "da", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
+        {"id": "db", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
+        {"id": "n", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
+    ],
+    notes=_S5F4
+    + ", §5.3 step 2, declaration-resolution order (review A medium 4 of S5-FIX3, tiewin "
+    "tie2): da names valid_until T1 and db valid_until T4, both at T2; da "
+    "(sha256:20dd0ea9...) comes before db (sha256:58fa9fa5...) and governs, so every record is "
+    "E_KEY_EXPIRED; with db governing all would be valid.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "equal-time-windows-earlier-digest-names-t4-later-t1",
+    "container",
+    "container",
+    "valid",
+    notices=("N_KEY_TOFU", "N_KIND_UNKNOWN_OPAQUE"),
+    build=lambda case_dir: _s5f4_tie_files(recordlib.T4, recordlib.T1),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "da", "verdict": "valid", "errors": []},
+        {"id": "db", "verdict": "valid", "errors": []},
+        {"id": "n", "verdict": "valid", "errors": []},
+    ],
+    notes=_S5F4
+    + ", §5.3 step 2, declaration-resolution order (review A medium 4 of S5-FIX3, tiewin "
+    "tie3): da names valid_until T4 and db valid_until T1, both at T2; da "
+    "(sha256:1b3b1d45...) comes before db (sha256:363f0f42...) and governs, so every record is "
+    "valid; with db governing all would be E_KEY_EXPIRED.",
 )
 
 

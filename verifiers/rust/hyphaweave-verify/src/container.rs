@@ -767,10 +767,10 @@ pub fn verify_container(
         Err(code) => return Ok(run.fail(&[code], identity, LimitationFacts::default())),
     };
 
-    // The verification context: the record files of `records/` (every one
-    // within its size limit, listed or not, parsed or not) plus the keyset;
-    // the manifest-listed records are reported, in manifest order. Parse
-    // results are reused by step (7).
+    // The verification context: the manifest-listed records (reported, in
+    // manifest order) plus the record files of `records/` the manifest does
+    // not list that parse, plus the keyset. Parse results are reused by step
+    // (7).
     let entries = build_entries(&manifest.records, &content.records);
     let listed_records: Vec<(Option<String>, Result<RecordFile, Code>)> = entries
         .iter()
@@ -788,7 +788,9 @@ pub fn verify_container(
         .iter()
         .filter(|(path, _)| !listed.contains(path.as_str()))
         .filter_map(|(path, data)| match data {
-            FileData::Bytes(bytes) => Some((path.clone(), envelope::parse_record_file(bytes))),
+            FileData::Bytes(bytes) => envelope::parse_record_file(bytes)
+                .ok()
+                .map(|record| (path.clone(), Ok(record))),
             FileData::Oversize => None,
         })
         .collect();

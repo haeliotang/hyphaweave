@@ -158,6 +158,12 @@ class GrantContext(Protocol):
     def is_declared_key(self, key_id: str) -> bool:
         """Whether the key id is declared anywhere in the context."""
 
+    def target_possibly_valid(self, resolution: Resolution) -> bool:
+        """S5-FIX4: a target the computation does not find valid is possibly valid (in Uv)."""
+
+    def possible_rotation_successors(self, key_id: str) -> frozenset[str]:
+        """S5-FIX4: rotation successors through the rotations of the possible outcome too."""
+
 
 # ---------------------------------------------------------------------------
 # Chain validation
@@ -364,6 +370,14 @@ def _check_grant_revocation(
     reference = refs.validate_reference(revoke["revokes"])
     resolution = context.resolve(reference)
     if resolution.state != refs.FOUND or resolution.target is None:
+        # S5-FIX4 (§5.3 step 5, §5.5.4): an authorising grant that is only
+        # possibly valid leaves the revocation unresolved; a target that is not
+        # an authorising grant, or that the kind claim contradicts, fails it
+        # either way.
+        if _possible_authorising_grant(reference, resolution, context):
+            raise WeaveError(
+                "E_GRANT_UNRESOLVED", "the grant revokes names is only possibly valid"
+            )
         raise WeaveError("E_GRANT_REVOKE_REF", "revoked grant cannot be resolved")
     target = resolution.target
     if target.kind != kinds.KIND_GRANT:
@@ -377,6 +391,18 @@ def _check_grant_revocation(
     allowed = _allowed_revocation_keys(target_grant, context)
     signature_keys = frozenset(signature.key for signature in envelope.sigs)
     if not allowed & verified_signature_keys:
+        # S5-FIX4 (§5.3 step 5, §5.5.4): a signer that is an authorised
+        # successor only through a rotation the computation does not find
+        # valid, but that is possibly valid, leaves the revocation unresolved.
+        if (
+            target_grant.revocation_keys is None
+            and context.possible_rotation_successors(target_grant.actor_key)
+            & verified_signature_keys
+        ):
+            raise WeaveError(
+                "E_GRANT_UNRESOLVED",
+                "the signer is an authorised successor only through a possibly valid rotation",
+            )
         if signer_error is not None:
             # §4.4 steps 4-5 (S2/F46); a step-5 outcome is held back to the end
             # of step (7) by the caller (S2-FIX1 Q3), signalled by ``None``.
@@ -418,6 +444,28 @@ def _check_grant_revocation(
         target_digest=target_grant.digest,
         envelope=envelope,
     )
+
+
+def _possible_authorising_grant(
+    reference: Reference, resolution: Resolution, context: GrantContext
+) -> bool:
+    """S5-FIX4: the unresolved ``revokes`` target is an authorising grant that is possibly valid."""
+    target = resolution.target
+    if target is None or target.kind != kinds.KIND_GRANT:
+        return False
+    if reference.kind not in (None, target.kind):
+        return False
+    target_envelope = _target_envelope(target)
+    if target_envelope is None or target_envelope.body.get("action") != "grant":
+        return False
+    return context.target_possibly_valid(resolution)
+
+
+def _target_envelope(target: refs.TargetView) -> Envelope | None:
+    """The envelope of a reference target, whether or not it was judged in this pass."""
+    from .labels import _structural_envelope
+
+    return _structural_envelope(target)
 
 
 def _allowed_revocation_keys(grant: GrantRecord, context: GrantContext) -> frozenset[str]:

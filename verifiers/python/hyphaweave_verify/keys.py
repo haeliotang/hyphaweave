@@ -145,6 +145,29 @@ def _declaration_order(declaration: KeyDeclaration) -> tuple[tuple[int, ...], st
     return (timestamp_sort_key(declaration.recorded_at), declaration.record_digest)
 
 
+def successors(pairs: list[tuple[str, str]], key_id: str, max_depth: int = 8) -> frozenset[str]:
+    """Explicit ``old_key -> new_key`` successors of ``key_id`` through *pairs*, at most *max_depth* steps.
+
+    Cycles are cut off (:meth:`KeyState.rotation_successors`).
+    """
+    result: set[str] = set()
+    frontier = [key_id]
+    for _ in range(max_depth):
+        next_frontier: list[str] = []
+        for current in frontier:
+            for old_key, new_key in pairs:
+                if old_key != current:
+                    continue
+                if new_key in result or new_key == key_id:
+                    continue
+                result.add(new_key)
+                next_frontier.append(new_key)
+        if not next_frontier:
+            break
+        frontier = next_frontier
+    return frozenset(result)
+
+
 class KeyState:
     """Key material and lifecycle state derived from valid context records."""
 
@@ -230,23 +253,11 @@ class KeyState:
         Only used for the *revocation authorisation* rule (Q10/M-5); signature key
         resolution never infers keys along this chain (M-12). Cycles are cut off.
         """
-        result: set[str] = set()
-        frontier = [key_id]
-        for _ in range(max_depth):
-            next_frontier: list[str] = []
-            for current in frontier:
-                for rotation in self.rotations:
-                    if rotation.old_key != current:
-                        continue
-                    successor = rotation.new_key
-                    if successor in result or successor == key_id:
-                        continue
-                    result.add(successor)
-                    next_frontier.append(successor)
-            if not next_frontier:
-                break
-            frontier = next_frontier
-        return frozenset(result)
+        return successors(
+            [(rotation.old_key, rotation.new_key) for rotation in self.rotations],
+            key_id,
+            max_depth,
+        )
 
     # -- effects ----------------------------------------------------------
 

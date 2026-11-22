@@ -121,6 +121,16 @@ class NegativeReads:
     read undecided); a lenient computation reads only the records in Lv.
     ``consent_revocations`` and ``grant_revocations`` are the revocations
     these reads apply: those of the records in Uv (strict) or Lv (lenient).
+
+    S5-FIX4 (§5.3 step 5, decision 2026-11-23 #3 ①): the other way round, a
+    check passes only when another record is valid (the ``revokes`` target of
+    a consent or grant revocation, a rotation that makes a revoker an
+    authorised successor). It reads that record in the computation itself;
+    when a strict computation does not find it valid it reads the negation
+    here: the failure is certain only when the record is outside Uv
+    (:meth:`possibly_valid`). ``rotations`` are the ``(old_key, new_key)``
+    pairs of the rotations that supply their facts in the possible outcome
+    (strict computations).
     """
 
     strict: bool
@@ -128,6 +138,7 @@ class NegativeReads:
     possible: frozenset[str]
     consent_revocations: tuple[ConsentRevocation, ...] = ()
     grant_revocations: tuple[GrantRevocationRecord, ...] = ()
+    rotations: tuple[tuple[str, str], ...] = ()
 
     def status(self, digest: str) -> str | None:
         if digest in self.certain:
@@ -135,6 +146,10 @@ class NegativeReads:
         if self.strict and digest in self.possible:
             return POSSIBLE
         return None
+
+    def possibly_valid(self, digest: str) -> bool:
+        """S5-FIX4: a strict computation's record it does not find valid is in Uv (undecided)."""
+        return self.strict and digest in self.possible
 
 
 @dataclass
@@ -444,6 +459,30 @@ class Context:
 
     def is_declared_key(self, key_id: str) -> bool:
         return self.key_state.is_declared(key_id)
+
+    def target_possibly_valid(self, resolution: refs.Resolution) -> bool:
+        """S5-FIX4 (§5.3 step 5): a reference's target this computation does not find valid is in Uv.
+
+        A check that passes only when the target is valid then fails only
+        possibly: it is undecided, not failed. Outside a ladder world, or in a
+        lenient computation, never.
+        """
+        if self.negative is None or resolution.state != refs.UNVERIFIABLE:
+            return False
+        target = resolution.target
+        if target is None or target.is_placeholder:
+            return False
+        return self.negative.possibly_valid(target.computed_digest or "")
+
+    def possible_rotation_successors(self, key_id: str) -> frozenset[str]:
+        """S5-FIX4: rotation successors of *key_id* through the rotations of the possible outcome too.
+
+        Empty outside a strict computation of a ladder world.
+        """
+        if self.negative is None or not self.negative.strict:
+            return frozenset()
+        pairs = [(rotation.old_key, rotation.new_key) for rotation in self.key_state.rotations]
+        return keys_module.successors(pairs + list(self.negative.rotations), key_id)
 
     def trusted_human_org(self) -> frozenset[str]:
         """Human/organization keys trusted via the keyset and its closure."""
@@ -1221,6 +1260,20 @@ def _check_kind_rules(
         reference = refs.validate_reference(envelope.body["revokes"])
         resolution = context.resolve(reference)
         if resolution.state != refs.FOUND or resolution.target is None:
+            # S5-FIX4 (§5.3 step 5): a consent grant that is only possibly
+            # valid leaves the revocation undecided; a target of another kind,
+            # or one the kind claim contradicts, fails it either way.
+            target = resolution.target
+            if (
+                target is not None
+                and target.kind == kinds.KIND_CONSENT_GRANTED
+                and reference.kind in (None, target.kind)
+                and context.target_possibly_valid(resolution)
+            ):
+                raise WeaveError(
+                    "E_DEPENDENCY_UNDECIDED",
+                    "the consent grant revokes names is only possibly valid",
+                )
             raise WeaveError(
                 "E_CONSENT_REVOKE_REF", "revokes does not resolve to a consent grant"
             )
@@ -1835,17 +1888,30 @@ def _semantic_declarations(
 
 def _negative_facts(
     views: list[RecordView],
-) -> tuple[frozenset[str], tuple[ConsentRevocation, ...], tuple[GrantRevocationRecord, ...]]:
+) -> tuple[
+    frozenset[str],
+    tuple[ConsentRevocation, ...],
+    tuple[GrantRevocationRecord, ...],
+    tuple[tuple[str, str], ...],
+]:
     """The valid records of an outcome, with their consent and grant revocations (S5-FIX3/N).
 
     The revocation records of the ladder (§9.5) are members too: their
-    validity in a world is the one the ladder decided before it.
+    validity in a world is the one the ladder decided before it. The last
+    member (S5-FIX4) is the ``(old_key, new_key)`` pair of every rotation that
+    supplies its facts in the outcome (valid, or admitted), in member order.
     """
     valid = [view for view in views if view.verdict == "valid" and view.loaded.digest]
+    rotations = []
+    for view in views:
+        rotation = view.key_rotation if view.verdict == "valid" else view.admitted_rotation
+        if rotation is not None:
+            rotations.append((rotation.old_key, rotation.new_key))
     return (
         frozenset(view.loaded.digest or "" for view in valid),
         tuple(view.consent_revocation for view in valid if view.consent_revocation is not None),
         tuple(view.grant_revocation for view in valid if view.grant_revocation is not None),
+        tuple(rotations),
     )
 
 
@@ -1993,7 +2059,7 @@ def _settle_world(
         negative=NegativeReads(strict=False, certain=frozenset(), possible=frozenset()),
     )
     probe_computation(0, "lenient", digests)
-    possible_valid, possible_consent, possible_grant = _negative_facts(members)
+    possible_valid, possible_consent, possible_grant, possible_rotations = _negative_facts(members)
     index = 0
     while True:
         index += 1
@@ -2007,11 +2073,12 @@ def _settle_world(
                 possible=possible_valid,
                 consent_revocations=possible_consent,
                 grant_revocations=possible_grant,
+                rotations=possible_rotations,
             ),
         )
         probe_computation(index, "strict", digests)
         next_certain = _semantic_declarations(attempted, taking_part)
-        next_certain_valid, next_certain_consent, next_certain_grant = _negative_facts(members)
+        next_certain_valid, next_certain_consent, next_certain_grant, _ = _negative_facts(members)
         _context, digests = compute(
             window_sets=_window_sets(windows, strict=False),
             negative=NegativeReads(
@@ -2024,7 +2091,12 @@ def _settle_world(
         )
         probe_computation(index, "lenient", digests)
         next_possible = _semantic_declarations(attempted, taking_part)
-        next_possible_valid, next_possible_consent, next_possible_grant = _negative_facts(members)
+        (
+            next_possible_valid,
+            next_possible_consent,
+            next_possible_grant,
+            next_possible_rotations,
+        ) = _negative_facts(members)
         # §5.3 step 6: each round only narrows (L ⊆ L' ⊆ U' ⊆ U, Lv ⊆ Lv' ⊆ Uv' ⊆ Uv).
         assert certain <= next_certain <= next_possible <= possible, "windows not narrowing"
         assert (
@@ -2041,6 +2113,7 @@ def _settle_world(
         certain_valid, possible_valid = next_certain_valid, next_possible_valid
         certain_consent, certain_grant = next_certain_consent, next_certain_grant
         possible_consent, possible_grant = next_possible_consent, next_possible_grant
+        possible_rotations = next_possible_rotations
     # The outcome of the world: the strict computation of the last round.
     context, digests = compute(
         window_sets=_window_sets(windows, strict=True),
@@ -2050,6 +2123,7 @@ def _settle_world(
             possible=possible_valid,
             consent_revocations=possible_consent,
             grant_revocations=possible_grant,
+            rotations=possible_rotations,
         ),
     )
     probe_computation(index, "final", digests)

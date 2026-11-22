@@ -638,9 +638,6 @@ impl<'a> Pass<'a> {
         match body {
             Some(KindBody::KeyDeclared(declared)) => self.check_declared(declared),
             Some(KindBody::KeyRotated(rotated)) => {
-                if envelope.actor.key != rotated.old_key {
-                    return Err(e::ENV_ACTOR_KEY);
-                }
                 if rotated.old_key == rotated.new_key {
                     return Err(e::KEY_ROTATION_KEYS);
                 }
@@ -666,7 +663,22 @@ impl<'a> Pass<'a> {
                     new_public_key,
                 });
                 self.require_valid_signer(&rotated.old_key, e::KEY_ROTATION_SIGS)?;
-                self.require_valid_signer(&rotated.new_key, e::KEY_ROTATION_SIGS)
+                self.require_valid_signer(&rotated.new_key, e::KEY_ROTATION_SIGS)?;
+                // §9.2 rule 4: a cross-class rotation is invalid (the e63ef40
+                // rule of H1, kept by S5-FIX4; the class is the governing one,
+                // S5-FIX3 M2). Not made while a step-5 outcome is held back.
+                if self.deferred.is_none() {
+                    for key in [&rotated.old_key, &rotated.new_key] {
+                        if self
+                            .world
+                            .governing_class_of(key)
+                            .is_some_and(|class| class != envelope.actor.actor_type)
+                        {
+                            return Err(e::ACTOR_KEY_TYPE_MISMATCH);
+                        }
+                    }
+                }
+                Ok(())
             }
             Some(KindBody::KeyRevoked(revoked)) => {
                 if revoked.effective_at > envelope.recorded_at {
@@ -750,6 +762,21 @@ impl<'a> Pass<'a> {
                 let resolution = self.ctx.resolve(self.world, &revoked.revokes);
                 let target = match (&resolution.target, resolution.state) {
                     (Some(target), FOUND) => target.clone(),
+                    // S5-FIX4 (§5.3 step 5): a consent grant that is only
+                    // possibly valid leaves the revocation undecided; a target
+                    // of another kind, or one the kind claim contradicts,
+                    // fails it either way.
+                    (Some(target), _)
+                        if target.kind.as_deref() == Some("weave.consent.granted")
+                            && revoked
+                                .revokes
+                                .kind
+                                .as_ref()
+                                .is_none_or(|claim| Some(claim) == target.kind.as_ref())
+                            && self.ctx.target_possibly_valid(&resolution) =>
+                    {
+                        return Err(e::DEPENDENCY_UNDECIDED)
+                    }
                     _ => return Err(e::CONSENT_REVOKE_REF),
                 };
                 if kind_claim_mismatch(&revoked.revokes, &resolution) {
@@ -774,9 +801,6 @@ impl<'a> Pass<'a> {
     fn check_declared(&mut self, declared: &crate::kinds::KeyDeclaredBody) -> Result<(), Code> {
         let envelope = self.envelope;
         let key = declared.key.as_str();
-        if envelope.actor.key != key {
-            return Err(e::ENV_ACTOR_KEY);
-        }
         if envelope.actor.actor_type != declared.key_type {
             return Err(e::ACTOR_KEY_TYPE_MISMATCH);
         }
@@ -871,6 +895,22 @@ impl<'a> Pass<'a> {
         let resolution = self.ctx.resolve(self.world, &revoke.revokes);
         let target = match (&resolution.target, resolution.state) {
             (Some(target), FOUND) => target.clone(),
+            // S5-FIX4 (§5.3 step 5, §5.5.4): an authorising grant that is only
+            // possibly valid leaves the revocation unresolved; a target that
+            // is not an authorising grant, or that the kind claim contradicts,
+            // fails it either way.
+            (Some(target), _)
+                if target.kind.as_deref() == Some("weave.grant")
+                    && revoke
+                        .revokes
+                        .kind
+                        .as_ref()
+                        .is_none_or(|claim| Some(claim) == target.kind.as_ref())
+                    && grant_facts(self.world, target.slot).is_some()
+                    && self.ctx.target_possibly_valid(&resolution) =>
+            {
+                return Err(e::GRANT_UNRESOLVED)
+            }
             _ => return Err(e::GRANT_REVOKE_REF),
         };
         if target.kind.as_deref() != Some("weave.grant") {
@@ -891,6 +931,18 @@ impl<'a> Pass<'a> {
             }
         };
         if !allowed.iter().any(|key| self.verified.contains(key)) {
+            // S5-FIX4 (§5.3 step 5, §5.5.4): a signer that is an authorised
+            // successor only through a rotation the computation does not find
+            // valid, but that is possibly valid, leaves it unresolved.
+            if target_grant.spec.revocation.is_none()
+                && self
+                    .ctx
+                    .possible_rotation_successors(target_grant.actor_key)
+                    .iter()
+                    .any(|key| self.verified.contains(key))
+            {
+                return Err(e::GRANT_UNRESOLVED);
+            }
             let actor_key = self.envelope.actor.key.clone();
             if let Some(code) = self.signer_rule_error(e::GRANT_REVOKE_SIGNER, &[&actor_key]) {
                 return Err(code);
@@ -1062,7 +1114,10 @@ impl<'a> Pass<'a> {
                 if is_human_or_organization(class) && !is_human_or_organization(actor_type) {
                     return Err(e::ACTOR_HUMAN_KEY);
                 }
-                if class != actor_type {
+                // §5.1 for the kinds without signer rules of their own (the
+                // e63ef40 scope of this comparison in H1, kept by S5-FIX4).
+                if class != actor_type && !envelope::SIGNER_CONSTRAINED_KINDS.contains(&self.kind())
+                {
                     return Err(e::ACTOR_KEY_TYPE_MISMATCH);
                 }
             }

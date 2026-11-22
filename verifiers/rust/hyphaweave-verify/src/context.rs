@@ -250,6 +250,10 @@ pub(crate) enum ReadStatus {
 
 /// S5-FIX3/N (§5.3 step 5): the record validity a computation's negative
 /// reads see, held fixed for the whole computation (Python `NegativeReads`).
+/// S5-FIX4: a check that passes only when another record is valid reads that
+/// record in the computation itself; a strict computation that does not find
+/// it valid reads the negation here (certain only outside Uv,
+/// [`NegativeReads::possibly_valid`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct NegativeReads {
     /// Strict computation (reads Uv; one only in Uv is undecided).
@@ -262,6 +266,9 @@ pub(crate) struct NegativeReads {
     pub consent: Vec<ConsentRev>,
     /// The grant revocations these reads apply.
     pub grant: Vec<GrantRev>,
+    /// S5-FIX4: the `(old_key, new_key)` pairs of the rotations that supply
+    /// their facts in the possible outcome (strict computations).
+    pub rotations: Vec<(String, String)>,
 }
 
 impl NegativeReads {
@@ -274,6 +281,42 @@ impl NegativeReads {
         }
         None
     }
+
+    /// S5-FIX4: a strict computation's record it does not find valid is in
+    /// Uv (undecided) (Python `NegativeReads.possibly_valid`).
+    fn possibly_valid(&self, digest: &str) -> bool {
+        self.strict && self.possible.contains(digest)
+    }
+}
+
+/// Explicit `old_key -> new_key` successors of `key` through `pairs`, at most
+/// `MAX_GRANT_CHAIN` steps, cycles cut off (Python `keys.successors`).
+fn successors<'p>(
+    pairs: impl Iterator<Item = (&'p str, &'p str)> + Clone,
+    key: &str,
+) -> BTreeSet<String> {
+    let mut result: BTreeSet<String> = BTreeSet::new();
+    let mut frontier = vec![key.to_owned()];
+    for _ in 0..crate::limits::MAX_GRANT_CHAIN {
+        let mut next: Vec<String> = Vec::new();
+        for current in &frontier {
+            for (old_key, new_key) in pairs.clone() {
+                if old_key != current {
+                    continue;
+                }
+                if result.contains(new_key) || new_key == key {
+                    continue;
+                }
+                result.insert(new_key.to_owned());
+                next.push(new_key.to_owned());
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    result
 }
 
 /// One record's outcome in a pass (Python `RecordView`).
@@ -647,29 +690,48 @@ impl Ctx {
     /// Python `KeyState.rotation_successors`: explicit `old_key -> new_key`
     /// successors through the rotations of the key state, at most 8 steps.
     pub(crate) fn rotation_successors(&self, key: &str) -> BTreeSet<String> {
-        let mut result: BTreeSet<String> = BTreeSet::new();
-        let mut frontier = vec![key.to_owned()];
-        for _ in 0..crate::limits::MAX_GRANT_CHAIN {
-            let mut next: Vec<String> = Vec::new();
-            for current in &frontier {
-                for rotation in &self.rotations {
-                    if &rotation.old_key != current {
-                        continue;
-                    }
-                    let successor = &rotation.new_key;
-                    if result.contains(successor) || successor == key {
-                        continue;
-                    }
-                    result.insert(successor.clone());
-                    next.push(successor.clone());
-                }
-            }
-            if next.is_empty() {
-                break;
-            }
-            frontier = next;
+        successors(
+            self.rotations
+                .iter()
+                .map(|rotation| (rotation.old_key.as_str(), rotation.new_key.as_str())),
+            key,
+        )
+    }
+
+    /// Python `Context.possible_rotation_successors` (S5-FIX4): successors
+    /// through the rotations of the possible outcome too; empty outside a
+    /// strict computation of a ladder world.
+    pub(crate) fn possible_rotation_successors(&self, key: &str) -> BTreeSet<String> {
+        let Some(negative) = self.negative.as_ref().filter(|negative| negative.strict) else {
+            return BTreeSet::new();
+        };
+        successors(
+            self.rotations
+                .iter()
+                .map(|rotation| (rotation.old_key.as_str(), rotation.new_key.as_str()))
+                .chain(
+                    negative
+                        .rotations
+                        .iter()
+                        .map(|(old_key, new_key)| (old_key.as_str(), new_key.as_str())),
+                ),
+            key,
+        )
+    }
+
+    /// Python `Context.target_possibly_valid` (S5-FIX4, §5.3 step 5): a
+    /// reference's target this computation does not find valid is in Uv.
+    pub(crate) fn target_possibly_valid(&self, resolution: &Resolution) -> bool {
+        let Some(negative) = &self.negative else {
+            return false;
+        };
+        if resolution.state != UNVERIFIABLE {
+            return false;
         }
-        result
+        let Some(target) = &resolution.target else {
+            return false;
+        };
+        !target.placeholder && negative.possibly_valid(target.digest.as_deref().unwrap_or_default())
     }
 
     /// Python `KeyState.check_signature_effects` (§9.4): the window check,
@@ -1123,7 +1185,7 @@ impl World {
             let body = if invalid || kind == "weave.erased" {
                 None
             } else {
-                Some(kinds::parse_body_schema(record))
+                Some(kinds::parse_body(record))
             };
             let schema = if kind == "weave.key.declared" && structural_error(record).is_none() {
                 record
@@ -1461,7 +1523,7 @@ pub(crate) fn structural_error(record: &RecordFile) -> Option<Code> {
     if envelope.kind == "weave.key.declared" {
         return kinds::parse_key_declared_schema(envelope).err();
     }
-    match kinds::parse_body_schema(record) {
+    match kinds::parse_body(record) {
         Err(code)
             if matches!(
                 code,
@@ -1559,6 +1621,15 @@ type TakingPart = BTreeMap<String, Vec<(DeclIdentity, Window, String)>>;
 
 /// The windows each key id may take, with their raw labels.
 type PossibleWindows = BTreeMap<String, Vec<(Window, String)>>;
+
+/// The valid members of an outcome, their consent and grant revocations and
+/// the `(old_key, new_key)` pairs of the rotations supplying their facts.
+type NegativeFacts = (
+    BTreeSet<String>,
+    Vec<ConsentRev>,
+    Vec<GrantRev>,
+    Vec<(String, String)>,
+);
 
 /// §5.3 step 2 (Python `_possible_windows`): a key id may take the window of
 /// each of its declarations in the possible set U, in declaration-resolution
@@ -1805,15 +1876,21 @@ impl World {
     /// The valid members of an outcome with their consent and grant
     /// revocations (Python `_negative_facts`); the ladder's revocation
     /// records are members too, valid as the ladder decided them.
-    fn negative_facts(
-        &self,
-        outcomes: &[Outcome],
-    ) -> (BTreeSet<String>, Vec<ConsentRev>, Vec<GrantRev>) {
+    fn negative_facts(&self, outcomes: &[Outcome]) -> NegativeFacts {
         let mut valid: BTreeSet<String> = BTreeSet::new();
         let mut consent: Vec<ConsentRev> = Vec::new();
         let mut grant: Vec<GrantRev> = Vec::new();
+        let mut rotations: Vec<(String, String)> = Vec::new();
         for &index in &self.members {
             let outcome = &outcomes[index];
+            let rotation = if outcome.is_valid() {
+                outcome.key_rotation.as_ref()
+            } else {
+                outcome.admitted_rotation.as_ref()
+            };
+            if let Some(rotation) = rotation {
+                rotations.push((rotation.old_key.clone(), rotation.new_key.clone()));
+            }
             let Some(digest_string) = self.slots[index].digest.as_ref() else {
                 continue;
             };
@@ -1828,7 +1905,7 @@ impl World {
                 grant.push(revocation.clone());
             }
         }
-        (valid, consent, grant)
+        (valid, consent, grant, rotations)
     }
 
     fn probe_round(
@@ -1940,7 +2017,7 @@ impl World {
             &NegativeReads::default(),
         );
         Self::probe_computation(world, 0, "lenient", &digests);
-        let (mut possible_valid, mut possible_consent, mut possible_grant) =
+        let (mut possible_valid, mut possible_consent, mut possible_grant, mut possible_rotations) =
             self.negative_facts(outcomes);
         let mut round = 0usize;
         loop {
@@ -1960,6 +2037,7 @@ impl World {
                 possible: possible_valid.clone(),
                 consent: possible_consent.clone(),
                 grant: possible_grant.clone(),
+                rotations: possible_rotations.clone(),
             };
             let (_, digests) = self.least_fixed_point(
                 outcomes,
@@ -1970,7 +2048,7 @@ impl World {
             );
             Self::probe_computation(world, round, "strict", &digests);
             let next_certain = self.semantic_declarations(outcomes, &attempted, &taking_part);
-            let (next_certain_valid, next_certain_consent, next_certain_grant) =
+            let (next_certain_valid, next_certain_consent, next_certain_grant, _) =
                 self.negative_facts(outcomes);
             let lenient_reads = NegativeReads {
                 strict: false,
@@ -1978,6 +2056,7 @@ impl World {
                 possible: certain_valid.clone(),
                 consent: certain_consent.clone(),
                 grant: certain_grant.clone(),
+                rotations: Vec::new(),
             };
             let (_, digests) = self.least_fixed_point(
                 outcomes,
@@ -1988,8 +2067,12 @@ impl World {
             );
             Self::probe_computation(world, round, "lenient", &digests);
             let next_possible = self.semantic_declarations(outcomes, &attempted, &taking_part);
-            let (next_possible_valid, next_possible_consent, next_possible_grant) =
-                self.negative_facts(outcomes);
+            let (
+                next_possible_valid,
+                next_possible_consent,
+                next_possible_grant,
+                next_possible_rotations,
+            ) = self.negative_facts(outcomes);
             // §5.3 step 6: each round only narrows.
             debug_assert!(
                 certain.is_subset(&next_certain)
@@ -2018,6 +2101,7 @@ impl World {
             certain_grant = next_certain_grant;
             possible_consent = next_possible_consent;
             possible_grant = next_possible_grant;
+            possible_rotations = next_possible_rotations;
         }
         // The outcome of the world: the strict computation of the last round.
         let final_reads = NegativeReads {
@@ -2026,6 +2110,7 @@ impl World {
             possible: possible_valid,
             consent: possible_consent,
             grant: possible_grant,
+            rotations: possible_rotations,
         };
         let (ctx, digests) = self.least_fixed_point(
             outcomes,
@@ -2794,15 +2879,19 @@ mod tests {
             possible: ["a".to_owned(), "b".to_owned()].into_iter().collect(),
             consent: Vec::new(),
             grant: Vec::new(),
+            rotations: Vec::new(),
         };
         assert_eq!(reads.status("a"), Some(ReadStatus::Certain));
         assert_eq!(reads.status("b"), Some(ReadStatus::Possible));
         assert_eq!(reads.status("c"), None);
+        assert!(reads.possibly_valid("b"));
+        assert!(!reads.possibly_valid("c"));
         let lenient = NegativeReads {
             strict: false,
             ..reads
         };
         assert_eq!(lenient.status("b"), None);
+        assert!(!lenient.possibly_valid("b"));
     }
 
     #[test]

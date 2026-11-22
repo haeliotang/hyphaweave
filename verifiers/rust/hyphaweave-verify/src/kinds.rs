@@ -258,21 +258,6 @@ impl Obligation {
 /// `E_KEY_PUBLIC_KEY`, `E_KEY_ID_MISMATCH`, `E_KEY_OWNER_MISSING`,
 /// `E_CONSENT_VALIDITY`, ...).
 pub fn parse_body(record: &RecordFile) -> Result<KindBody, Code> {
-    parse_body_with(record, true)
-}
-
-/// Check (6) of §14.5 alone: the kind body schema, without the context-free
-/// semantic rules that [`parse_body`] also applies (the record pipeline
-/// applies those itself, in the order of check (7)).
-///
-/// # Errors
-/// `E_KIND_BODY_SCHEMA`, `E_GRANT_SCHEMA`, `E_KEY_PUBLIC_KEY` or
-/// `E_KEY_ROTATION_KEYS`.
-pub fn parse_body_schema(record: &RecordFile) -> Result<KindBody, Code> {
-    parse_body_with(record, false)
-}
-
-fn parse_body_with(record: &RecordFile, semantic: bool) -> Result<KindBody, Code> {
     let Some(envelope) = record.envelope() else {
         // The `weave.erased` placeholder is a special shape, not a normal
         // envelope; `envelope::parse_record_file` already validated every
@@ -280,18 +265,11 @@ fn parse_body_with(record: &RecordFile, semantic: bool) -> Result<KindBody, Code
         return Ok(KindBody::Opaque);
     };
     match envelope.kind.as_str() {
-        "weave.key.declared" => if semantic {
-            parse_key_declared(envelope)
-        } else {
-            parse_key_declared_schema(envelope)
-        }
-        .map(KindBody::KeyDeclared),
-        "weave.key.rotated" => parse_key_rotated(envelope, semantic).map(KindBody::KeyRotated),
-        "weave.key.revoked" => parse_key_revoked(envelope, semantic).map(KindBody::KeyRevoked),
-        "weave.grant" => parse_grant(envelope, semantic).map(KindBody::Grant),
-        "weave.consent.granted" => {
-            parse_consent_granted(envelope, semantic).map(KindBody::ConsentGranted)
-        }
+        "weave.key.declared" => parse_key_declared(envelope).map(KindBody::KeyDeclared),
+        "weave.key.rotated" => parse_key_rotated(envelope).map(KindBody::KeyRotated),
+        "weave.key.revoked" => parse_key_revoked(envelope).map(KindBody::KeyRevoked),
+        "weave.grant" => parse_grant(envelope).map(KindBody::Grant),
+        "weave.consent.granted" => parse_consent_granted(envelope).map(KindBody::ConsentGranted),
         "weave.consent.revoked" => parse_consent_revoked(envelope).map(KindBody::ConsentRevoked),
         "weave.erasure" => parse_erasure(envelope).map(KindBody::Erasure),
         // §7.3: unknown kinds are opaque; the body is never inspected.
@@ -716,8 +694,7 @@ pub fn key_material_structural_error(envelope: &Envelope) -> Option<Code> {
             for (id_member, key_member) in
                 [("new_key", "new_public_key"), ("old_key", "old_public_key")]
             {
-                // §9.2: a `null` `old_public_key` lists no material.
-                let Some(value) = body.get(key_member).filter(|value| !value.is_null()) else {
+                let Some(value) = body.get(key_member) else {
                     continue;
                 };
                 let Ok(bytes) = decode_public_key(value) else {
@@ -739,7 +716,7 @@ pub fn key_material_structural_error(envelope: &Envelope) -> Option<Code> {
 // `weave.key.rotated` — §9.2, kind page.
 // ---------------------------------------------------------------------------
 
-fn parse_key_rotated(envelope: &Envelope, semantic: bool) -> Result<KeyRotatedBody, Code> {
+fn parse_key_rotated(envelope: &Envelope) -> Result<KeyRotatedBody, Code> {
     const CODE: Code = e::KIND_BODY_SCHEMA;
     let body = &envelope.body;
     // Body member table (§9.2): known-member grammar is check (6).
@@ -750,20 +727,10 @@ fn parse_key_rotated(envelope: &Envelope, semantic: bool) -> Result<KeyRotatedBo
         .map_err(|()| e::KEY_ROTATION_KEYS)?;
     let old_key = key_id_member(body, "old_key", CODE)?.to_owned();
     let old_public_key = match body.get("old_public_key") {
-        // The member table: `old_public_key`, when present, is a string.
-        Some(value) if value.as_str().is_none() => return Err(CODE),
         Some(value) => Some(decode_public_key(value).map_err(|()| e::KEY_ROTATION_KEYS)?),
         None => None,
     };
     optional_string(body, "reason", CODE)?;
-    if !semantic {
-        return Ok(KeyRotatedBody {
-            old_key,
-            new_key,
-            old_public_key,
-            new_public_key,
-        });
-    }
     // §9.2 rule 1: the rotation must actually change the key.
     if old_key == new_key {
         return Err(e::KEY_ROTATION_KEYS);
@@ -794,7 +761,7 @@ fn parse_key_rotated(envelope: &Envelope, semantic: bool) -> Result<KeyRotatedBo
 // `weave.key.revoked` — §9.3, kind page.
 // ---------------------------------------------------------------------------
 
-fn parse_key_revoked(envelope: &Envelope, semantic: bool) -> Result<KeyRevokedBody, Code> {
+fn parse_key_revoked(envelope: &Envelope) -> Result<KeyRevokedBody, Code> {
     const CODE: Code = e::KIND_BODY_SCHEMA;
     let body = &envelope.body;
     // Body member table and closed reason vocabulary (§9.3).
@@ -808,7 +775,7 @@ fn parse_key_revoked(envelope: &Envelope, semantic: bool) -> Result<KeyRevokedBo
     };
     optional_string(body, "note", CODE)?;
     // §9.3 rule 1: a revocation may not take effect after it was recorded.
-    if semantic && effective_at > envelope.recorded_at {
+    if effective_at > envelope.recorded_at {
         return Err(e::KEY_REVOKE_EFFECTIVE);
     }
     Ok(KeyRevokedBody {
@@ -822,7 +789,7 @@ fn parse_key_revoked(envelope: &Envelope, semantic: bool) -> Result<KeyRevokedBo
 // `weave.grant` — §5.5, kind page.
 // ---------------------------------------------------------------------------
 
-fn parse_grant(envelope: &Envelope, semantic: bool) -> Result<GrantBody, Code> {
+fn parse_grant(envelope: &Envelope) -> Result<GrantBody, Code> {
     const CODE: Code = e::GRANT_SCHEMA;
     let body = &envelope.body;
     // §5.5.1: `action` is required and closed; exactly the matching variant
@@ -840,7 +807,7 @@ fn parse_grant(envelope: &Envelope, semantic: bool) -> Result<GrantBody, Code> {
             if !has_grant || has_revoke {
                 return Err(CODE);
             }
-            let spec = parse_grant_spec(required(body, "grant", CODE)?, semantic)?;
+            let spec = parse_grant_spec(required(body, "grant", CODE)?)?;
             Ok(GrantBody {
                 action,
                 grant: Some(spec),
@@ -861,7 +828,7 @@ fn parse_grant(envelope: &Envelope, semantic: bool) -> Result<GrantBody, Code> {
     }
 }
 
-fn parse_grant_spec(value: &Value, semantic: bool) -> Result<GrantSpec, Code> {
+fn parse_grant_spec(value: &Value) -> Result<GrantSpec, Code> {
     const CODE: Code = e::GRANT_SCHEMA;
     let object = value.as_object().ok_or(CODE)?;
     reject_unknown_members(object, &GRANT_MEMBERS, CODE)?;
@@ -899,7 +866,7 @@ fn parse_grant_spec(value: &Value, semantic: bool) -> Result<GrantSpec, Code> {
         None => None,
     };
     // §5.5.1: an inverted window is `E_KEY_VALIDITY`, not `E_GRANT_SCHEMA`.
-    if semantic && valid_until.is_some_and(|until| valid_from > until) {
+    if valid_until.is_some_and(|until| valid_from > until) {
         return Err(e::KEY_VALIDITY);
     }
     Ok(GrantSpec {
@@ -931,7 +898,7 @@ fn parse_revoke_spec(value: &Value) -> Result<RevokeSpec, Code> {
 // `weave.consent.granted` — §8.6, kind page.
 // ---------------------------------------------------------------------------
 
-fn parse_consent_granted(envelope: &Envelope, semantic: bool) -> Result<ConsentGrantedBody, Code> {
+fn parse_consent_granted(envelope: &Envelope) -> Result<ConsentGrantedBody, Code> {
     const CODE: Code = e::KIND_BODY_SCHEMA;
     let body = &envelope.body;
     // Body member table and string bounds (§8.6 kind page).
@@ -947,7 +914,7 @@ fn parse_consent_granted(envelope: &Envelope, semantic: bool) -> Result<ConsentG
     validate_nullable_reference(body, "data_subject", CODE)?;
     nullable_string(body, "terms", CODE)?;
     // §8.6 / kind page rule 1: consent windows use `E_CONSENT_VALIDITY`.
-    if semantic && valid_until.is_some_and(|until| valid_from > until) {
+    if valid_until.is_some_and(|until| valid_from > until) {
         return Err(e::CONSENT_VALIDITY);
     }
     Ok(ConsentGrantedBody {
