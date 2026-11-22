@@ -117,7 +117,11 @@ identifier [S2] decided by principle (Inceptless decision 2026-11-15 #8; S2); th
 registry-numbering sentence is corrected to the registry's own history [S2-FIX1/T7] decided
 by principle (Inceptless decision 2026-11-15 #18). The S3 round opens registry revision 8
 [S3] decided by principle (Inceptless decision 2026-11-16 #44). Its revision (Inceptless decision 2026-11-17 #5)
-only revises that round and is folded into registry revision 8.
+only revises that round and is folded into registry revision 8. The S4 and S5 rounds add no
+code and stay in registry revision 8; the third revision of the S5 round is the first S5
+change that adds a code (`E_DEPENDENCY_UNDECIDED`), so it opens registry revision 9, and
+its later revision (Inceptless decision 2026-11-23 #3, S5-FIX4) is folded into it
+[S5-FIX4/T] decided by principle (Inceptless decision 2026-11-21 #3, 2026-11-23 #3).
 
 ### 0.4 Normative references
 
@@ -1056,8 +1060,13 @@ verifier decides them together, in every world of the §9.5 ladder, by the follo
 computation. Its outcome is a function of the verification context alone — it depends on
 no iteration bound, on no starting point, on no parity and on no internal computation
 order — and where the windows are not decided it fails closed: nothing is accepted that a
-consistent state would reject [S5-FIX3/W] decided by principle (Inceptless decision
-2026-11-21 #3, applying 2026-11-20 #19 ③; open to reversal; it replaces S5-FIX2/W).
+consistent state of the same ladder world would reject [S5-FIX3/W] decided (Inceptless
+decision 2026-11-21 #3 ①, applying 2026-11-20 #19 ③; open to reversal; it replaces
+S5-FIX2/W). The guarantee holds within each world of the §9.5 ladder; the ladder itself
+stays two-valued in this revision: a key revocation that this computation leaves undecided
+revokes nothing (§9.5), so the signatures after it are judged as if it were not valid.
+That is a known relaxation, left to the three-valued ladder (S5-FIX3/X2), which is not
+part of this revision [S5-FIX4/T] decided by principle (Inceptless decision 2026-11-23 #3).
 
 1. *Taking part.* The declarations *taking part* are the structurally valid (§14.1)
    context declarations of the key ids that the keyset does not declare (a keyset key's
@@ -1104,15 +1113,43 @@ consistent state would reject [S5-FIX3/W] decided by principle (Inceptless decis
    In the strict computation such a check reads every record in Uv as valid: when the
    record it reads is in Lv, the check fails with its own code; when it is in Uv but not in
    Lv, the record judged is `unverifiable`, with `E_GRANT_UNRESOLVED` for a grant and
-   `E_DEPENDENCY_UNDECIDED` otherwise. A failure that holds whatever the undecided records
-   are wins: within a step of §14.5, every check that fails for certain is made before an
-   undecided one is reported (for a grant chain: a revoked link, then an undecided
-   revocation, then the windows of the links). In the lenient computation such a check reads
+   `E_DEPENDENCY_UNDECIDED` otherwise. In the lenient computation such a check reads
    only the records in Lv as valid. Every other check reads the outcome of the pass before,
    as in step 4. The records valid in the strict computation are the next Lv, those valid in
    the lenient one the next Uv. No pass takes a negative read from the pass before, so no
-   computation can cycle [S5-FIX3/N] decided by principle (Inceptless decision 2026-11-21
-   #3; open to reversal).
+   computation can cycle [S5-FIX3/N] decided (Inceptless decision 2026-11-21 #3 ②; the
+   codes `E_DEPENDENCY_UNDECIDED` and `E_GRANT_UNRESOLVED` by principle, ③; open to
+   reversal).
+   *Positive reads.* The other way round, some checks pass only when another record of the
+   context is valid: the `revokes` target of a consent revocation (§8.6) and of a grant
+   revocation (§5.5.4), and the rotation through which the signer of a grant revocation is
+   an authorised successor of the granter (§5.5.4). Such a check reads that record in the
+   computation itself, as in step 4. When the strict computation does not find it valid it
+   reads that negation like a negative read: the check fails for certain only when the
+   record is outside Uv (for a rotation: when it supplies no rotation facts in the lenient
+   computation that gave Uv). When the record is in Uv, the record judged is
+   `unverifiable`: `E_DEPENDENCY_UNDECIDED` for a consent revocation, `E_GRANT_UNRESOLVED`
+   for a grant revocation. A `revokes` target that is not the kind the check requires, or
+   that the reference's kind claim contradicts, fails the check whatever its validity, so
+   it fails for certain. Every other check that a record passes only when another is valid
+   is unchanged: a parent grant, a cited authorisation or an erasure's authorising grant
+   that is not valid is already `E_GRANT_UNRESOLVED` (unverifiable) unless its own verdict
+   is `invalid` (then `E_GRANT_GRANTER`, or `E_ERASE_ACTOR` for an erasure; an `invalid`
+   verdict of the strict computation is invalid in every consistent state); a label consent
+   or derivation input that is not valid only adds a notice; material, trust and governing
+   windows are steps 2 to 4; the signer class of a key revocation (§9.3) belongs to the
+   ladder, which stays two-valued [S5-FIX4/P] decided by principle, completing S5-FIX3/N
+   (Inceptless decision 2026-11-23 #3 ①, applying 2026-11-21 #3 ②; open to reversal).
+   *Order.* A check that a record passes only when no record it reads is undecided is
+   reported in its place in the order of §14.5, as follows. In step (7), at the check that
+   makes the read: the `revokes` target of a revocation before its later checks (which
+   read the target and are not made), and the successor signer of a grant revocation
+   before its signer rule. In steps (9) and (10), after every other check of the same step
+   passed: a certain `E_LABEL_DOWNGRADE`, `E_CONSENT_REVOKED`, `E_REF_KIND_MISMATCH` of the
+   step is reported first. In a grant chain (§5.5.2): a link revoked for certain, then a
+   link whose revocation is undecided (`E_GRANT_UNRESOLVED`), then the windows of the links
+   (`E_GRANT_EXPIRED`), then the depth bound [S5-FIX4/O] decided by principle (Inceptless
+   decision 2026-11-23 #3, stating the order both verifiers implement).
 6. *Result.* Rounds repeat until L, U, Lv and Uv are those of the round before. A round
    that does not end moves at least one declaration out of U \ L or one record out of
    Uv \ Lv, so there are at most one more round than declarations taking part and records
@@ -1135,12 +1172,14 @@ the records chosen. Every consistent state has all of L among its semantically v
 declarations and none outside U, all of Lv among its valid records and none outside Uv,
 and chooses for each key id one of the windows the key may take; so a signature that
 passes strictly passes in every consistent state, and the outcome accepts no record,
-signature, material, trust or window that a consistent state rejects. Where several states
+signature, material, trust or window that a consistent state of the same ladder world
+rejects (the ladder stays two-valued, see above). Where several states
 or none would be consistent, what the choice decides is not accepted. When L and U end
 equal, every key id taking part may take exactly one window and the outcome is the one
 consistent state, wherever a computation would start. The computation does not try
-choices: deciding whether exactly one choice is consistent is coNP-hard in the number of
-key ids taking part, and a context whose only consistent state can be found only by trying
+choices: no way is known to decide in polynomial time whether exactly one choice is
+consistent (the enumeration of S5-FIX2/W was exponential in the number of key ids taking
+part), and a context whose only consistent state can be found only by trying
 choices fails closed instead (vectors `key-lifecycle/window-hypothesis-consistent-state`,
 `key-lifecycle/window-unique-state-not-reached-from-no-window`,
 `key-lifecycle/window-unique-state-by-case-analysis-only`).
@@ -1536,8 +1575,9 @@ a non-digest identity dependency that cannot be decided (the only H0 case is the
 graph of the revocation-successor rule, §5.5.4), the condition is `unverifiable` with
 `N_REF_UNVERIFIABLE` where the rule does not give a more specific verdict. The
 digest-reference graph is acyclic, but key material, trust, governing windows, revocations
-and the negative reads of §5.3 are not references and can close a cycle through it, so
-their evaluation is not left to the implementation: §5.3 (S5-FIX3/W, S5-FIX3/N) and §9.5
+and the negative and positive reads of §5.3 are not references and can close a cycle through
+it, so their evaluation is not left to the implementation: §5.3 (S5-FIX3/W, S5-FIX3/N,
+S5-FIX4/P) and §9.5
 decide it, and their outcome does not depend on the order in which the records are judged.
 Any strategy that computes that outcome is conforming, for example dependency-ordered
 evaluation with memoisation where no such cycle exists; producing the same verdicts on the
@@ -2124,7 +2164,12 @@ decision 2026-11-10 #34; Q12).
 
 A `weave.key.revoked` record takes effect only if it is **itself valid** (the same
 principle as S10 for grant revocations). In particular, a revocation signed by a key that
-was already revoked does not take effect (T9):
+was already revoked does not take effect (T9). A revocation that §5.3 leaves undecided is
+not valid, so it takes no effect either: the ladder below stays two-valued in this
+revision, and the §5.3 guarantee (nothing accepted that a consistent state rejects) holds
+within each ladder world, not across a revocation whose validity is undecided (a known
+relaxation, left to S5-FIX3/X2) [S5-FIX4/T] decided by principle (Inceptless decision
+2026-11-23 #3):
 
 - When deciding whether a revocation record **R** is valid, evaluate its signatures against
   the key state produced by **prior** valid revocations, i.e. those ordered strictly before
@@ -2431,7 +2476,8 @@ members:
   `E_MANIFEST_UNSIGNED`; so is an absent attestation file (§11.1). If the array is non-empty
   but no entry is a verifiable signature by a declared required key, the manifest signature
   is `unverifiable`: `E_KEY_UNKNOWN`
-  when the failure is caused by an undeclared signature key, otherwise
+  when the failure is caused by an undeclared signature key, or by a key whose governing
+  window §5.3 leaves undecided at the manifest's instant (S5-FIX3/W, step 6), otherwise
   `E_SIG_UNVERIFIABLE` [Q13][S8②] decided (Inceptless decision 2026-11-11 #2; S8;
   2026-11-10 #34; Q13). **Every** `ed25519` entry is checked, not only one: when several
   `ed25519` entries are present, an entry whose key is not a required key makes the manifest
@@ -4455,18 +4501,36 @@ founder can overturn it. It applies decision 2026-11-19 #7 (10:20) ① as writte
 
 | ruling | topic | normative location |
 |---|---|---|
-| S5-FIX2/W | superseded by S5-FIX3/W (below). It tried every window choice in every ladder world (each key id taking part: no window or a window one of its structurally valid context declarations names), computed the world under each choice pass by pass until an outcome repeated, called a choice consistent when the world settled under it and each key id's first semantically valid declaration named the chosen window, took the one consistent choice when there was exactly one, and otherwise left undecided the declarations valid in some but not all of the relevant outcomes (with three fallbacks when none was consistent), reported `E_KEY_UNTRUSTED`; at most 4096 choices were tried (`WINDOW_CHOICE_LIMIT`). It departed from decision 2026-11-20 #19 ③ in four ways, recorded here as they were: the conclusion depended on the limit (vector `key-lifecycle/window-many-keys-decided-without-limit`, formerly `window-choice-limit-fails-closed`: every declaration `valid` at e63ef40 and under S5-FIX3/W, `unverifiable` under S5-FIX2/W only because 2^12 choices reached it); where several states were consistent it intersected declarations, which widened what restricting declarations decide (a container with two consistent states had both narrowing keys without a window, so signatures that each state rejects were `valid`: vector `key-lifecycle/window-swapped-two-states-notes-undecided`); "settles" and "oscillates" existed only because H1's inner computation was not monotone (rotation material checked without the key's window), so the two verifiers computed different outcomes under the same choice and agreed only through the fallbacks; and whether a declaration that can never be valid (an inverted window) took part changed the choice space and the undecided set (vector `key-lifecycle/window-inverted-declaration-takes-part`) | §5.3 (replaced) |
+| S5-FIX2/W | superseded by S5-FIX3/W (below). It tried every window choice in every ladder world (each key id taking part: no window or a window one of its structurally valid context declarations names), computed the world under each choice pass by pass until an outcome repeated, called a choice consistent when the world settled under it and each key id's first semantically valid declaration named the chosen window, took the one consistent choice when there was exactly one, and otherwise left undecided the declarations valid in some but not all of the relevant outcomes (with three fallbacks when none was consistent), reported `E_KEY_UNTRUSTED`; at most 4096 choices were tried (`WINDOW_CHOICE_LIMIT`). It departed from decision 2026-11-20 #19 ③ in four ways, recorded here as they were: the conclusion depended on the limit (vector `key-lifecycle/window-many-keys-decided-without-limit`, formerly `window-choice-limit-fails-closed`: every declaration `valid` at e63ef40 and under S5-FIX3/W, `unverifiable` under S5-FIX2/W only because its 2^14 choices exceeded the limit of 2^12 = 4096); where several states were consistent it intersected declarations, which widened what restricting declarations decide (a container with two consistent states had both narrowing keys without a window, so signatures that each state rejects were `valid`: vector `key-lifecycle/window-swapped-two-states-notes-undecided`); "settles" and "oscillates" existed only because H1's inner computation was not monotone (rotation material checked without the key's window), so the two verifiers computed different outcomes under the same choice and agreed only through the fallbacks; and whether a declaration that can never be valid (an inverted window) took part changed the choice space and the undecided set (vector `key-lifecycle/window-inverted-declaration-takes-part`) | §5.3 (replaced) |
 
 The following rows are fixed under Inceptless decision **2026-11-21 #3** (the third revision
-of the S5 round, after the narrow reviews of the second), **decided by principle**; the
-founder can overturn each on its own. The ladder of §9.5 is unchanged in this revision: a
-revocation that is not valid in the outcome of its world revokes nothing, also when §5.3
-leaves its validity undecided (the three-valued ladder is left to a later ruling).
+of the S5 round, after the narrow reviews of the second). The alternating fixed point
+(S5-FIX3/W, ① of the decision) and the negative reads joining it (S5-FIX3/N, ②) are
+**decided** (the founder chose them); the codes (`E_KEY_UNKNOWN` for an undecided
+signature, `E_DEPENDENCY_UNDECIDED`, `E_GRANT_UNRESOLVED` for an undecided grant
+revocation, ③) and the H1 corrections (family 1 and the material of a declaration failing
+steps (9) and (10), ④) are **decided by principle**; the founder can overturn each on its
+own. The ladder of §9.5 is unchanged in this revision: a revocation that is not valid in
+the outcome of its world revokes nothing, also when §5.3 leaves its validity undecided
+(the three-valued ladder is left to a later ruling), so the guarantees below hold within
+each ladder world.
 
 | ruling | topic | normative location |
 |---|---|---|
-| S5-FIX3/W | governing windows and semantic validity are decided together, in every ladder world, by an alternating fixed point instead of by trying window choices: a certain set L and a possible set U of declarations taking part start at none and all; the windows a key id may take are those of its declarations in U up to its first one in L, and no window when none is in L; one computation with every window check strict (inside every window the key may take) gives the next L, one with every window check lenient (inside one of them) gives the next U, until L and U repeat; the outcome is the last strict computation. A signature outside every window its key may take is `E_KEY_EXPIRED`; inside some but not all, it is `unverified` with `E_KEY_UNKNOWN` after the revocation effects (a manifest signature entry likewise: an invalid entry decides first, otherwise `E_KEY_UNKNOWN` and the record pipeline runs). The window check, and the class read where it can fail a record, apply to the key id whatever supplies its material, a rotation's included (directed-corpus family 1 of S5-FIX1/R), so every computation only adds facts and ends at its least fixed point in any order: nothing settles or oscillates, and no choice is enumerated, so there is no `WINDOW_CHOICE_LIMIT`. The outcome is never wider than any consistent state, signature by signature (it is the well-founded state of the window–validity interaction); when L and U end equal it is the one consistent state. Where the only consistent state can be found only by trying choices — deciding that exactly one is consistent is coNP-hard — it fails closed (vectors `key-lifecycle/window-hypothesis-consistent-state`, `key-lifecycle/window-unique-state-not-reached-from-no-window`, `key-lifecycle/window-unique-state-by-case-analysis-only`). Whether a declaration that can never be semantically valid takes part does not change the outcome. A declaration that fails any check, steps (9) and (10) of §14.5 included, supplies no material | §5.3, §9.4, registry |
-| S5-FIX3/N | a check that fails a record because another record of the context is valid — a consent revocation (§8.6) or a grant revocation (§9.6), which takes effect only when valid, and a check a reference makes only when its target is `found` (`E_REF_KIND_MISMATCH`, `E_LABEL_DOWNGRADE`, the cited consent) — reads validity that is computed in the same passes. S5-FIX3/W holds these negative reads fixed within each computation, as it does the windows: a certain and a possible set of records start at none and at the records valid when no negative read finds any record valid; the strict computation reads the possible ones (a record that only a possible, not certain, one fails is unverifiable: `E_GRANT_UNRESOLVED` for a grant, `E_DEPENDENCY_UNDECIDED` otherwise, after every certain failure of the same step), the lenient computation the certain ones only, and the records valid in the two computations are the next sets. Before, every pass read them from the pass before, which can cycle without any window, through key material, though the digest-reference graph itself is acyclic (§6.4): a declaration that cites a consent withdrawn by a revocation signed by the declared key, or that claims a wrong kind for a record signed by the declared key (vectors `key-lifecycle/negative-read-consent-cycle-undecided`, `key-lifecycle/negative-read-kind-claim-cycle-undecided`), ended in a phase of the cycle: at e63ef40 x was `E_CONSENT_REVOKED` in both verifiers, and on the kind-claim cycle the two verifiers stopped in different phases (H1 x `E_REF_KIND_MISMATCH`, the Python verifier x `valid`); at e972c76 H1 still stopped in a phase, and only the Python verifier failed both closed, through the "oscillates whatever the windows" alternative of S5-FIX2/W, which S5-FIX3/W removes. §6.4 no longer leaves the evaluation strategy of such cycles to the implementation | §5.3, §6.4, registry |
+| S5-FIX3/W | governing windows and semantic validity are decided together, in every ladder world, by an alternating fixed point instead of by trying window choices: a certain set L and a possible set U of declarations taking part start at none and all; the windows a key id may take are those of its declarations in U up to its first one in L, and no window when none is in L; one computation with every window check strict (inside every window the key may take) gives the next L, one with every window check lenient (inside one of them) gives the next U, until L and U repeat; the outcome is the last strict computation. A signature outside every window its key may take is `E_KEY_EXPIRED`; inside some but not all, it is `unverified` with `E_KEY_UNKNOWN` after the revocation effects (a manifest signature entry likewise: an invalid entry decides first, otherwise `E_KEY_UNKNOWN` and the record pipeline runs). The window check, and the class read where it can fail a record, apply to the key id whatever supplies its material, a rotation's included (directed-corpus family 1 of S5-FIX1/R), so every computation only adds facts and ends at its least fixed point in any order: nothing settles or oscillates, and no choice is enumerated, so there is no `WINDOW_CHOICE_LIMIT`. The outcome is never wider than any consistent state of the same ladder world, signature by signature (it is the well-founded state of the window–validity interaction; the ladder stays two-valued, so a key revocation the computation leaves undecided revokes nothing); when L and U end equal it is the one consistent state. Where the only consistent state can be found only by trying choices — no polynomial way to decide that exactly one is consistent is known, and the S5-FIX2/W enumeration was exponential — it fails closed (vectors `key-lifecycle/window-hypothesis-consistent-state`, `key-lifecycle/window-unique-state-not-reached-from-no-window`, `key-lifecycle/window-unique-state-by-case-analysis-only`). Whether a declaration that can never be semantically valid takes part does not change the outcome. A declaration that fails any check other than the §14.1 structural group, steps (9) and (10) of §14.5 included, is not semantically valid: it governs no window, establishes no trust and supplies no material for the signatures on other records; it still supplies the material of "Material for a signature check" (§5.3) — a cosignature on another declaration, the manifest signature, the previous manifest signature, an owner — when its signatures other than its subject key's pass (vectors `key-lifecycle/step9-failed-declaration-signs-manifest`, `key-lifecycle/step10-failed-declaration-signs-manifest`, `key-lifecycle/step9-failed-declaration-cosigns`; the sentence of S5-FIX3 that it supplies no material at all is corrected by S5-FIX4). Seven main vectors change their expectation under this row, each decision 2026-11-21 #3 ①, open to reversal: `key-lifecycle/window-hypothesis-consistent-state` (`valid` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-unique-state-not-reached-from-no-window` (f1-1 `invalid` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-two-consistent-states-fail-closed` (every record `invalid` → `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/undecided-declaration-with-trusted-cosigner` (the trusted declaration `valid` and decl-f4 `E_KEY_UNTRUSTED` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-oscillation-fails-closed` and `key-lifecycle/window-oscillation-key-without-choice-kept` (decl-f1-1 `E_KEY_UNTRUSTED` → `E_KEY_UNKNOWN`); `key-lifecycle/window-many-keys-decided-without-limit`, formerly `window-choice-limit-fails-closed` (fourteen declarations `unverifiable` `E_KEY_UNTRUSTED` → `valid`, as at e63ef40) | §5.3, §9.4, registry |
+| S5-FIX3/N | a check that fails a record because another record of the context is valid — a consent revocation (§8.6) or a grant revocation (§9.6), which takes effect only when valid, and a check a reference makes only when its target is `found` (`E_REF_KIND_MISMATCH`, `E_LABEL_DOWNGRADE`, the cited consent) — reads validity that is computed in the same passes. S5-FIX3/W holds these negative reads fixed within each computation, as it does the windows: a certain and a possible set of records start at none and at the records valid when no negative read finds any record valid; the strict computation reads the possible ones (a record that only a possible, not certain, one fails is unverifiable: `E_GRANT_UNRESOLVED` for a grant, `E_DEPENDENCY_UNDECIDED` otherwise, in the order §5.3 step 5 states), the lenient computation the certain ones only, and the records valid in the two computations are the next sets. Before, every pass read them from the pass before, which can cycle without any window, through key material, though the digest-reference graph itself is acyclic (§6.4): a declaration that cites a consent withdrawn by a revocation signed by the declared key, or that claims a wrong kind for a record signed by the declared key (vectors `key-lifecycle/negative-read-consent-cycle-undecided`, `key-lifecycle/negative-read-kind-claim-cycle-undecided`), ended in a phase of the cycle: at e63ef40 x was `E_CONSENT_REVOKED` in both verifiers, and on the kind-claim cycle the two verifiers stopped in different phases (H1 x `E_REF_KIND_MISMATCH`, the Python verifier x `valid`); at e972c76 H1 still stopped in a phase, and only the Python verifier failed both closed, through the "oscillates whatever the windows" alternative of S5-FIX2/W, which S5-FIX3/W removes. §6.4 no longer leaves the evaluation strategy of such cycles to the implementation | §5.3, §6.4, registry |
+
+The following rows are fixed under Inceptless decision **2026-11-23 #3** (the fourth
+revision of the S5 round, after the narrow reviews of the third), **decided by
+principle**; the founder can overturn each on its own. S5-FIX4/P is not a new rule: it is
+the part of S5-FIX3/N (decision 2026-11-21 #3 ②) that S5-FIX3 left out.
+
+| ruling | topic | normative location |
+|---|---|---|
+| S5-FIX4/P | a check that passes only when another record is valid — the `revokes` target of a consent revocation and of a grant revocation, and the rotation through which a grant revocation's signer is an authorised successor of the granter — reads that record in the computation itself; when the strict computation does not find it valid but it is in Uv (for a rotation: it supplies its facts in the lenient computation), the record judged is `unverifiable`, `E_DEPENDENCY_UNDECIDED` for a consent revocation and `E_GRANT_UNRESOLVED` for a grant revocation, instead of `invalid` (`E_CONSENT_REVOKE_REF`, `E_GRANT_REVOKE_REF`, `E_GRANT_REVOKE_SIGNER`), which both verifiers reported at S5-FIX3 although a consistent state had the record valid (vectors `key-lifecycle/positive-read-consent-revocation-target-undecided`, `key-lifecycle/positive-read-grant-revocation-target-undecided`, `key-lifecycle/positive-read-grant-revocation-successor-undecided`). A target that is not the kind the check requires, or that the kind claim contradicts, fails for certain. The other checks that pass only when another record is valid were already unverifiable when it is undecided (a parent grant, a cited authorisation, an erasure's authorising grant), only add a notice (a label consent, a derivation input) or are decided by S5-FIX3/W (material, trust, windows); the signer class of a key revocation stays with the two-valued ladder | §5.3 step 5, registry |
+| S5-FIX4/O | the order in which an undecided read is reported: in step (7) at the check that makes it, before the later checks that read the same record; in steps (9) and (10) after every other check of the step; in a grant chain a certainly revoked link, then an undecided revocation, then the windows, then the depth bound. It replaces S5-FIX3's "every check that fails for certain is made before an undecided one", which the grant-chain order contradicted (`E_GRANT_EXPIRED` holds whatever the undecided records are, yet comes after an undecided revocation). No outcome changes | §5.3 step 5 |
+| S5-FIX4/T | text: the §5.3 guarantee (nothing accepted that a consistent state rejects) is stated per world of the §9.5 ladder, which stays two-valued, in §5.3, §9.5 and the S5-FIX3/W row; the S5-FIX3/W row says what a declaration failing steps (9) or (10) still supplies, as §5.3 "Material for a signature check" and both verifiers do, and lists the seven vectors whose expectation S5-FIX3 changed; the complexity remark no longer claims a hardness result that this document does not prove; §11.3 names the undecided window as a cause of `E_KEY_UNKNOWN`; §0.3 records why the third revision of S5 opened registry revision 9; the S5-FIX2/W row gives the choice count of `window-many-keys-decided-without-limit` (2^14, above the limit of 4096) | §0.3, §5.3, §9.5, §11.3, A.1 |
+| S5-FIX4/H | H1 scope: the H1 changes of S5-FIX3 outside its rulings are reverted to the e63ef40 behaviour of H1, as decision 2026-11-23 #3 ② asks: the comparison of a declaration's or rotation's `actor.key` with its body key (`E_ENV_ACTOR_KEY`; H1 reports `E_ENV_ACTOR` for a declaration, as before), the split of the kind body check into a schema check (6) and the kind's context-free rules (7) (H1 reports those rules at (6) again), the reading of a `null` or non-string `old_public_key`, the context of a container (record files of `records/` that the manifest does not list are part of it only when they parse), the cross-class rotation of §9.2 rule 4 (H1 reports `E_ACTOR_KEY_TYPE_MISMATCH` again, the class being the governing one, S5-FIX3 M2) and the scope of the §5.1 class comparison for a signing key other than `actor.key` (kinds without signer rules of their own only). These stay divergences of the reference verifier and H1 that a later round settles (families 2, 4 and 5 of decision 2026-11-20 #1 ③ and their neighbours). One change is kept: H1 verifies the `--keys` records by themselves before the target, as the reference verifier does; no vector report depends on it, and without it the step-by-step comparison of the two verifiers (`HYPHAWEAVE_PROBE`) differs on most vectors (711 of the 862 of S5-FIX3) | none (H1 only) |
 
 ### A.2 PROVISIONAL implementation shapes
 

@@ -6,10 +6,97 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## S5-FIX4: the fourth revision of the S5 round — 2026-11-23 — DRAFT, UNRELEASED
+
+Decision 2026-11-23 #3 (**decided by principle**; the founder can overturn each part). The
+narrow reviews of S5-FIX3 found that a check that passes only when another record is valid
+failed for certain while that record was undecided, so the outcome was narrower than a
+consistent state allows on that record and wider than one on the records it fails; that
+H1 had changed outside S5-FIX3's rulings; and that appendix A and this changelog said a
+declaration failing steps (9) or (10) supplies no material, against §5.3 and both
+verifiers. The `format` identifier is unchanged and the registry stays at revision 9 (no new
+code). No conclusion of the frozen candidate set changes; no main-vector expectation
+changes.
+
+### Wire-visible changes
+
+- **Positive reads through the fixed reads (§5.3 step 5; S5-FIX4/P, completing
+  S5-FIX3/N).** The `revokes` target of a consent revocation and of a grant revocation, and
+  the rotation through which a grant revocation's signer is an authorised successor of the
+  granter, are read in the computation itself; when the strict computation does not find
+  that record valid but it is in the possible set (a rotation: it supplies its facts in the
+  lenient computation), the revocation is `unverifiable`: `E_DEPENDENCY_UNDECIDED` for a
+  consent revocation, `E_GRANT_UNRESOLVED` for a grant revocation, instead of
+  `E_CONSENT_REVOKE_REF`, `E_GRANT_REVOKE_REF` or `E_GRANT_REVOKE_SIGNER`. A target that is
+  not the required kind, or that the kind claim contradicts, still fails for certain.
+  **Both verifiers changed**, at the same three call sites. The inventory of every check
+  that passes only when another record is valid, and why the others need no change, is in
+  §5.3 step 5 and appendix A (S5-FIX4/P).
+- **Order of an undecided read (§5.3 step 5; S5-FIX4/O).** Stated as both verifiers
+  implement it; S5-FIX3's "every check that fails for certain is made first" contradicted
+  the grant-chain order. No outcome changes.
+
+### H1 (no wire change; decision 2026-11-23 #3 ②)
+
+- The H1 changes of S5-FIX3 outside its rulings are reverted to H1's e63ef40 behaviour:
+  the `actor.key` / body key comparison of a declaration and a rotation
+  (`E_ENV_ACTOR_KEY`; a declaration is `E_ENV_ACTOR` again, at check (6)); the split of the
+  kind body check into a schema check (6) and the kind's context-free rules (7) (the rules
+  are checked at (6) again; `kinds.rs` is e63ef40's); a `null` or non-string
+  `old_public_key` (`E_KEY_ROTATION_KEYS` again, before the signatures); the container
+  context (an unlisted record file of `records/` takes part only when it parses); the
+  cross-class rotation of §9.2 rule 4 (`E_ACTOR_KEY_TYPE_MISMATCH` again, with the
+  governing class of S5-FIX3 M2); and the §5.1 class comparison of a signing key other than
+  `actor.key`, which applies again to the kinds without signer rules of their own only.
+  These stay divergences between H1 and the reference verifier that a later round settles
+  (families 2, 4 and 5 of decision 2026-11-20 #1 ③ and their neighbours). With every one
+  of them reverted, both verifiers still agree on all 872 vectors (report bytes identical,
+  frozen set included), so none of them was needed for an S5-FIX3 vector.
+- Kept, as required by the step-by-step comparison of the two verifiers: H1 verifies the
+  `--keys` records by themselves before the target, as the reference verifier does. No
+  vector report depends on it (gate 3 byte-identical with and without it); without it the
+  `HYPHAWEAVE_PROBE` lines of the two verifiers differ on 711 of the 862 vectors of S5-FIX3
+  and on every container of the review corpus `specials` (53 of 53), because the reference
+  verifier's keyset-alone computation has no counterpart.
+
+### Wording (S5-FIX4/T)
+
+- Appendix A's S5-FIX3/W row and the S5-FIX3 entry below say what a declaration failing
+  steps (9) or (10) still supplies, as §5.3 "Material for a signature check" does (review
+  A medium 3, review B medium 2); the row lists all seven vectors whose expectation
+  S5-FIX3 changed, each "decision 2026-11-21 #3 ①, open to reversal" (review B medium 1).
+- The provenance of S5-FIX3 is split: ① and ② decided, ③ and ④ decided by principle
+  (review B low 1), in §5.3, appendix A, the registry, this changelog and the notes of the
+  S5-FIX3 vectors.
+- The §5.3 guarantee is stated per world of the §9.5 ladder, which stays two-valued, in
+  §5.3, §9.5 and appendix A (review A low 1, review B low 3); the complexity remark no
+  longer claims an unproven hardness result (review B low 7); §11.3 names the undecided
+  window as a cause of `E_KEY_UNKNOWN` (review B low 6); §0.3 says why the third revision
+  of S5 opened registry revision 9 (review B low 5); the S5-FIX2/W row gives the choice
+  count 2^14 of `window-many-keys-decided-without-limit` (review B low 4).
+
+### Vectors, tests and gates
+
+- **Vectors** (862 → 872), all new, no expectation changed: the positive reads
+  (`positive-read-consent-revocation-target-undecided`,
+  `positive-read-grant-revocation-target-undecided` — review A's minimal repros m1, m2 —
+  and `positive-read-grant-revocation-successor-undecided`); a declaration failing step
+  (9) or (10) that still supplies material (`step9-failed-declaration-signs-manifest`,
+  `step10-failed-declaration-signs-manifest`, `step9-failed-declaration-cosigns`, review A
+  mat910); and the equal-time order of the declarations a window is resolved from
+  (`equal-time-windows-earlier-digest-names-none`, `-names-t1`, `-names-t1-later-t4`,
+  `-names-t4-later-t1`, review A tiewin: reversing the digest order at the window call
+  site alone was killed by no vector, review A medium 4).
+- **Ablation catalogue**: five S5-FIX4 entries, one per call site (the three positive reads,
+  the possible rotations, the window tie order), `exact_pinned`; the new vectors are also
+  killed by eleven exact-pinned S5-FIX1 and S5-FIX3 entries, whose pinned sets are measured
+  and extended (none lost a vector).
+
 ## S5-FIX3: the third revision of the S5 round — 2026-11-21 — DRAFT, UNRELEASED
 
-Decision 2026-11-21 #3 (rulings S5-FIX3/W and S5-FIX3/N are **decided by principle**; the
-founder can overturn each). The narrow reviews of S5-FIX2 found that trying window choices
+Decision 2026-11-21 #3 (the alternating fixed point S5-FIX3/W and the negative reads
+S5-FIX3/N are **decided**, ① and ② of the decision; their codes and the H1 corrections, ③
+and ④, are **decided by principle**; the founder can overturn each). The narrow reviews of S5-FIX2 found that trying window choices
 did not give what decision 2026-11-20 #19 ③ asks: the conclusion depended on the choice
 limit, intersecting declarations across consistent states widened what restricting
 declarations decide, the "settles / oscillates" tiers existed only because H1's inner
@@ -44,9 +131,13 @@ change (below).
 - **H1 family 1 fixed (S5-FIX1/R tail).** A signature verified against a rotation's
   material is checked against its key id's windows (M1), and the class read where it can
   fail a record is the governing class, never the rotation's `actor.type` (M2). A
-  declaration that fails steps (9) or (10) supplies no material in H1 either. H1 also
-  reports a declared `actor.key` that differs from `body.key` as `E_ENV_ACTOR_KEY`, as the
-  reference verifier does.
+  declaration that fails steps (9) or (10) is not semantically valid in H1 either: it
+  governs no window, establishes no trust and supplies no material for the signatures on
+  other records, while it still supplies the material of §5.3 "Material for a signature
+  check" (a cosignature, the manifest signatures, an owner), as in the reference verifier
+  (this sentence said "supplies no material"; corrected by S5-FIX4). H1 also reported a
+  declared `actor.key` that differs from `body.key` as `E_ENV_ACTOR_KEY`, as the reference
+  verifier does; S5-FIX4 reverts that and the other H1 changes outside the rulings.
 - **Wording.** §9.4 states the undecided window check; §9.4's compromise case points keyset
   records to S5-FIX1/X (review B low 2); §9.3 and appendix A give the provenance of the
   `retired` / `other` half of S5-FIX1/R as an extension of decision ⑤ by principle (review

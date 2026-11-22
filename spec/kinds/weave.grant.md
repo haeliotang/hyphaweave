@@ -160,7 +160,12 @@ digest (`E_GRANT_REVOKE_REF`). The revocation MUST be signed by:
   revocation is invalid).
 
 Otherwise `E_GRANT_REVOKE_SIGNER` (invalid). A revoker key with no declaration in context
-makes the revocation `unverifiable` (`E_KEY_UNKNOWN`), not invalid. No arbitrary
+makes the revocation `unverifiable` (`E_KEY_UNKNOWN`), not invalid. A `revokes` target that
+is an authorising grant whose validity the parent specification §5.3 leaves undecided, and
+a signer that is an authorised successor only through a rotation whose validity §5.3
+leaves undecided, make the revocation `unverifiable` (`E_GRANT_UNRESOLVED`), not invalid
+(parent specification §5.3 step 5) [S5-FIX4/P] decided by principle (Inceptless decision
+2026-11-23 #3). No arbitrary
 human/organization key may revoke someone else's grant [Q10/M-5] decided (Inceptless
 decision 2026-11-10 #34; Q10).
 
