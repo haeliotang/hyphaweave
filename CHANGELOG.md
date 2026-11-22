@@ -57,6 +57,13 @@ change (below).
 - The Python Ed25519 memo is keyed by the SHA-256 digest of the message instead of the
   message, so it keeps no record or manifest content and is bounded in bytes (review B
   low 5).
+- The Python verifier orders the declarations that govern a key's class by the loaded
+  record digest, as it already did for the windows (and as the Rust verifier does): a
+  record not yet judged in a pass has no digest of its own, so the order of two
+  declarations sharing a `recorded_at` depended on which one the pass had reached. In the
+  shipped Jacobi pass every record is reset at once and the records load in digest order,
+  so no conclusion changes; the §6.4 Gauss–Seidel perturbation exposed it (a pass lost a
+  positive fact on two vectors).
 
 ### Vectors, tests and gates
 

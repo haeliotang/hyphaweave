@@ -687,7 +687,11 @@ def _structural_declaration_class(
     key_id = body.get("key")
     if not isinstance(key_id, str):
         return None
-    digest = view.digest or ""
+    # The order uses the loaded record's digest, as in
+    # :func:`_structural_declaration_window`: a view that is not attempted yet
+    # in this pass has none of its own, and class governance must not depend
+    # on which records a pass has reached (S5-FIX3, perturbation GS).
+    digest = view.loaded.digest or ""
     order = (timestamp_sort_key(envelope.recorded_at), digest)
     return key_id, key_type, order, digest
 

@@ -652,3 +652,40 @@ def test_conflicting_keyset_declarations_are_usage_error(tmp_path) -> None:
     keyset, usage_error = _keyset_with_conflicting_declaration(tmp_path)
     with pytest.raises(usage_error):
         verifier.load_keyset_directory(keyset)
+
+
+def test_governing_class_order_does_not_depend_on_attempted_views() -> None:
+    """S5-FIX3 (perturbation GS): class governance orders by the loaded record digest.
+
+    Two context declarations of one key id share a ``recorded_at``; the one with
+    the smaller record digest governs the class (§5.3). A view not attempted yet
+    in a pass has no digest of its own, so the order must not read it: here the
+    views are registered against digest order and none is attempted, and the
+    organization declaration (the smaller digest) still governs.
+    """
+    import pathlib
+
+    from hyphaweave_verify import verifier
+
+    case = (
+        pathlib.Path(__file__).resolve().parents[3]
+        / "vectors"
+        / "key-lifecycle"
+        / "equal-time-declaration-digest-order-organization-first"
+        / "container"
+        / "records"
+    )
+    loaded = [
+        verifier.load_record_bytes(path.read_bytes(), source="container")
+        for path in sorted(case.glob("*.json"))
+    ]
+    facts = [verifier._structural_declaration_class(verifier.RecordView(loaded=r)) for r in loaded]
+    declared = sorted(
+        (fact for fact in facts if fact is not None), key=lambda fact: fact[2]
+    )
+    assert [fact[1] for fact in declared] == ["organization", "human"]
+    context = verifier.Context(verified_timestamps=(), timestamp_evidence_present=False)
+    for record in sorted(loaded, key=lambda record: record.digest or "", reverse=True):
+        context.register(verifier.RecordView(loaded=record))
+    context.rebuild()
+    assert context.governing_class(declared[0][0], "") == "organization"
