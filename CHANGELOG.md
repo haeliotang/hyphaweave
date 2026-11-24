@@ -6,6 +6,38 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## S5-FIX6: wording of the fourth revision of the S5 round — 2026-11-25 — DRAFT, UNRELEASED
+
+Decision 2026-11-25 #1 (**decided by principle**; the founder can overturn it). The narrow
+reviews of S5-FIX4 found no behaviour to change and asked for wording only; S5-FIX5 changed
+the gate tools outside this repository and no file in it. No outcome, expectation, vector
+input, frozen file or verifier changes; the registry stays at revision 9.
+
+### Wording
+
+- §8.6 and §5.5.4 now say what §5.3 step 5 says: a `revokes` target, or the rotation that
+  makes a grant revocation's signer an authorised successor, that §5.3 leaves undecided
+  gives `E_DEPENDENCY_UNDECIDED` or `E_GRANT_UNRESOLVED` (unverifiable), not
+  `E_CONSENT_REVOKE_REF`, `E_GRANT_REVOKE_REF` or `E_GRANT_REVOKE_SIGNER`; the registry rows
+  of those three codes point to S5-FIX4/P (review B medium 1).
+- §5.3 step 5 and the S5-FIX4/P row list a grant revocation target that is not an
+  authorising grant (`action` other than `grant`) among the certain failures (review B low
+  4), and state that the two `revokes` checks give `unverifiable` for a target in Uv whose
+  strict verdict is `invalid`, where a parent grant, a cited authorisation or an erasure's
+  authorising grant gives a certain code; this is more conservative only and stays as both
+  verifiers implement it (review A low 2).
+- §14.5 names the undecided-read outcome of §5.3 step 5 among the outcomes reported before
+  a deferred §4.4 step 5 result (review B low 5).
+- Appendix A: the S5-FIX3/W row gives the whole old expectation of
+  `window-unique-state-not-reached-from-no-window` (decl-f1-0 and decl-f2-0 `valid`,
+  decl-f1-1 `invalid`; review B low 6) and, as this changelog's S5-FIX3 entry, says a
+  declaration failing steps (9) or (10) supplies no material for the signatures on records
+  of another kind or on rotations (review B low 3); the S5-FIX4/H row and the S5-FIX4 entry
+  below say that the kept `--keys` computation only aligns the probe lines (review B low 1).
+- The S5-FIX3 entry below marks its "a certain failure of the same step is reported first"
+  as replaced by S5-FIX4/O (review B low 2).
+- `vectors/README.md` counts the 872 vectors of S5-FIX4 (review B medium 3).
+
 ## S5-FIX4: the fourth revision of the S5 round — 2026-11-23 — DRAFT, UNRELEASED
 
 Decision 2026-11-23 #3 (**decided by principle**; the founder can overturn each part). The
@@ -52,12 +84,15 @@ changes.
   (families 2, 4 and 5 of decision 2026-11-20 #1 ③ and their neighbours). With every one
   of them reverted, both verifiers still agree on all 872 vectors (report bytes identical,
   frozen set included), so none of them was needed for an S5-FIX3 vector.
-- Kept, as required by the step-by-step comparison of the two verifiers: H1 verifies the
-  `--keys` records by themselves before the target, as the reference verifier does. No
-  vector report depends on it (gate 3 byte-identical with and without it); without it the
-  `HYPHAWEAVE_PROBE` lines of the two verifiers differ on 711 of the 862 vectors of S5-FIX3
-  and on every container of the review corpus `specials` (53 of 53), because the reference
-  verifier's keyset-alone computation has no counterpart.
+- Kept, only so that the step-by-step probe lines of the two verifiers match, not for any
+  report: H1 computes the outcome of the `--keys` records by themselves before the target,
+  as the reference verifier does, and discards it (the structural checks of the keyset were
+  already made at e63ef40). No report depends on it (gate 3 byte-identical with and without
+  it); without it the `HYPHAWEAVE_PROBE` lines of the two verifiers differ on 711 of the 862
+  vectors of S5-FIX3 and on every container of the review corpus `specials` (53 of 53),
+  because the reference verifier's keyset-alone computation has no counterpart (measured
+  at S5-FIX4). Keeping it for probe alignment is accepted by principle (decision
+  2026-11-25 #1 ③; wording corrected by S5-FIX6, review B low 1 of S5-FIX4).
 
 ### Wording (S5-FIX4/T)
 
@@ -126,14 +161,15 @@ change (below).
   pass before: the strict computation reads the possible ones, the lenient computation the
   certain ones. A record that only an undecided record fails is `unverifiable`
   `E_DEPENDENCY_UNDECIDED` (new code) or, for a grant revocation, `E_GRANT_UNRESOLVED`; a
-  certain failure of the same step is reported first. §6.4 no longer lets any terminating
+  certain failure of the same step is reported first (replaced by the order of §5.3 step 5,
+  S5-FIX4/O). §6.4 no longer lets any terminating
   strategy decide such cycles: matching the vectors is necessary, not sufficient.
 - **H1 family 1 fixed (S5-FIX1/R tail).** A signature verified against a rotation's
   material is checked against its key id's windows (M1), and the class read where it can
   fail a record is the governing class, never the rotation's `actor.type` (M2). A
   declaration that fails steps (9) or (10) is not semantically valid in H1 either: it
   governs no window, establishes no trust and supplies no material for the signatures on
-  other records, while it still supplies the material of §5.3 "Material for a signature
+  records of another kind or on rotations, while it still supplies the material of §5.3 "Material for a signature
   check" (a cosignature, the manifest signatures, an owner), as in the reference verifier
   (this sentence said "supplies no material"; corrected by S5-FIX4). H1 also reported a
   declared `actor.key` that differs from `body.key` as `E_ENV_ACTOR_KEY`, as the reference
