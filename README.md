@@ -44,9 +44,12 @@ Read this before using anything in this repository:
   which both verifiers now implement (the Rust follow-ups H1-S2 to H1-S5, decisions
   2026-11-15 #20 and 2026-11-16 #10, #13 and #14), and the S3 round on blob error codes
   (decision 2026-11-16 #44) with its revisions S3-FIX1 and S3-FIX2 (decisions 2026-11-17
-  #5 and 2026-11-18 #2 and #3), and the S4 round on two disagreements in the signature
-  layer (decision 2026-11-18 #4): each passes all 815 main vectors and the
-  202 candidate regression vectors, and their reports are byte-identical on every case (the
+  #5 and 2026-11-18 #2 and #3), the S4 round on two disagreements in the signature
+  layer (decision 2026-11-18 #4) and the S5 round on the revocation layer and the zip
+  symbolic link (decision 2026-11-18 #20) with its revisions S5-FIX1 (decision 2026-11-19
+  #7 (10:20)), S5-FIX2 (decision 2026-11-20 #10), S5-FIX3 (decision 2026-11-21 #3) and
+  S5-FIX4 (decision 2026-11-23 #3): each passes all 872 main vectors and
+  the 202 candidate regression vectors, and their reports are byte-identical on every case (the
   gate-3 allow list is empty). Passing the same vectors is necessary but not sufficient
   evidence that the format is implementable from the text alone.
 - **Public, still draft.** The repository is public now, but that does not make
@@ -65,8 +68,8 @@ Read this before using anything in this repository:
   (decision 2026-11-15 #8) with its revisions S2-FIX1 to S2-FIX6 and the supplement
   S2-FIX2b (decisions 2026-11-15 #18, #22 and #32, and 2026-11-16 #1, #4, #9 and #13),
   and the S3 round on blob error codes with its revisions S3-FIX1 and S3-FIX2 (decisions
-  2026-11-16 #44, 2026-11-17 #5 and 2026-11-18 #2 and #3), and the S4 round (decision
-  2026-11-18 #4). Independent reviews found
+  2026-11-16 #44, 2026-11-17 #5 and 2026-11-18 #2 and #3), the S4 round (decision
+  2026-11-18 #4) and the S5 round (decision 2026-11-18 #20). Independent reviews found
   wire-semantics
   defects, and the revisions changed the format rules, the error-code registry,
   the trust-root model, the resource limits, the verifier and the vectors.
@@ -88,7 +91,13 @@ Read this before using anything in this repository:
   disagreements in the signature layer that the differential fuzz found: which
   declarations make a key "declared human" for `N_NO_HUMAN_SIGNATURE` (the reference
   verifier changed), and a revocation whose outcome in the Rust verifier depended on the
-  order in which it computed the key state. The regression set is a **candidate**
+  order in which it computed the key state. The S5 round closed the older disagreements
+  in the revocation layer: a container revocation now reaches the signatures of keyset
+  declarations in the reference verifier, the Rust verifier decides the revocations in
+  `(recorded_at, record digest)` order, each against the key state of the revocations
+  before it, and builds trust and windows only from declarations that pass §9.4, and both
+  verifiers read a zip entry whose Unix mode is a symbolic link as one whatever host made
+  it. The regression set is a **candidate**
   (`vectors/frozen/v0.1-candidate/`); official freeze begins only after J1/J2
   acceptance. See [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -47,6 +47,10 @@ pub struct VerifyOptions {
     /// Raw bytes of the local keyset input (`--keys <dir>`): the top-level
     /// `*.json` records of that directory, in sorted file-name order.
     pub keyset: Vec<Vec<u8>>,
+    /// A keyset directory was supplied (`--keys`), possibly empty: its records
+    /// are then verified by themselves before the target, as the Python
+    /// verifier does when it loads `--keys`.
+    pub keyset_supplied: bool,
     /// L2 trust anchors (`--tsa-trust <pem>`): the file contents (PEM or DER).
     pub tsa_trust: Vec<Vec<u8>>,
     /// Optional previous container (`--previous <dir|zip>`).

@@ -15,8 +15,9 @@ Mutation classes (the H1 review A classes): bitflip, member_delete,
 member_dup, number, base64, time, refs, sigs, container, zip.
 
 Output: one JSON line per mutant in `--out` (class, case, seed, both
-conclusions and exit codes, whether the normalized report bytes are equal),
-and a summary on standard output.
+conclusions and exit codes, the per-record and container conclusions, whether
+they agree record by record (`same_records`), whether the normalized report
+bytes are equal), and a summary on standard output.
 
 Exit status: 1 when any mutant's conclusions differ (verdict, error codes,
 notices or exit code of the two runs), 0 otherwise. Report-detail differences
@@ -540,17 +541,32 @@ def conclusion(stdout: bytes) -> dict | None:
         return None
     if not isinstance(report, dict):
         return None
-    errors = set(report.get("container", {}).get("errors", []) if isinstance(report.get("container"), dict) else [])
-    notices = set(report.get("container", {}).get("notices", []) if isinstance(report.get("container"), dict) else [])
+    container = report.get("container") if isinstance(report.get("container"), dict) else {}
+    errors = set(container.get("errors", []))
+    notices = set(container.get("notices", []))
+    records = []
     for record in report.get("records", []):
         errors.update(record.get("errors", []))
         notices.update(record.get("notices", []))
+        if isinstance(record, dict):
+            records.append(
+                [
+                    str(record.get("id")),
+                    record.get("verdict"),
+                    sorted(record.get("errors", [])),
+                    sorted(record.get("notices", [])),
+                ]
+            )
     report.pop("verifier", None)
     return {
         "verdict": report.get("verdict"),
         "errors": sorted(errors),
         "notices": sorted(notices),
         "limitations": report.get("limitations"),
+        # Per record and for the container itself (S5-FIX2, review A low 1): the
+        # union above can hide an error that moved from one record to another.
+        "container": [sorted(container.get("errors", [])), sorted(container.get("notices", []))],
+        "records": sorted(records),
         "normalized": json.dumps(report, sort_keys=True),
     }
 
@@ -628,6 +644,11 @@ def run_both(case: dict, klass: str, seed: int, rust: Path, python: list[str], t
             == (python_c["verdict"], python_c["errors"], python_c["notices"])
             and results["rust"]["exit"] == results["python"]["exit"]
         )
+        same_records = (
+            same_conclusion
+            and rust_c["container"] == python_c["container"]
+            and rust_c["records"] == python_c["records"]
+        )
         same_bytes = rust_c is not None and python_c is not None and rust_c["normalized"] == python_c["normalized"]
         return {
             "case": case["id"],
@@ -639,6 +660,7 @@ def run_both(case: dict, klass: str, seed: int, rust: Path, python: list[str], t
             "python": {key: value for key, value in results["python"].items() if key != "conclusion"}
             | {"conclusion": {k: v for k, v in (python_c or {}).items() if k != "normalized"}},
             "same_conclusion": same_conclusion,
+            "same_records": same_records,
             "same_bytes": same_bytes,
         }
 
@@ -668,7 +690,7 @@ def main() -> int:
             plan.append((case, klass, master.randrange(1 << 62)))
             produced += 1
     python_command = options.python.split()
-    totals = {"mutants": 0, "same_conclusion": 0, "same_bytes": 0, "skipped": 0}
+    totals = {"mutants": 0, "same_conclusion": 0, "same_records": 0, "same_bytes": 0, "skipped": 0}
     with options.out.open("w", encoding="utf-8") as out, concurrent.futures.ThreadPoolExecutor(
         max_workers=max(1, min(options.jobs, 2))
     ) as pool:
@@ -683,6 +705,7 @@ def main() -> int:
                 continue
             totals["mutants"] += 1
             totals["same_conclusion"] += int(result["same_conclusion"])
+            totals["same_records"] += int(result["same_records"])
             totals["same_bytes"] += int(result["same_bytes"])
             out.write(json.dumps(result, sort_keys=True) + "\n")
     print(json.dumps(totals))

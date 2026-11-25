@@ -26,72 +26,123 @@ class LabelContext(Protocol):
     def consent_revoked_as_of(self, consent_digest: str, recorded_at: str):
         """A valid consent revocation effective at or before ``recorded_at``."""
 
+    def negative_target(self, resolution: refs.Resolution) -> str | None:
+        """``"certain"``, ``"possible"`` or ``None``: the target's validity as read here."""
 
-def check_label_propagation(envelope: Envelope, context: LabelContext) -> list[str]:
-    """Check strictest-label propagation; return notices to attach.
+
+#: S5-FIX3/N: the two answers of :meth:`LabelContext.negative_target`.
+CERTAIN = "certain"
+POSSIBLE = "possible"
+
+
+def _structural_envelope(target: refs.TargetView) -> Envelope | None:
+    """The envelope of a reference target, whether or not it was judged yet."""
+    view = target.record
+    envelope = getattr(view, "envelope", None)
+    if envelope is not None:
+        return envelope
+    loaded = getattr(view, "loaded", None)
+    value = getattr(loaded, "value", None)
+    if value is None:
+        return None
+    from .envelope import validate_envelope
+
+    try:
+        return validate_envelope(value)
+    except WeaveError:
+        return None
+
+
+def check_label_propagation(envelope: Envelope, context: LabelContext) -> tuple[list[str], bool]:
+    """Check strictest-label propagation; return the notices and whether it is undecided.
 
     ``E_LABEL_DOWNGRADE`` is raised for a resolved ``derived_from`` input whose
     sensitivity rank exceeds the referring record's rank, including when the
     referring record has no sensitivity and the input is not public (conservative
     reading, Q16). Unresolved inputs leave propagation unchecked
-    (``N_LABEL_PROPAGATION_UNCHECKED``).
+    (``N_LABEL_PROPAGATION_UNCHECKED``). The check is made only when the input
+    is valid, so it reads :meth:`LabelContext.negative_target` (S5-FIX3/N): an
+    input that is only possibly valid and would be downgraded makes the step
+    undecided (the second member of the result), reported by the caller after
+    the step's other checks.
     """
     notices: list[str] = []
+    undecided = False
     for entry in envelope.refs:
         if entry.rel not in grammar.DERIVATION_RELS:
             continue
         resolution = context.resolve(entry.ref)
-        if resolution.state != refs.FOUND or resolution.target is None:
-            notices.append("N_LABEL_PROPAGATION_UNCHECKED")
-            continue
-        target = resolution.target
-        target_envelope = getattr(target.record, "envelope", None)
-        if target_envelope is None:  # pragma: no cover - found implies a record view
+        status = context.negative_target(resolution)
+        target_envelope = (
+            _structural_envelope(resolution.target)
+            if status is not None and resolution.target is not None
+            else None
+        )
+        if status is None or target_envelope is None:
             notices.append("N_LABEL_PROPAGATION_UNCHECKED")
             continue
         target_rank = target_envelope.sensitivity_rank
         record_rank = envelope.sensitivity_rank
         if record_rank < 0:
-            if target_rank > 0:
-                raise WeaveError(
-                    "E_LABEL_DOWNGRADE",
-                    "derived record has no sensitivity while its input is not public",
-                )
-        elif record_rank < target_rank:
-            raise WeaveError(
-                "E_LABEL_DOWNGRADE", "derived record is less sensitive than its input"
-            )
-    return sorted(set(notices))
+            violated = target_rank > 0
+            why = "derived record has no sensitivity while its input is not public"
+        else:
+            violated = record_rank < target_rank
+            why = "derived record is less sensitive than its input"
+        if not violated:
+            continue
+        if status == CERTAIN:
+            raise WeaveError("E_LABEL_DOWNGRADE", why)
+        undecided = True
+    return sorted(set(notices)), undecided
 
 
-def check_consent_reference(envelope: Envelope, context: LabelContext) -> list[str]:
-    """Check ``labels.consent`` including withdrawal (M-7)."""
+def check_consent_reference(envelope: Envelope, context: LabelContext) -> tuple[list[str], bool]:
+    """Check ``labels.consent`` including withdrawal (M-7).
+
+    Returns the notices and whether the check is undecided (S5-FIX3/N): the
+    cited consent is read valid only as :meth:`LabelContext.negative_target`
+    reads it, and a failure that only a possibly valid record causes (the
+    target itself, or a consent revocation) is undecided, reported by the
+    caller after the step's other checks.
+    """
     if envelope.consent is None:
-        return []
+        return [], False
     resolution = context.resolve(envelope.consent)
-    if resolution.state != refs.FOUND or resolution.target is None:
-        if resolution.state == refs.ERASED:
-            raise WeaveError(
-                "E_REF_KIND_MISMATCH", "consent reference resolves to an erased record"
-            )
-        return ["N_CONSENT_UNRESOLVED"]
-    target = resolution.target
-    if refs.kind_claim_mismatch(envelope.consent, resolution):
+    if resolution.state == refs.ERASED:
         raise WeaveError(
-            "E_REF_KIND_MISMATCH", "consent kind claim contradicts the target kind"
+            "E_REF_KIND_MISMATCH", "consent reference resolves to an erased record"
         )
+    status = context.negative_target(resolution)
+    target = resolution.target
+    if status is None or target is None:
+        return ["N_CONSENT_UNRESOLVED"], False
+
+    def fail(code: str, why: str) -> tuple[list[str], bool]:
+        if status == CERTAIN:
+            raise WeaveError(code, why)
+        return [], True
+
+    claim = envelope.consent.kind
+    if claim is not None and target.kind is not None and target.kind != claim:
+        return fail("E_REF_KIND_MISMATCH", "consent kind claim contradicts the target kind")
     if target.kind == kinds.KIND_CONSENT_GRANTED:
-        revocation = context.consent_revoked_as_of(
-            target.computed_digest or "", envelope.recorded_at
-        )
+        try:
+            revocation = context.consent_revoked_as_of(
+                target.computed_digest or "", envelope.recorded_at
+            )
+        except WeaveError as error:
+            if error.code != "E_DEPENDENCY_UNDECIDED":
+                raise
+            return [], True
         if revocation is not None:
-            raise WeaveError(
+            return fail(
                 "E_CONSENT_REVOKED",
                 "the cited consent was withdrawn at or before the record's recorded_at",
             )
-        return []
+        return [], False
     if target.kind == kinds.KIND_CONSENT_REVOKED:
-        target_envelope = getattr(target.record, "envelope", None)
+        target_envelope = _structural_envelope(target)
         if target_envelope is not None:
             from .times import timestamp_sort_key
 
@@ -99,11 +150,6 @@ def check_consent_reference(envelope: Envelope, context: LabelContext) -> list[s
             if effective_at is not None and timestamp_sort_key(
                 effective_at
             ) <= timestamp_sort_key(envelope.recorded_at):
-                raise WeaveError(
-                    "E_CONSENT_REVOKED",
-                    "the cited consent is already withdrawn",
-                )
-        return []
-    raise WeaveError(
-        "E_REF_KIND_MISMATCH", "consent reference resolves to a non-consent kind"
-    )
+                return fail("E_CONSENT_REVOKED", "the cited consent is already withdrawn")
+        return [], False
+    return fail("E_REF_KIND_MISMATCH", "consent reference resolves to a non-consent kind")

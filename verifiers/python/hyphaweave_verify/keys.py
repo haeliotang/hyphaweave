@@ -35,6 +35,46 @@ from .times import timestamp_sort_key
 
 
 @dataclass(frozen=True)
+class WindowSet:
+    """The validity windows a key id taking part in §5.3 may take (S5-FIX3/W).
+
+    ``windows`` holds each window as ``(valid_from, valid_until)``, ``None``
+    standing for no window. A signature outside every window is
+    ``E_KEY_EXPIRED``; with ``strict`` a signature inside some but not all of
+    them is undecided (``E_KEY_UNKNOWN`` after the revocation effects), and
+    without it a signature inside one of them passes the window check.
+    """
+
+    windows: tuple[tuple[str | None, str | None] | None, ...]
+    strict: bool
+
+
+class UndecidedSignature(WeaveError):
+    """A signature whose key's window at its instant §5.3 leaves undecided (S5-FIX3/W).
+
+    It is reported like a signature whose key cannot be established:
+    ``E_KEY_UNKNOWN`` (unverifiable); a manifest signature entry of this kind
+    lets the record pipeline run (§11.3).
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__("E_KEY_UNKNOWN", message)
+
+
+def _inside_window(window: tuple[str | None, str | None] | None, recorded_at: str) -> bool:
+    """Whether ``recorded_at`` is inside a ``(valid_from, valid_until)`` window."""
+    if window is None:
+        return True
+    valid_from, valid_until = window
+    at = timestamp_sort_key(recorded_at)
+    if valid_from is not None and at < timestamp_sort_key(valid_from):
+        return False
+    if valid_until is not None and at > timestamp_sort_key(valid_until):
+        return False
+    return True
+
+
+@dataclass(frozen=True)
 class VerifiedTimestamp:
     """A verified L2 timestamp as far as compromise rescue is concerned.
 
@@ -105,9 +145,27 @@ def _declaration_order(declaration: KeyDeclaration) -> tuple[tuple[int, ...], st
     return (timestamp_sort_key(declaration.recorded_at), declaration.record_digest)
 
 
-def _revocation_order(revocation: KeyRevocation) -> tuple[tuple[int, ...], str]:
-    """Deterministic evaluation order of revocations (T9): recorded_at then digest."""
-    return (timestamp_sort_key(revocation.recorded_at), revocation.record_digest)
+def successors(pairs: list[tuple[str, str]], key_id: str, max_depth: int = 8) -> frozenset[str]:
+    """Explicit ``old_key -> new_key`` successors of ``key_id`` through *pairs*, at most *max_depth* steps.
+
+    Cycles are cut off (:meth:`KeyState.rotation_successors`).
+    """
+    result: set[str] = set()
+    frontier = [key_id]
+    for _ in range(max_depth):
+        next_frontier: list[str] = []
+        for current in frontier:
+            for old_key, new_key in pairs:
+                if old_key != current:
+                    continue
+                if new_key in result or new_key == key_id:
+                    continue
+                result.add(new_key)
+                next_frontier.append(new_key)
+        if not next_frontier:
+            break
+        frontier = next_frontier
+    return frozenset(result)
 
 
 class KeyState:
@@ -117,6 +175,13 @@ class KeyState:
         self.declarations: dict[str, KeyDeclaration] = {}
         self.rotations: list[KeyRotation] = []
         self.revocations: dict[str, list[KeyRevocation]] = {}
+        #: The governing validity window of every key id that has one (§5.3).
+        #: Set by the verification context: the keyset declaration's window
+        #: ``(valid_from, valid_until)`` for a keyset key (S1), and for a key id
+        #: taking part in §5.3 the :class:`WindowSet` of the windows it may take
+        #: (S5-FIX3/W). ``None`` (a bare key state) falls back to
+        #: :attr:`declarations`.
+        self.windows: dict[str, tuple[str | None, str | None] | WindowSet] | None = None
 
     # -- construction -----------------------------------------------------
 
@@ -173,29 +238,26 @@ class KeyState:
     def is_declared(self, key_id: str) -> bool:
         return self.public_key(key_id) is not None
 
+    def window(self, key_id: str) -> tuple[str | None, str | None] | WindowSet | None:
+        """The governing window of a key id, if any (§5.3; a :class:`WindowSet` under S5-FIX3/W)."""
+        if self.windows is not None:
+            return self.windows.get(key_id)
+        declaration = self.declarations.get(key_id)
+        if declaration is None:
+            return None
+        return (declaration.valid_from, declaration.valid_until)
+
     def rotation_successors(self, key_id: str, max_depth: int = 8) -> frozenset[str]:
         """Explicit ``old_key -> new_key`` successors of ``key_id`` (grant revocations).
 
         Only used for the *revocation authorisation* rule (Q10/M-5); signature key
         resolution never infers keys along this chain (M-12). Cycles are cut off.
         """
-        result: set[str] = set()
-        frontier = [key_id]
-        for _ in range(max_depth):
-            next_frontier: list[str] = []
-            for current in frontier:
-                for rotation in self.rotations:
-                    if rotation.old_key != current:
-                        continue
-                    successor = rotation.new_key
-                    if successor in result or successor == key_id:
-                        continue
-                    result.add(successor)
-                    next_frontier.append(successor)
-            if not next_frontier:
-                break
-            frontier = next_frontier
-        return frozenset(result)
+        return successors(
+            [(rotation.old_key, rotation.new_key) for rotation in self.rotations],
+            key_id,
+            max_depth,
+        )
 
     # -- effects ----------------------------------------------------------
 
@@ -206,7 +268,6 @@ class KeyState:
         *,
         verified_timestamps: tuple[VerifiedTimestamp, ...] = (),
         timestamp_evidence_present: bool = False,
-        prior_order: tuple[tuple[int, ...], str] | None = None,
         compromise_at_recorded_time: bool = False,
     ) -> None:
         """Apply declaration validity windows and revocation effects.
@@ -228,14 +289,10 @@ class KeyState:
           evidence or trusted evidence failing the bound makes it invalid
           ``E_KEY_COMPROMISED``.
 
-        ``prior_order`` is the deterministic U3/T9 evaluation order for a
-        ``weave.key.revoked`` record's own signatures: only revocations strictly
-        earlier than ``(recorded_at, record_digest)`` participate. The record's
-        own revocation is therefore naturally excluded (its order is never
-        strictly earlier than itself), so a self-revocation is exempt only from
-        its *own* effect, never from earlier revocations: an already-revoked key
-        cannot emit a new valid self-revocation, and a backdated self-compromise
-        does not take effect. Mutual revocations stay deterministic.
+        The revocations are those of the key state: for a ``weave.key.revoked``
+        record that is the key state of the §9.5 ladder world it is judged in,
+        which holds exactly the valid revocations ordered before it (U3/T9,
+        S5/X2), so the record's own effect and later ones never take part.
 
         ``compromise_at_recorded_time`` is the §11.5 previous-link rule (S1-FIX5
         X2): a ``key-compromise`` revocation is judged exactly like a retired one,
@@ -244,23 +301,48 @@ class KeyState:
         ``T``. The previous manifest's digest is already pinned by the target's
         trusted signature, so a later compromise does not reach back into it.
         """
-        declaration = self.declarations.get(key_id)
-        if declaration is not None:
-            if declaration.valid_from is not None and timestamp_sort_key(
+        window = self.window(key_id)
+        undecided = False
+        if isinstance(window, WindowSet):
+            # S5-FIX3/W (§5.3 step 6, §9.4): outside every window the key may
+            # take is a definite failure; inside some but not all of them is
+            # undecided, reported after the revocation effects, whose outcome
+            # (when it is not a pass) is the signature's.
+            inside = [_inside_window(candidate, recorded_at) for candidate in window.windows]
+            if not any(inside):
+                raise WeaveError("E_KEY_EXPIRED", "signature made outside every window the key may take")
+            undecided = window.strict and not all(inside)
+        elif window is not None:
+            valid_from, valid_until = window
+            if valid_from is not None and timestamp_sort_key(
                 recorded_at
-            ) < timestamp_sort_key(declaration.valid_from):
+            ) < timestamp_sort_key(valid_from):
                 raise WeaveError("E_KEY_EXPIRED", "signature made before valid_from")
-            if declaration.valid_until is not None and timestamp_sort_key(
+            if valid_until is not None and timestamp_sort_key(
                 recorded_at
-            ) > timestamp_sort_key(declaration.valid_until):
+            ) > timestamp_sort_key(valid_until):
                 raise WeaveError("E_KEY_EXPIRED", "signature made after valid_until")
+        self._check_revocation_effects(
+            key_id,
+            recorded_at,
+            verified_timestamps=verified_timestamps,
+            timestamp_evidence_present=timestamp_evidence_present,
+            compromise_at_recorded_time=compromise_at_recorded_time,
+        )
+        if undecided:
+            raise UndecidedSignature("the key's governing window at this instant is undecided")
+
+    def _check_revocation_effects(
+        self,
+        key_id: str,
+        recorded_at: str,
+        *,
+        verified_timestamps: tuple[VerifiedTimestamp, ...],
+        timestamp_evidence_present: bool,
+        compromise_at_recorded_time: bool,
+    ) -> None:
+        """The revocation effects of :meth:`check_signature_effects` (§9.4)."""
         revocations = list(self.revocations.get(key_id, ()))
-        if prior_order is not None:
-            revocations = [
-                revocation
-                for revocation in revocations
-                if _revocation_order(revocation) < prior_order
-            ]
         # Family 1: retired/other. A recorded-time revocation cannot be rescued.
         retired = [
             revocation for revocation in revocations if revocation.reason != "key-compromise"
@@ -447,7 +529,11 @@ def check_declared_semantics(
         if owner_material is None:
             # Owner key is not declared anywhere in the context: unverifiable.
             raise WeaveError("E_KEY_UNKNOWN", "owner key is not declared in the context")
-        if owner_material[1] not in ("human", "organization"):
+        # S5-FIX3/W (§5.3, §9.1 rule 3): the owner's class is its governing
+        # class (structural, verdict-independent), so a declaration that later
+        # supplies material can never change it within a computation.
+        owner_class = context.governing_class(owner, record_digest) or owner_material[1]
+        if owner_class not in ("human", "organization"):
             # A resolvable owner of the wrong class is an invalid declaration.
             raise WeaveError(
                 "E_KEY_OWNER_MISSING",

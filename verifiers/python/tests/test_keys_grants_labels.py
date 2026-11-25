@@ -121,33 +121,20 @@ def test_compromise_revocation_ignores_claimed_recorded_at() -> None:
     )
 
 
-def test_self_revocation_is_exempt_only_from_its_own_effect() -> None:
-    """U3: R's own effect is excluded by the strict prior-order comparison.
+def test_self_revocation_is_judged_without_its_own_effect() -> None:
+    """U3/S5-X2: R is judged in the ladder world that holds only earlier revocations.
 
-    A self-revocation whose signature is evaluated with ``prior_order`` equal to
-    its own order is not invalidated by itself, so a fresh key's self-revocation
-    is valid evidence.
+    The key state against which a revocation record's signatures are judged
+    holds the valid revocations ordered before it, never the record itself
+    (``verifier._verify_on_ladder``), so a fresh key's self-revocation is
+    valid evidence: its own retirement is simply not in that key state.
     """
-    own_digest = "sha256:" + "04" * 32
     state = keys.KeyState()
-    state.add_revocation(
-        keys.KeyRevocation(
-            key_id=HUMAN_1,
-            reason="retired",
-            effective_at=T1,
-            effective_at_ms=_ms(T1),
-            recorded_at=T2,
-            record_digest=own_digest,
-        )
-    )
-    own_order = (keys.timestamp_sort_key(T2), own_digest)
-    # The strict "<" comparison excludes the record's own revocation, so this
-    # fresh key's self-revocation is valid evidence.
-    state.check_signature_effects(HUMAN_1, T2, prior_order=own_order)
+    state.check_signature_effects(HUMAN_1, T2)
 
 
 def test_already_revoked_key_cannot_emit_valid_self_revocation() -> None:
-    """U3: only *earlier* revocations are excluded from R's own evaluation."""
+    """U3: an earlier valid retirement is in the key state that judges R."""
     state = keys.KeyState()
     retirement = keys.KeyRevocation(
         key_id=HUMAN_1,
@@ -158,11 +145,8 @@ def test_already_revoked_key_cannot_emit_valid_self_revocation() -> None:
         record_digest="sha256:" + "03" * 32,
     )
     state.add_revocation(retirement)
-    self_revocation_order = (keys.timestamp_sort_key(T2), "sha256:" + "04" * 32)
     require_code(
-        lambda: state.check_signature_effects(
-            HUMAN_1, T2, prior_order=self_revocation_order
-        ),
+        lambda: state.check_signature_effects(HUMAN_1, T2),
         "E_KEY_REVOKED",
     )
 
@@ -466,9 +450,17 @@ class _LabelContext:
         target_envelope: envelope.Envelope | None,
         *,
         revoked_at: str | None = None,
+        target_status: str | None = "certain",
     ) -> None:
         self.target_envelope = target_envelope
         self.revoked_at = revoked_at
+        # S5-FIX3/N: how a check made only on a valid target reads it.
+        self.target_status = target_status
+
+    def negative_target(self, resolution: refs.Resolution) -> str | None:
+        if resolution.state != refs.FOUND:
+            return None
+        return self.target_status
 
     def resolve(self, reference: refs.Reference) -> refs.Resolution:
         if self.target_envelope is None:
@@ -546,13 +538,27 @@ def test_label_propagation_all_derivation_relations() -> None:
         labels.check_label_propagation(
             _note(sensitivity="public", rel="supersedes"), _LabelContext(personal_input)
         )
-        == []
+        == ([], False)
     )
+
+
+def test_label_propagation_possibly_valid_input_is_undecided() -> None:
+    # S5-FIX3/N: an input that is only possibly valid and would be downgraded
+    # makes the step undecided instead of failing it.
+    personal_input = _note(sensitivity="personal")
+    assert labels.check_label_propagation(
+        _note(sensitivity="public"), _LabelContext(personal_input, target_status="possible")
+    ) == ([], True)
+    # An input that is not even possibly valid is not read: propagation is
+    # unchecked, as for any input that does not resolve to a valid record.
+    assert labels.check_label_propagation(
+        _note(sensitivity="public"), _LabelContext(personal_input, target_status=None)
+    ) == (["N_LABEL_PROPAGATION_UNCHECKED"], False)
 
 
 def test_label_propagation_unresolved_is_a_notice() -> None:
     notices = labels.check_label_propagation(_note(sensitivity="public"), _LabelContext(None))
-    assert notices == ["N_LABEL_PROPAGATION_UNCHECKED"]
+    assert notices == (["N_LABEL_PROPAGATION_UNCHECKED"], False)
 
 
 def _consent_granted() -> envelope.Envelope:
@@ -582,7 +588,7 @@ def test_consent_revoked_is_invalid_after_effective_time() -> None:
     consent_digest = "sha256:" + "00" * 32
     note = _note(sensitivity="internal", consent_digest=consent_digest, recorded_at=T1)
     # Before the withdrawal: still consistent.
-    assert labels.check_consent_reference(note, _LabelContext(granted)) == []
+    assert labels.check_consent_reference(note, _LabelContext(granted)) == ([], False)
     require_code(
         lambda: labels.check_consent_reference(
             note, _LabelContext(granted, revoked_at=T1)
@@ -599,12 +605,13 @@ def test_consent_revoked_is_invalid_after_effective_time() -> None:
             ),
             _LabelContext(granted, revoked_at=T1),
         )
-        == []
+        == ([], False)
     )
     # Unresolvable consent is only a notice.
-    assert labels.check_consent_reference(note, _LabelContext(None)) == [
-        "N_CONSENT_UNRESOLVED"
-    ]
+    assert labels.check_consent_reference(note, _LabelContext(None)) == (
+        ["N_CONSENT_UNRESOLVED"],
+        False,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -645,3 +652,40 @@ def test_conflicting_keyset_declarations_are_usage_error(tmp_path) -> None:
     keyset, usage_error = _keyset_with_conflicting_declaration(tmp_path)
     with pytest.raises(usage_error):
         verifier.load_keyset_directory(keyset)
+
+
+def test_governing_class_order_does_not_depend_on_attempted_views() -> None:
+    """S5-FIX3 (perturbation GS): class governance orders by the loaded record digest.
+
+    Two context declarations of one key id share a ``recorded_at``; the one with
+    the smaller record digest governs the class (§5.3). A view not attempted yet
+    in a pass has no digest of its own, so the order must not read it: here the
+    views are registered against digest order and none is attempted, and the
+    organization declaration (the smaller digest) still governs.
+    """
+    import pathlib
+
+    from hyphaweave_verify import verifier
+
+    case = (
+        pathlib.Path(__file__).resolve().parents[3]
+        / "vectors"
+        / "key-lifecycle"
+        / "equal-time-declaration-digest-order-organization-first"
+        / "container"
+        / "records"
+    )
+    loaded = [
+        verifier.load_record_bytes(path.read_bytes(), source="container")
+        for path in sorted(case.glob("*.json"))
+    ]
+    facts = [verifier._structural_declaration_class(verifier.RecordView(loaded=r)) for r in loaded]
+    declared = sorted(
+        (fact for fact in facts if fact is not None), key=lambda fact: fact[2]
+    )
+    assert [fact[1] for fact in declared] == ["organization", "human"]
+    context = verifier.Context(verified_timestamps=(), timestamp_evidence_present=False)
+    for record in sorted(loaded, key=lambda record: record.digest or "", reverse=True):
+        context.register(verifier.RecordView(loaded=record))
+    context.rebuild()
+    assert context.governing_class(declared[0][0], "") == "organization"

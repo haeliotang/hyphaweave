@@ -650,13 +650,18 @@ pub fn verify_container(
     input: &ContainerInput,
     options: &VerifyOptions,
 ) -> Result<Report, UsageError> {
-    // §14.1 (W4): operator inputs are checked before any stage runs.
+    // §14.1 (W4): operator inputs are checked before any stage runs. The
+    // keyset is verified by itself first, as the Python verifier does when it
+    // loads `--keys`.
+    let mut keyset_world = World::for_keyset(options)?;
+    if options.keyset_supplied || !options.keyset.is_empty() {
+        keyset_world.settle();
+    }
     let anchors = if options.tsa_trust.is_empty() {
         Vec::new()
     } else {
         timestamp::load_trust_anchors(&options.tsa_trust)?
     };
-    World::from_results(Vec::new(), options)?;
 
     let mut run = Run::new(options);
     let archive_identity = match input {
@@ -762,25 +767,34 @@ pub fn verify_container(
         Err(code) => return Ok(run.fail(&[code], identity, LimitationFacts::default())),
     };
 
-    // The verification context: the manifest-listed records (in manifest
-    // order) plus the keyset. Parse results are reused by step (7).
+    // The verification context: the manifest-listed records (reported, in
+    // manifest order) plus the record files of `records/` the manifest does
+    // not list that parse, plus the keyset. Parse results are reused by step
+    // (7).
     let entries = build_entries(&manifest.records, &content.records);
-    let results: Vec<Result<RecordFile, Code>> = entries
+    let listed_records: Vec<(Option<String>, Result<RecordFile, Code>)> = entries
         .iter()
-        .map(|entry| entry.parsed.clone().unwrap_or(Err(e::JSON_INVALID)))
+        .map(|entry| {
+            let path = match content.records.get(&entry.path) {
+                Some(FileData::Bytes(_)) => Some(entry.path.clone()),
+                _ => None,
+            };
+            (path, entry.parsed.clone().unwrap_or(Err(e::JSON_INVALID)))
+        })
         .collect();
     let listed: BTreeSet<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
-    let extra_records: Vec<RecordFile> = content
+    let extra_records: Vec<(String, Result<RecordFile, Code>)> = content
         .records
         .iter()
         .filter(|(path, _)| !listed.contains(path.as_str()))
-        .filter_map(|(_, data)| match data {
-            FileData::Bytes(bytes) => envelope::parse_record_file(bytes).ok(),
+        .filter_map(|(path, data)| match data {
+            FileData::Bytes(bytes) => envelope::parse_record_file(bytes)
+                .ok()
+                .map(|record| (path.clone(), Ok(record))),
             FileData::Oversize => None,
         })
         .collect();
-    let mut world = World::from_results_with_context(results, extra_records, options)?;
-    world.set_container_context();
+    let mut world = World::for_container(listed_records, extra_records, options)?;
 
     // Timestamp evidence (§12), computed early for §9.4 and reported at (11).
     let raw_manifest_digest = digest::sha256_digest_bytes(&manifest_digest).unwrap_or([0u8; 32]);
@@ -809,7 +823,7 @@ pub fn verify_container(
     );
     run.facts.context_trusted_outside_records |= outcome.context_trusted;
     match outcome.code {
-        Some(code) if crate::record::effect(code) == Verdict::Invalid && !options.skipped(code) => {
+        Some(code) if outcome.stop && !options.skipped(code) => {
             let facts = run.facts;
             return Ok(run.fail(&[code], identity, facts));
         }

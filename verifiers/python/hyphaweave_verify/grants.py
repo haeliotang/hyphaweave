@@ -74,6 +74,10 @@ class GrantState:
     def __init__(self) -> None:
         self.grants: dict[str, GrantRecord] = {}
         self.revocations: list[GrantRevocationRecord] = []
+        #: S5-FIX3/N (§5.3 step 5): the fixed reads of a ladder world's
+        #: computation (``verifier.NegativeReads``), or ``None``: every
+        #: revocation here is then a valid one.
+        self.negative: object | None = None
 
     def add(self, grant: GrantRecord) -> None:
         self.grants.setdefault(grant.digest, grant)
@@ -82,16 +86,35 @@ class GrantState:
         self.revocations.append(revocation)
 
     def revocation_as_of(self, digest: str, recorded_at: str) -> GrantRevocationRecord | None:
-        """Return a revocation that is effective at or before ``recorded_at``."""
-        for revocation in sorted(
-            self.revocations,
-            key=lambda item: (timestamp_sort_key(item.effective_at), item.digest),
-        ):
-            if revocation.target_digest != digest:
-                continue
-            if timestamp_sort_key(revocation.effective_at) <= timestamp_sort_key(recorded_at):
+        """Return a revocation that is effective at or before ``recorded_at``.
+
+        Under the fixed reads of S5-FIX3/N only a revocation they find
+        certainly valid is returned; see :meth:`revocation_undecided`.
+        """
+        for revocation in self._effective(digest, recorded_at):
+            if self.negative is None or self.negative.status(revocation.digest) == "certain":
                 return revocation
         return None
+
+    def revocation_undecided(self, digest: str, recorded_at: str) -> bool:
+        """S5-FIX3/N: an effective revocation exists that the fixed reads find only possibly valid."""
+        if self.negative is None:
+            return False
+        return any(
+            self.negative.status(revocation.digest) != "certain"
+            for revocation in self._effective(digest, recorded_at)
+        )
+
+    def _effective(self, digest: str, recorded_at: str) -> list[GrantRevocationRecord]:
+        return [
+            revocation
+            for revocation in sorted(
+                self.revocations,
+                key=lambda item: (timestamp_sort_key(item.effective_at), item.digest),
+            )
+            if revocation.target_digest == digest
+            and timestamp_sort_key(revocation.effective_at) <= timestamp_sort_key(recorded_at)
+        ]
 
 
 def grant_record_from_envelope(envelope: Envelope, digest: str) -> GrantRecord:
@@ -134,6 +157,12 @@ class GrantContext(Protocol):
 
     def is_declared_key(self, key_id: str) -> bool:
         """Whether the key id is declared anywhere in the context."""
+
+    def target_possibly_valid(self, resolution: Resolution) -> bool:
+        """S5-FIX4: a target the computation does not find valid is possibly valid (in Uv)."""
+
+    def possible_rotation_successors(self, key_id: str) -> frozenset[str]:
+        """S5-FIX4: rotation successors through the rotations of the possible outcome too."""
 
 
 # ---------------------------------------------------------------------------
@@ -276,6 +305,13 @@ def validate_grant_chain(
     for link, when in chain:
         if context.grant_state.revocation_as_of(link.digest, when) is not None:
             raise WeaveError("E_GRANT_REVOKED", "grant is revoked")
+    # S5-FIX3/N (§5.3 step 5, §9.6): a revocation whose validity is undecided
+    # leaves the authorisation unresolved, after every certain revocation.
+    for link, when in chain:
+        if context.grant_state.revocation_undecided(link.digest, when):
+            raise WeaveError(
+                "E_GRANT_UNRESOLVED", "a grant revocation whose validity is undecided applies"
+            )
     for link, when in chain:
         _check_window(link, when)
     if links > MAX_CHAIN_DEPTH:
@@ -334,6 +370,14 @@ def _check_grant_revocation(
     reference = refs.validate_reference(revoke["revokes"])
     resolution = context.resolve(reference)
     if resolution.state != refs.FOUND or resolution.target is None:
+        # S5-FIX4 (§5.3 step 5, §5.5.4): an authorising grant that is only
+        # possibly valid leaves the revocation unresolved; a target that is not
+        # an authorising grant, or that the kind claim contradicts, fails it
+        # either way.
+        if _possible_authorising_grant(reference, resolution, context):
+            raise WeaveError(
+                "E_GRANT_UNRESOLVED", "the grant revokes names is only possibly valid"
+            )
         raise WeaveError("E_GRANT_REVOKE_REF", "revoked grant cannot be resolved")
     target = resolution.target
     if target.kind != kinds.KIND_GRANT:
@@ -347,6 +391,18 @@ def _check_grant_revocation(
     allowed = _allowed_revocation_keys(target_grant, context)
     signature_keys = frozenset(signature.key for signature in envelope.sigs)
     if not allowed & verified_signature_keys:
+        # S5-FIX4 (§5.3 step 5, §5.5.4): a signer that is an authorised
+        # successor only through a rotation the computation does not find
+        # valid, but that is possibly valid, leaves the revocation unresolved.
+        if (
+            target_grant.revocation_keys is None
+            and context.possible_rotation_successors(target_grant.actor_key)
+            & verified_signature_keys
+        ):
+            raise WeaveError(
+                "E_GRANT_UNRESOLVED",
+                "the signer is an authorised successor only through a possibly valid rotation",
+            )
         if signer_error is not None:
             # §4.4 steps 4-5 (S2/F46); a step-5 outcome is held back to the end
             # of step (7) by the caller (S2-FIX1 Q3), signalled by ``None``.
@@ -388,6 +444,28 @@ def _check_grant_revocation(
         target_digest=target_grant.digest,
         envelope=envelope,
     )
+
+
+def _possible_authorising_grant(
+    reference: Reference, resolution: Resolution, context: GrantContext
+) -> bool:
+    """S5-FIX4: the unresolved ``revokes`` target is an authorising grant that is possibly valid."""
+    target = resolution.target
+    if target is None or target.kind != kinds.KIND_GRANT:
+        return False
+    if reference.kind not in (None, target.kind):
+        return False
+    target_envelope = _target_envelope(target)
+    if target_envelope is None or target_envelope.body.get("action") != "grant":
+        return False
+    return context.target_possibly_valid(resolution)
+
+
+def _target_envelope(target: refs.TargetView) -> Envelope | None:
+    """The envelope of a reference target, whether or not it was judged in this pass."""
+    from .labels import _structural_envelope
+
+    return _structural_envelope(target)
 
 
 def _allowed_revocation_keys(grant: GrantRecord, context: GrantContext) -> frozenset[str]:

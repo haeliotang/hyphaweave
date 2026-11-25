@@ -149,6 +149,7 @@ fn run() -> Result<ExitCode, UsageError> {
     // §14.1 (W4): operator inputs are read and checked before verification.
     if let Some(directory) = &keys {
         options.keyset = operator::load_keyset(directory)?;
+        options.keyset_supplied = true;
     }
     if let Some(anchors) = &tsa_trust {
         options.tsa_trust = vec![operator::read_tsa_trust(anchors)?];

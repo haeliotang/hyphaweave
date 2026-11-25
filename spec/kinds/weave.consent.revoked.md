@@ -41,7 +41,10 @@ revoked consent at or after the revocation's effective time are invalid
 
 1. **Reference target.** `revokes` MUST resolve to a record whose kind is
    `weave.consent.granted`; otherwise `E_CONSENT_REVOKE_REF` (invalid). A reference `kind`
-   claim that contradicts the resolved target kind is `E_REF_KIND_MISMATCH`.
+   claim that contradicts the resolved target kind is `E_REF_KIND_MISMATCH`. A target
+   consent grant whose validity the parent specification §5.3 leaves undecided makes the
+   revocation `unverifiable` (`E_DEPENDENCY_UNDECIDED`), not invalid (parent specification
+   §5.3 step 5) [S5-FIX4/P] decided by principle (Inceptless decision 2026-11-23 #3).
 2. **Immediate effect.** The withdrawal takes effect at `effective_at`. A record that cites
    this consent (through `labels.consent`) is invalid with `E_CONSENT_REVOKED` when its
    claimed `recorded_at >= effective_at`; a record with `recorded_at < effective_at` is

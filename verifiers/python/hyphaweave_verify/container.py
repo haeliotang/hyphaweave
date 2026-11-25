@@ -621,10 +621,18 @@ class _InternalRecordState:
     timestamp_evidence_present: bool
     listing: "_RecordListing"
     views: list[verifier.RecordView]
+    #: S5/X1 (§5.3, §9.4): the keyset records judged again together with the
+    #: container's records, so the container's revocations reach them.
+    keyset_views: list[verifier.RecordView]
+    #: The context the records of the last world were judged against (S5-FIX1/M):
+    #: its key state judges the manifest signature and the previous link.
+    context: verifier.Context
 
 
 def _records_without_material(
-    views: Iterable[verifier.RecordView], *, rotations: bool = True
+    views: Iterable[verifier.RecordView],
+    *,
+    rotations: bool = True,
 ) -> frozenset[int]:
     """The container key-lifecycle records that supply no key material (S2-FIX4 F83).
 
@@ -901,11 +909,15 @@ def verify_container(
         # valid there (and the keyset's valid revocations) affect the manifest
         # signature. The same record views are reported at step (7).
         present_listing = _load_container_records(container_input)
-        internal_record_views = verifier.verify_record_set(
+        (
+            internal_record_views,
+            internal_keyset_views,
+            internal_context,
+        ) = verifier.verify_record_set_in_context(
             present_listing.records,
+            [view.loaded for view in keyset_verified],
             verified_timestamps=verified_timestamps,
             timestamp_evidence_present=timestamp_evidence_present,
-            context_views=keyset_verified,
         )
         internal_state.append(
             _InternalRecordState(
@@ -914,6 +926,8 @@ def verify_container(
                 timestamp_evidence_present=timestamp_evidence_present,
                 listing=present_listing,
                 views=internal_record_views,
+                keyset_views=internal_keyset_views,
+                context=internal_context,
             )
         )
         return internal_state[0]
@@ -942,7 +956,7 @@ def verify_container(
         internal = _internal_record_state()
         manifest_candidates, manifest_candidate_sources = _candidate_manifest_keys(
             internal.listing.records,
-            keyset_verified,
+            internal.keyset_views,
             withheld=_records_without_material(internal.views),
         )
         manifest_signature_keys, manifest_unknown_key = _judge_manifest_signatures(
@@ -981,9 +995,7 @@ def verify_container(
     timestamp_evidence_present = internal.timestamp_evidence_present
     present_listing = internal.listing
     internal_record_views = internal.views
-    manifest_key_state = _candidate_key_state(
-        present_listing.records, keyset_verified, internal_record_views
-    )
+    manifest_key_state = internal.context.key_state
     # S2 for the manifest signature: judge it with the manifest timestamp chain.
     try:
         _check_manifest_signer_effects(
@@ -993,6 +1005,12 @@ def verify_container(
             verified_timestamps,
             timestamp_evidence_present,
         )
+    except keys_module.UndecidedSignature:
+        # S5-FIX3/W (§5.3 step 6, §11.3): an entry whose key's window at
+        # created_at is undecided is an entry whose key cannot be established;
+        # the record pipeline runs.
+        if "E_KEY_UNKNOWN" not in errors:
+            errors.append("E_KEY_UNKNOWN")
     except WeaveError as error:
         errors.append(error.code)
         return _finish_container(
@@ -1137,7 +1155,7 @@ def verify_container(
             container_input,
             previous_container,
             _PreviousLinkContext.build(
-                listing.records, keyset_verified, record_views
+                listing.records, internal.keyset_views, record_views, internal.context
             )
             if previous_container is not None
             else None,
@@ -1476,75 +1494,6 @@ def _judge_manifest_signatures(
     return tuple(signer_keys), unknown_key
 
 
-def _candidate_key_state(
-    container_records: list[verifier.LoadedRecord],
-    keyset_views: list[verifier.RecordView],
-    record_views: list[verifier.RecordView],
-) -> keys_module.KeyState:
-    """Key lifecycle state for the manifest signature's §9.4 judgement (S2).
-
-    Declarations are taken from every structurally usable record (the
-    manifest signer's material and window); revocations only from the
-    revocation records that are *valid* (S2-FIX3 F79, §9.4: "the verifier
-    collects every valid revocation"): the keyset's valid revocations (already
-    in the keyset context's state) and the container revocations whose record
-    verdict is ``valid`` in ``record_views``.
-    """
-    state = keys_module.KeyState()
-    keyset_context = verifier.Context()
-    for view in keyset_views:
-        keyset_context.register(view)
-    keyset_context.rebuild()
-    state = keyset_context.key_state
-    for record in container_records:
-        value = record.value
-        if not isinstance(value, dict):
-            continue
-        try:
-            envelope = verifier.envelope_module.validate_envelope(value)
-        except WeaveError:
-            continue
-        if envelope.kind in (kinds.KIND_DECLARED, kinds.KIND_REVOKED):
-            # F51/F61-2/F67 (§13, §15: a report, never a crash): a lifecycle
-            # record whose body fails its kind schema (a missing ``key``,
-            # ``key_type`` or ``effective_at``, or a malformed TS literal)
-            # supplies no candidate state; its own verdict reports the error.
-            # ``public_key`` is excluded here: §9.1 rule 1 owns that member.
-            body_for_schema = dict(envelope.body)
-            if envelope.kind == kinds.KIND_DECLARED:
-                body_for_schema.setdefault("public_key", "")
-            try:
-                kinds.validate_body_schema(envelope.kind, body_for_schema)
-            except WeaveError:
-                continue
-        if envelope.kind == kinds.KIND_DECLARED:
-            try:
-                public_key = verifier.decode_public_key_material(
-                    envelope.body.get("public_key")
-                )
-            except WeaveError:
-                continue
-            try:
-                state.add_declaration(
-                    keys_module.KeyDeclaration(
-                        key_id=envelope.body["key"],
-                        key_type=envelope.body["key_type"],
-                        public_key=public_key,
-                        owner=envelope.body.get("owner"),
-                        valid_from=envelope.body.get("valid_from"),
-                        valid_until=envelope.body.get("valid_until"),
-                        recorded_at=envelope.recorded_at,
-                        record_digest=record.digest or "",
-                    )
-                )
-            except WeaveError:
-                continue
-    for view in record_views:
-        if view.verdict == "valid" and view.key_revocation is not None:
-            state.add_revocation(view.key_revocation)
-    return state
-
-
 def _check_manifest_signer_effects(
     signer_keys: tuple[str, ...],
     key_state: keys_module.KeyState,
@@ -1552,14 +1501,34 @@ def _check_manifest_signer_effects(
     verified_timestamps: tuple[VerifiedTimestamp, ...],
     timestamp_evidence_present: bool,
 ) -> None:
-    """Apply key lifecycle effects to manifest signatures (compromise timing and timestamp accuracy)."""
+    """Apply key lifecycle effects to manifest signatures (compromise timing and timestamp accuracy).
+
+    The outcome is chosen invalid-first across the entries (§11.3, as
+    S2-FIX2/U5): an invalid §9.4 outcome of any entry, then an entry whose
+    key's window at ``created_at`` is undecided (S5-FIX3/W:
+    :class:`keys.UndecidedSignature`, an entry whose key cannot be
+    established), then the first other unverifiable outcome.
+    """
+    undecided: keys_module.UndecidedSignature | None = None
+    unverifiable: WeaveError | None = None
     for key in signer_keys:
-        key_state.check_signature_effects(
-            key,
-            created_at,
-            verified_timestamps=verified_timestamps,
-            timestamp_evidence_present=timestamp_evidence_present,
-        )
+        try:
+            key_state.check_signature_effects(
+                key,
+                created_at,
+                verified_timestamps=verified_timestamps,
+                timestamp_evidence_present=timestamp_evidence_present,
+            )
+        except keys_module.UndecidedSignature as error:
+            undecided = undecided or error
+        except WeaveError as error:
+            if error.effect == "invalid":
+                raise
+            unverifiable = unverifiable or error
+    if undecided is not None:
+        raise undecided
+    if unverifiable is not None:
+        raise unverifiable
 
 
 # ---------------------------------------------------------------------------
@@ -1750,6 +1719,7 @@ class _PreviousLinkContext:
         container_records: list[verifier.LoadedRecord],
         keyset_views: list[verifier.RecordView],
         record_views: list[verifier.RecordView],
+        final_context: "verifier.Context | None" = None,
     ) -> "_PreviousLinkContext":
         # S1-FIX5 X5④ (§11.5 rule 1, §5.3): the record verdicts exist at step
         # (10), and a rotation record that is not valid supplies no key material.
@@ -1765,13 +1735,17 @@ class _PreviousLinkContext:
             keyset_views,
             withheld=_records_without_material(record_views, rotations=False),
         )
-        context = verifier.Context()
-        for view in keyset_views:
-            context.register(view)
-        for view in record_views:
-            context.register(view)
-        context.rebuild()
-        key_state = context.key_state
+        if final_context is None:
+            context = verifier.Context()
+            for view in keyset_views:
+                context.register(view)
+            for view in record_views:
+                context.register(view)
+            context.rebuild()
+            final_context = context
+        # S5-FIX1/M (§5.3, §11.5): the key state of the last world, so the
+        # windows are the governing windows the records were judged with.
+        key_state = final_context.key_state
         declared = frozenset(key_state.declarations)
         rotated_old = frozenset(
             rotation.old_key

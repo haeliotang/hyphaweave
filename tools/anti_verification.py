@@ -16,7 +16,9 @@ each mutation really changes the verifier source:
    ``hyphaweave_verify.__file__`` so the log proves the mutated copy was imported;
 4. the mutation is **killed** iff that run no longer matches every vector
    (non-zero exit / ``verdict != "valid"``).  A survivor means the vectors do not
-   pin down that check and the gate fails (exit 1).
+   pin down that check and the gate fails (exit 1).  A mutant whose run outlives the
+   per-mutant timeout is neither killed nor a survivor: a timeout is not evidence
+   (S5-FIX3, review A low 1), so it fails the gate like a catalogue error.
 
 The catalogue is a curated list of mutations covering every verifier check class,
 including each of the 24 survivors reported by review-a (cross-purpose signature
@@ -47,6 +49,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -95,12 +98,18 @@ class Mutation:
     #: *exactly* ``pinned_by``, not merely some vector; a kill whose red set differs
     #: (a vector missing, or one more) is a catalogue error.
     exact_pinned: bool = False
+    #: S5-FIX3: further (module, anchor-regex, replacement) patches applied together with
+    #: this mutation, always (unlike ``co_mutations``). They turn off a debug assertion
+    #: the mutation would trip, or bound a loop it could keep from ending, so that the
+    #: vectors and not an assertion (a crash is a catalogue error, V2d) or the timeout
+    #: decide the mutant. Each must anchor exactly one site (checked by --self-test).
+    together: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass
 class MutationResult:
     mutation: Mutation
-    status: str  # "killed" | "survivor" | "error"
+    status: str  # "killed" | "survivor" | "redundant" | "timeout" | "error"
     detail: str = ""
     imported_file: str = ""
     pytest_caught: str = ""  # "yes" | "no" | "not-run"
@@ -108,7 +117,7 @@ class MutationResult:
     report_verdict: str | None = None
     mismatched_cases: int = 0
     mismatched_case_ids: tuple[str, ...] = ()
-    kill_kind: str = ""  # "mismatch" only: a crash is a catalogue error (V2d)
+    kill_kind: str = ""  # "mismatch": a crash is a catalogue error (V2d), a timeout no kill
 
 
 #: Curated mutation catalogue.  ``check`` groups mutations by verifier check class;
@@ -135,6 +144,7 @@ def _m(
     equivalent_reason: str = "",
     co_mutations: tuple[tuple[str, str, str], ...] = (),
     exact_pinned: bool = False,
+    together: tuple[tuple[str, str, str], ...] = (),
 ) -> Mutation:
     return Mutation(
         id=mid,
@@ -150,7 +160,64 @@ def _m(
         equivalent_reason=equivalent_reason,
         co_mutations=co_mutations,
         exact_pinned=exact_pinned,
+        together=together,
     )
+
+
+#: S5-FIX3: patches applied together with every mutation of the fixed point. They
+#: turn off the debug assertions of §5.3 step 6 (a pass only adds positive facts; each
+#: round only narrows) and end a computation or the rounds at any repeated state, so a
+#: mutation that breaks monotonicity is decided by the vectors, not by an assertion (a
+#: crash is a catalogue error, V2d) or by the timeout (not evidence). Without a
+#: mutation they change nothing: under monotonicity a repeated state is the previous one.
+_S5F3_GUARDS_OFF: tuple[tuple[str, str, str], ...] = (
+    ("verifier.py",
+     re.escape(
+         "        assert set(previous_positive) <= set(positive), (\n"
+         "            \"a pass lost a positive fact: %s\" % sorted(set(previous_positive) - set(positive))\n"
+         "        )\n"
+     ),
+     ""),
+    ("verifier.py",
+     re.escape(
+         "        if state == previous_state:\n"
+         "            return context, digests\n"
+         "        previous_positive, previous_state = positive, state\n"
+     ),
+     "        if state == previous_state or state in seen_states:  # guard: any repeat ends\n"
+     "            return context, digests\n"
+     "        seen_states.append(state)\n"
+     "        previous_positive, previous_state = positive, state\n"),
+    ("verifier.py",
+     re.escape("    previous_state: list[str] | None = None\n"),
+     "    previous_state: list[str] | None = None\n"
+     "    seen_states: list[Any] = []\n"),
+    ("verifier.py",
+     re.escape(
+         "        assert certain <= next_certain <= next_possible <= possible, \"windows not narrowing\"\n"
+         "        assert (\n"
+         "            certain_valid <= next_certain_valid <= next_possible_valid <= possible_valid\n"
+         "        ), \"negative reads not narrowing\"\n"
+     ),
+     ""),
+    ("verifier.py",
+     re.escape(
+         "        if (next_certain, next_possible, next_certain_valid, next_possible_valid) == (\n"
+         "            certain,\n"
+         "            possible,\n"
+         "            certain_valid,\n"
+         "            possible_valid,\n"
+         "        ):\n"
+         "            break\n"
+     ),
+     "        sets = (next_certain, next_possible, next_certain_valid, next_possible_valid)\n"
+     "        if sets == (certain, possible, certain_valid, possible_valid) or sets in seen_rounds:\n"
+     "            break  # guard: any repeat ends\n"
+     "        seen_rounds.append(sets)\n"),
+    ("verifier.py",
+     re.escape("    index = 0\n    while True:\n"),
+     "    index = 0\n    seen_rounds: list[Any] = []\n    while True:\n"),
+)
 
 
 def _build_catalogue() -> None:
@@ -310,8 +377,8 @@ def _build_catalogue() -> None:
            ("sig/manifest-prefix-in-record",), review_a_survivor=True),
         _m("record-ref-kind-mismatch", "verifier.py", "verifier.refs.kind-mismatch",
            "ignore contradicting kind claims on references",
-           r'if refs\.kind_claim_mismatch\(entry\.ref, resolution\):\n\s*mismatched = True',
-           'if False:  # ablation: ref kind mismatch ignored\n                mismatched = True',
+           r'if contradiction == CERTAIN:\n\s*mismatched = True',
+           'if False:  # ablation: ref kind mismatch ignored\n            mismatched = True',
            ("ref/kind-mismatch", "labels/consent-kind-mismatch")),
         _m("record-consent-validity", "verifier.py", "verifier.consent.validity",
            "accept consent records whose valid_from is after valid_until",
@@ -351,7 +418,9 @@ def _build_catalogue() -> None:
            'notice=None,  # ablation: self-attested-root notice suppressed',
            ("key-lifecycle/backdated-container-root",
             "container/self-attested-root-untrusted",
-            "key-lifecycle/declared-human-self-attested-valid")),
+            "key-lifecycle/declared-human-self-attested-valid"),
+           # S5-FIX3/W: the second site went with the undecided-declaration branch.
+           occurrences=1),
         # ------------------------------------------------------------------------ grants
         _m("grant-revoke-as-authority", "grants.py", "grants.parent.action",
            "accept a weave.grant revoke record as an authorising grant",
@@ -465,17 +534,17 @@ def _build_catalogue() -> None:
         # ------------------------------------------------------------------------ labels
         _m("label-downgrade-absent", "labels.py", "labels.propagation.absent",
            "allow a derived record with no sensitivity when its input is not public",
-           r'raise WeaveError\(\s*"E_LABEL_DOWNGRADE",\n\s*"derived record has no sensitivity while its input is not public",?\n\s*\)',
-           'pass  # ablation: absent-sensitivity downgrade check disabled',
+           r'violated = target_rank > 0\n',
+           'violated = False  # ablation: absent-sensitivity downgrade check disabled\n',
            ("labels/downgrade-absent-sensitivity",)),
         _m("label-downgrade-rank", "labels.py", "labels.propagation.rank",
            "allow a derived record less sensitive than its input",
-           r'raise WeaveError\(\n\s*"E_LABEL_DOWNGRADE", "derived record is less sensitive than its input"\n\s*\)',
-           'pass  # ablation: label rank comparison disabled',
+           r'violated = record_rank < target_rank\n',
+           'violated = False  # ablation: label rank comparison disabled\n',
            ("labels/downgrade",)),
         _m("label-consent-revoked", "labels.py", "labels.consent.revoked",
            "allow a record citing a consent withdrawn before recorded_at",
-           r'raise WeaveError\(\s*"E_CONSENT_REVOKED",\n\s*"the cited consent was withdrawn at or before the record\'s recorded_at",?\n\s*\)',
+           r'return fail\(\s*"E_CONSENT_REVOKED",\n\s*"the cited consent was withdrawn at or before the record\'s recorded_at",?\n\s*\)',
            'pass  # ablation: consent withdrawal check disabled',
            ("labels/consent-revoked-referenced",)),
         _m("label-local-only-export", "container.py", "labels.local-only",
@@ -488,7 +557,15 @@ def _build_catalogue() -> None:
            "ignore declarations' valid_from lower window",
            r'raise WeaveError\("E_KEY_EXPIRED", "signature made before valid_from"\)',
            'pass  # ablation: valid_from check disabled',
-           ("key-lifecycle/sign-before-valid-from",), review_a_survivor=False),
+           ("key-lifecycle/sign-before-valid-from",), review_a_survivor=False,
+           # S5-FIX3/W: this site checks a key with one fixed window (a keyset key); a
+           # key taking part in §5.3 is checked against its window set, whose lower
+           # bound is the co-site.
+           co_mutations=(
+               ("keys.py",
+                r'    if valid_from is not None and at < timestamp_sort_key\(valid_from\):\n        return False\n',
+                '    pass  # co-ablation: valid_from of a window set ignored\n'),
+           )),
         _m("key-expired-after-valid-until", "keys.py", "keys.validity.upper",
            "ignore declarations' valid_until upper window",
            r'raise WeaveError\("E_KEY_EXPIRED", "signature made after valid_until"\)',
@@ -794,7 +871,14 @@ def _build_catalogue() -> None:
            "never report a contradicting kind claim on a reference",
            r'return target_kind is not None and target_kind != reference\.kind',
            'return False  # ablation: reference kind claim mismatch disabled',
-           ("ref/kind-mismatch",)),
+           ("ref/kind-mismatch",),
+           # S5-FIX3/N: a claim on a target that is not erased is checked by the
+           # negative read of Context.kind_claim_contradicts, the co-site.
+           co_mutations=(
+               ("verifier.py",
+                r'        if target\.kind is None or target\.kind == reference\.kind:\n            return None\n',
+                '        return None  # co-ablation: kind claim never contradicts\n'),
+           )),
 
         # ------------------------------------------------------------------- S1 revision (S1-S14)
         _m("json-max-depth", "canonical.py", "canonical.depth.limit",
@@ -880,15 +964,23 @@ def _build_catalogue() -> None:
            r'if governing_class is not None and governing_class != key_type:',
            'if False:  # ablation: key-class conflict accepted',
            ("key-lifecycle/redeclare-class-conflict",)),
-        _m("keyset-window-authority", "keys.py", "keys.declaration.keyset-authority",
+        _m("keyset-window-authority", "verifier.py", "verifier.windows.keyset-authority",
            "allow a backdated in-context declaration to override the keyset window",
-           r'if current_from_keyset and not new_from_keyset:\n\s*return',
-           'if False:  # ablation: in-context re-declaration may override the keyset window\n            return',
-           ("key-lifecycle/redeclare-window-attack",)),
+           r'        for key_id, window_set in self\.window_sets\.items\(\):\n            windows\.setdefault\(key_id, window_set\)',
+           '        for key_id, window_set in self.window_sets.items():\n            windows[key_id] = window_set  # ablation: a context window overrides the keyset window',
+           ("key-lifecycle/redeclare-window-attack",),
+           # Since S5-FIX2/W (and S5-FIX3/W) a keyset key takes no part in §5.3, so no
+           # window set is offered for it: the same rule is enforced where the
+           # declarations taking part are taken, and only both removed show it.
+           co_mutations=(
+               ("verifier.py",
+                r'        if facts is None or facts\[0\] in pinned:\n            continue',
+                '        if facts is None:  # co-ablation: keyset keys take part in the window choice\n            continue'),
+           )),
         _m("keyset-revocations", "verifier.py", "verifier.context.keyset-revocations",
            "ignore revocations supplied by the local keyset",
-           r'if view\.key_revocation is not None:\n\s*self\.key_state\.add_revocation\(view\.key_revocation\)',
-           'if view.key_revocation is not None and view.loaded.source != "keyset":  # ablation: keyset revocations ignored\n            self.key_state.add_revocation(view.key_revocation)',
+           r'if rung\.verdict == "valid" and rung\.key_revocation is not None:',
+           'if rung.verdict == "valid" and rung.key_revocation is not None and rung.loaded.source != "keyset":  # ablation: keyset revocations ignored',
            ("key-lifecycle/keyset-revocation",)),
         _m("revocations-all-effective", "keys.py", "keys.revocations.all",
            "consider only one revocation record instead of every effective revocation",
@@ -969,12 +1061,16 @@ def _build_catalogue() -> None:
            r'return Resolution\(UNVERIFIABLE, candidate\)',
            'return Resolution(MISSING, candidate)  # ablation: invalid target reported missing',
            ("ref/invalid-target",),
-           occurrences=2, replace_all=True),
+           occurrences=2, replace_all=True,
+           # S5-FIX3: the mutant breaks the monotonicity of the passes (assertion).
+           together=_S5F3_GUARDS_OFF),
         _m("blocking-condition-terminal", "verifier.py", "verifier.blocking.terminal",
            "make the undeclared-signing-key blocking condition non-terminal",
            r'    if unknown_key:\n        raise WeaveError\("E_KEY_UNKNOWN", "signing key is not declared in the context"\)',
            '    if unknown_key:\n        view.errors.append("E_KEY_UNKNOWN")  # ablation: blocking condition downgraded',
-           ("sig/unknown-key-terminal",)),
+           ("sig/unknown-key-terminal",),
+           # S5-FIX3: the mutant breaks the monotonicity of the passes (assertion).
+           together=_S5F3_GUARDS_OFF),
         _m("no-human-signature-notice", "verifier.py", "verifier.notice.no-human-signature",
            "report N_NO_HUMAN_SIGNATURE on a record that a blocking condition made unverifiable",
            r'    except WeaveError as error:\n        view\.errors\.append\(error\.code\)',
@@ -982,18 +1078,6 @@ def _build_catalogue() -> None:
            ("sig/unknown-alg",)),
 
         # ------------------------------------------------------- S1-FIX1 T2/T3/T9/T10/T12/T13/T14/T15/T16
-        _m("key-revocation-prior-order", "keys.py", "keys.revocation.deterministic-order",
-           "ignore the deterministic prior-revocation order for a key.revoked record's signatures",
-           r'        if prior_order is not None:',
-           '        if False:  # ablation: revocation order filter disabled',
-           ("key-lifecycle/mutual-revocation-order-a", "key-lifecycle/mutual-revocation-order-b")),
-        _m("key-revocation-prior-order-record", "verifier.py", "verifier.revocation.prior-order",
-           "judge a key.revoked record's signatures without the prior-revocation order (U3)",
-           r'                    prior_order=\(\n                        revocation_prior_order\n                        if envelope\.kind == kinds\.KIND_REVOKED\n                        else None\n                    \),',
-           '                    prior_order=None,  # ablation: no prior-revocation order for revocation records',
-           ("key-lifecycle/self-revocation-after-retirement",
-            "key-lifecycle/backdated-self-compromise-ineffective",
-            "key-lifecycle/revocation-signed-by-retired-key")),
         _m("grant-record-depth", "grants.py", "grants.chain.depth-record",
            "count a grant record's own link in its parent-chain depth (T8)",
            r'validate_grant_chain\(parent, context, envelope\.recorded_at, depth=0, seen=frozenset\(\{digest\}\)\)',
@@ -1206,7 +1290,9 @@ def _build_catalogue() -> None:
            "determine the governing class from semantically valid declarations only (U4)",
            r'            declaration = _structural_declaration_class\(view\)',
            '            declaration = (\n                _structural_declaration_class(view) if view.verdict == "valid" else None\n            )',
-           ("key-lifecycle/nonmonotonic-closure-class-conflict",)),
+           ("key-lifecycle/nonmonotonic-closure-class-conflict",),
+           # S5-FIX3: the mutant breaks the monotonicity of the passes (assertion).
+           together=_S5F3_GUARDS_OFF),
         _m("class-governance-keyset-authority", "verifier.py", "class.governance.keyset",
            "ignore the keyset's class authority (U4 rule 1a)",
            r'            keyset_declarations = \[\n                declaration for declaration in declarations if declaration\[3\] == "keyset"\n            \]',
@@ -1745,7 +1831,9 @@ def _build_s2_catalogue() -> None:
              "S2/F44: a structurally failed record has no identity",
              "        if self.envelope is not None or self.placeholder is not None:\n            return None",
              "        if True:\n            return None",
-             ("container/reference-to-structurally-invalid-target",)),
+             ("container/reference-to-structurally-invalid-target",),
+             # S5-FIX3: the mutant breaks the monotonicity of the passes (assertion).
+             together=_S5F3_GUARDS_OFF),
         _lit("s2-f45-agent-presence", "envelope.py", "s2.f45.agent-presence",
              "S2/F45/F67: decide the agent-only actor members in the grammar phase",
              '    if value["type"] == "agent" and not kinds.is_key_lifecycle(kind):',
@@ -1900,9 +1988,14 @@ def _build_s2_catalogue() -> None:
              ("grant/sub-grant-granter-signer-before-delegation",)),
         _lit("fix1-q3-no-step9-notice", "verifier.py", "fix1.q3.step9-notice",
              "Q3/F55-3: keep the propagation notice of a record that fails step (9)",
-             "    propagation_notices = labels.check_label_propagation(envelope, context)\n",
-             "    view.notices.extend(labels.check_label_propagation(envelope, context))\n"
-             "    propagation_notices: list[str] = []\n",
+             "    propagation_notices, propagation_undecided = labels.check_label_propagation(\n"
+             "        envelope, context\n"
+             "    )\n",
+             "    propagation_notices, propagation_undecided = labels.check_label_propagation(\n"
+             "        envelope, context\n"
+             "    )\n"
+             "    view.notices.extend(propagation_notices)\n"
+             "    propagation_notices = []\n",
              ("labels/consent-kind-mismatch-reports-no-propagation-notice",)),
         _lit("fix1-q4-rsa-modulus", "timestamps.py", "fix1.q4.rsa-modulus",
              "Q4: accept any RSA modulus size the library accepts",
@@ -2120,8 +2213,12 @@ def _build_s2_catalogue() -> None:
         _lit("fix3-f72-material-registration", "verifier.py", "fix3.f72.material",
              "F72: register the structural material of a declaration whose cosignature "
              "did not pass",
-             "        if view.nonsubject_signature_failed:\n            return\n",
-             "        if False:\n            return\n",
+             "        if view.nonsubject_signature_failed or not view.nonsubject_signatures_passed:\n"
+             "            return\n",
+             # S5-FIX3/W: a declaration supplies material only once judged (the least
+             # fixed point); this keeps that and drops F72 alone.
+             "        if not view.nonsubject_signatures_passed and not view.nonsubject_signature_failed:\n"
+             "            return\n",
              (_KL + "declaration-cosigner-retired-trust-not-handed-on",
               _KL + "declaration-cosigner-retired-trust-not-handed-on-twice")),
         _lit("fix3-f72-self-trust", "keys.py", "fix3.f72.self-trust",
@@ -2180,7 +2277,9 @@ def _build_s2_catalogue() -> None:
         _lit("fix3-f79-valid-revocations", "container.py", "fix3.f79.manifest",
              "F79: let every revocation record whose body parses affect the manifest "
              "signature, valid or not",
-             "        if view.verdict == \"valid\" and view.key_revocation is not None:\n",
+             "    manifest_key_state = internal.context.key_state\n",
+             "    manifest_key_state = internal.context.key_state\n"
+             "    for view in internal_record_views:\n"
              "        envelope = view.envelope\n"
              "        if (\n"
              "            view.key_revocation is None\n"
@@ -2189,16 +2288,14 @@ def _build_s2_catalogue() -> None:
              "        ):\n"
              "            try:\n"
              "                body = envelope.body\n"
-             "                state.add_revocation(keys_module.KeyRevocation(\n"
+             "                manifest_key_state.add_revocation(keys_module.KeyRevocation(\n"
              "                    key_id=body[\"key\"], reason=body[\"reason\"],\n"
              "                    effective_at=body[\"effective_at\"],\n"
              "                    effective_at_ms=keys_module._timestamp_ms(body[\"effective_at\"]),\n"
              "                    recorded_at=envelope.recorded_at,\n"
              "                    record_digest=view.digest or \"\"))\n"
              "            except Exception:\n"
-             "                pass\n"
-             "            continue\n"
-             "        if view.verdict == \"valid\" and view.key_revocation is not None:\n",
+             "                pass\n",
              (_KL + "mutual-revocation-order-a-manifest-after-both",
               "container/manifest-sig-invalid-compromise-revocation-not-counted",
               "container/manifest-sig-invalid-compromise-revocation-keeps-unknown-key")),
@@ -2341,7 +2438,7 @@ def _build_s2_catalogue() -> None:
              "        envelope = view.envelope\n"
              "        if envelope is None or envelope.kind != kinds.KIND_DECLARED:\n"
              "            return\n"
-             "        if view.nonsubject_signature_failed:\n",
+             "        if view.nonsubject_signature_failed or not view.nonsubject_signatures_passed:\n",
              "        envelope = view.envelope\n"
              "        if envelope is None and view.verdict is None:\n"
              "            try:\n"
@@ -2351,7 +2448,8 @@ def _build_s2_catalogue() -> None:
              "        if envelope is None or envelope.kind != kinds.KIND_DECLARED:\n"
              "            return\n"
              "        if view.nonsubject_signature_failed:\n",
-             ("container/manifest-signer-mutual-cosignature-cycle",)),
+             ("container/manifest-signer-mutual-cosignature-cycle",),
+             together=_S5F3_GUARDS_OFF),
         _lit("fix6-owner-cosignature-before-lookup", "keys.py", "fix6.owner-first",
              "S2-FIX6: report the missing owner cosignature before the owner lookup",
              "        owner_material = context.owner_declaration(owner)\n"
@@ -2374,10 +2472,10 @@ def _build_s2_catalogue() -> None:
         _lit("fix6-grant-chain-per-link", "grants.py", "fix6.grant-chain-order",
              "S2-FIX6: judge each link's revocation and window together, link by link",
              "            raise WeaveError(\"E_GRANT_REVOKED\", \"grant is revoked\")\n"
-             "    for link, when in chain:\n"
-             "        _check_window(link, when)\n",
+             "    # S5-FIX3/N",
              "            raise WeaveError(\"E_GRANT_REVOKED\", \"grant is revoked\")\n"
-             "        _check_window(link, when)\n",
+             "        _check_window(link, when)\n"
+             "    # S5-FIX3/N",
              ("grant/ancestor-revoked-cited-expired",
               "grant/sub-grant-record-ancestor-revoked-cited-expired")),
         _lit("fix6-grant-record-parent-window-first", "grants.py", "fix6.grant-chain-order",
@@ -2714,11 +2812,711 @@ def _build_s4_catalogue() -> None:
     )
 
 
+#: The S5-FIX1 joint judgement of the keyset and the set in one world (verifier.py).
+_S5_JOINT_WORLD = (
+    "    return _settle_world(\n"
+    "        keyset_views + views,\n"
+    "        rungs,\n"
+    "        world=world,\n"
+    "        verified_timestamps=verified_timestamps,\n"
+    "        timestamp_evidence_present=timestamp_evidence_present,\n"
+    "        revocations=revocations,\n"
+    "    )\n"
+)
+
+
+def _s5_keyset_apart(keyset_revocations: str) -> str:
+    """The keyset settled on its own (no receipts, no set declarations), then held fixed."""
+    return (
+        "    keyset_context = _settle_world(\n"
+        "        keyset_views,\n"
+        "        rungs,\n"
+        "        world=world,\n"
+        "        verified_timestamps=(),\n"
+        "        timestamp_evidence_present=False,\n"
+        "        revocations=%s,\n"
+        "    )\n"
+        "    if not views:\n"
+        "        return keyset_context\n"
+        "    return _settle_world(\n"
+        "        keyset_views + views,\n"
+        "        rungs | frozenset(id(view) for view in keyset_views),\n"
+        "        world=world,\n"
+        "        verified_timestamps=verified_timestamps,\n"
+        "        timestamp_evidence_present=timestamp_evidence_present,\n"
+        "        revocations=revocations,\n"
+        "    )\n" % keyset_revocations
+    )
+
+
+def _build_s5_catalogue() -> None:
+    """S5 (decision 2026-11-18 #20): the revocation layer and the zip symbolic link.
+
+    Every entry is ``exact_pinned``. X1 changed the Python verifier: the first entry
+    judges the keyset without the revocations of the ladder world again (the keyset on
+    its own, as before), the second takes the manifest keys from the keyset judged on
+    its own. X2 changed both verifiers; on the Python side the third entry judges every
+    revocation again in the last world, so a later revocation reaches the material an
+    earlier one is verified against (four older manifest-signature cases have that shape
+    too), and the fourth starts a world of the ladder from the previous world's outcomes,
+    which kept a trust cycle alive. X2's other half, X3 and Z changed the Rust verifier
+    only (reverse-verified there with cp + touch + cmp); the reference verifier already
+    gave the vectors' outcomes.
+    """
+    _add(
+        _lit("s5-keyset-without-world-revocations", "verifier.py", "s5.keyset-revocations",
+             "S5/X1: the keyset is judged on its own and without the revocations of the "
+             "ladder world, so a container revocation does not reach a keyset declaration "
+             "(the Python reading before the fix)",
+             _S5_JOINT_WORLD,
+             _s5_keyset_apart("()"),
+             (_KL + "container-revocation-reaches-keyset-declaration",
+              _C + "container-revocation-removes-keyset-manifest-material",
+              _KL + "trust-not-handed-on-after-container-revocation",
+              _KL + "untrusted-declaration-governs-no-window-after-container-revocation",
+              _KL + "mutual-trust-not-kept-from-earlier-world",
+              # S5-FIX1/K: the keyset half judged apart also governs keyset windows apart.
+              _KL + "keyset-window-kept-against-wider-container-window",
+              _KL + "keyset-window-kept-against-narrower-container-window"),
+             exact_pinned=True),
+        _lit("s5-manifest-keys-from-keyset-alone", "container.py", "s5.manifest-keys",
+             "S5/X1: the manifest signature keys come from the keyset judged on its own "
+             "(the Python reading before the fix)",
+             "            internal.listing.records,\n"
+             "            internal.keyset_views,\n",
+             "            internal.listing.records,\n"
+             "            keyset_verified,\n",
+             (_C + "container-revocation-removes-keyset-manifest-material",),
+             exact_pinned=True),
+        _lit("s5-revocations-judged-in-last-world", "verifier.py", "s5.revocation-cutoff",
+             "S5/X2: every revocation is judged again with all valid revocations in force, "
+             "so a later revocation reaches the material of an earlier one's signer (no "
+             "cutoff on the key state)",
+             "    return worlds, decided\n",
+             "    for rung in rungs:\n"
+             "        attempt_record(rung, worlds)\n"
+             "    return worlds, decided\n",
+             (_KL + "revocation-judged-before-later-owner-revocation",
+              _KL + "revocation-signer-material-from-earlier-world",
+              # Older cases with the same shape: a later revocation takes the material
+              # of the key that signed an earlier one. Since S5-FIX1 the manifest
+              # signature reads the key state of the last world, which this mutation
+              # does not touch, so of the four manifest cases of S5 only the one whose
+              # records carry the outcome stays red.
+              _KL + "declaration-cosigner-retired-trust-not-handed-on",
+              _KL + "declaration-cosigner-retired-trust-not-handed-on-twice",
+              _C + "manifest-sig-untrusted-receipt-keeps-unknown-key"),
+             exact_pinned=True),
+        _lit("s5-worlds-start-warm", "verifier.py", "s5.fresh-world",
+             "S5/X2: a world of the ladder starts from the outcomes the previous world "
+             "reached instead of from none",
+             "    for view in attempted:\n"
+             "        _reset_view(view)\n",
+             "",
+             (_KL + "mutual-trust-not-kept-from-earlier-world",
+              _KL + "window-rotation-chain-undecided"),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+    )
+
+
+def _build_s5_fix1_catalogue() -> None:
+    """S5-FIX1 (decision 2026-11-19 #7 (10:20)): the first revision of the S5 round.
+
+    Every entry is ``exact_pinned``. Eight turned one Python change of the revision off
+    (seven since S5-FIX2, five since S5-FIX3):
+    the keyset judged apart from the set again, and its revocations judged in the world
+    of the keyset alone (S5-FIX1/X); the window of a keyset key taken from its keyset
+    declaration only while that declaration passes (S5-FIX1/K); the governing windows
+    taken from the outcome of the previous pass instead of a window hypothesis, a cycle of
+    hypotheses accepted at its last phase instead of leaving its declarations undecided
+    (removed with S5-FIX1/W's search in S5-FIX2), an undecided declaration still supplying
+    the manifest signature's material, and an undecided declaration judged by its
+    cosigners (S5-FIX1/W; these two went with the undecided-declaration mechanism in
+    S5-FIX3, whose alternating fixed point leaves no declaration undecided in an
+    outcome, only signatures); and the manifest signer's window taken from every structurally
+    valid declaration (S5-FIX1/M). One more decides the §9.5 ladder in descending order: with
+    the per-signature prior-order filter removed, it is the single-point pin of the T9/U3
+    cases (review B low 4). S5-FIX1/R, the Rust side of W and the N_KEY_TOFU source
+    changed the Rust verifier only (reverse-verified there with cp + touch + cmp).
+    """
+    _add(
+        _lit("s5fix1-keyset-judged-apart", "verifier.py", "s5fix1.joint-world",
+             "S5-FIX1/X: the keyset is judged on its own (with the world's revocations) "
+             "and then held fixed, so the set's receipts and declarations do not reach "
+             "keyset signatures (the Python reading before the revision)",
+             _S5_JOINT_WORLD,
+             _s5_keyset_apart("revocations"),
+             (_KL + "receipt-rescues-keyset-owner-cosignature",
+              _C + "receipt-rescues-keyset-manifest-material"),
+             exact_pinned=True),
+        _lit("s5fix1-keyset-rungs-judged-apart", "verifier.py", "s5fix1.joint-world-rungs",
+             "S5-FIX1/X: a keyset revocation is judged in the world of the keyset alone, so "
+             "a key that only the set declares cannot sign it (the Python reading before the "
+             "revision)",
+             "        attempt_record(rung, worlds)\n",
+             "        attempt_record(\n"
+             "            rung,\n"
+             "            worlds\n"
+             "            if rung.loaded.source != \"keyset\"\n"
+             "            else _settle_world(\n"
+             "                keyset_views,\n"
+             "                rung_ids,\n"
+             "                world=\"keyset-apart\",\n"
+             "                verified_timestamps=(),\n"
+             "                timestamp_evidence_present=False,\n"
+             "                revocations=tuple(revocation for _, revocation in decided),\n"
+             "            ),\n"
+             "        )\n",
+             (_KL + "keyset-revocation-signed-by-container-declared-key",),
+             exact_pinned=True),
+        _lit("s5fix1-ladder-reversed", "verifier.py", "s5fix1.ladder-order",
+             "S5/X2, T9/U3 (§9.5): the revocations are decided in descending instead of "
+             "ascending (recorded_at, digest) order; the single-point pin of the T9/U3 cases "
+             "now that the per-signature prior-order filter is removed",
+             "        (view for view in keyset_views + views if _is_key_revocation(view)), "
+             "key=_ladder_order\n",
+             "        (view for view in keyset_views + views if _is_key_revocation(view)), "
+             "key=_ladder_order, reverse=True\n",
+             (_KL + "mutual-revocation-order-a",
+              _KL + "mutual-revocation-order-b",
+              _KL + "self-revocation-after-retirement",
+              _KL + "backdated-self-compromise-ineffective",
+              _KL + "revocation-signed-by-retired-key",
+              _KL + "mutual-revocation-order-a-manifest-after-both",
+              _KL + "revocation-judged-before-later-owner-revocation"),
+             exact_pinned=True),
+        _lit("s5fix1-keyset-window-while-admitted", "verifier.py", "s5fix1.keyset-window",
+             "S5-FIX1/K: a keyset declaration pins its key's window only while it passes, "
+             "so a container declaration takes the window over once a container "
+             "revocation takes the keyset declaration's material",
+             "            facts = _structural_declaration_window(view)\n"
+             "            if facts is not None:\n"
+             "                windows[facts[0]] = facts[2]\n",
+             "            facts = _structural_declaration_window(view)\n"
+             "            if facts is not None and (\n"
+             "                view.verdict == \"valid\" or view.admitted_declaration is not None\n"
+             "            ):\n"
+             "                windows[facts[0]] = facts[2]\n",
+             # Since S5-FIX2/W a key the keyset declares takes no part in the window
+             # choice, so the container declaration never reaches the hypothesis: only
+             # the wider container window still shows; since S5-FIX3 also
+             # key-lifecycle/window-applies-to-rotation-material (measured).
+             (_KL + "keyset-window-kept-against-wider-container-window",
+              _KL + "window-applies-to-rotation-material"),
+             exact_pinned=True),
+        _lit("s5fix1-windows-from-previous-pass", "verifier.py", "s5fix1.window-hypothesis",
+             "S5-FIX1/W: the governing windows come from the declarations valid in the "
+             "previous pass (the Python reading before the revision) instead of the window "
+             "hypothesis",
+             "        self.key_state.windows = self._governing_windows()\n",
+             "        self.key_state.windows = None\n",
+             # Since S5-FIX3/W this replaces the §5.3 window sets by each key's material
+             # declaration's window, so every case whose windows §5.3 leaves undecided
+             # (or decides by rounds) is red again (measured).
+             (_C + "manifest-signer-from-undecided-declaration",
+              _KL + "keyset-window-kept-against-narrower-container-window",
+              _KL + "keyset-window-kept-against-wider-container-window",
+              _KL + "undecided-declaration-with-trusted-cosigner",
+              _KL + "window-applies-to-rotation-material",
+              _KL + "window-hypothesis-consistent-state",
+              _KL + "window-hypothesis-cycle-fails-closed",
+              _KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-rotation-chain-undecided",
+              _KL + "window-rotation-cosigner-undecided",
+              _KL + "window-swapped-two-states-notes-undecided",
+              _KL + "window-two-consistent-states-fail-closed",
+              _KL + "window-undecided-after-retired-revocation",
+              _KL + "window-unique-state-by-case-analysis-only",
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        _lit("s5fix1-manifest-window-structural", "container.py", "s5fix1.manifest-window",
+             "S5-FIX1/M: the manifest signer's window comes from every structurally valid "
+             "declaration (the Python reading before the revision)",
+             "    manifest_key_state = internal.context.key_state\n",
+             # S5-FIX3/W: the manifest signer's window from the declaration whose
+             # material the key state holds, not the §5.3 windows.
+             "    manifest_key_state = internal.context.key_state\n"
+             "    manifest_key_state.windows = None\n",
+             (_C + "manifest-signer-from-undecided-declaration",),
+             exact_pinned=True),
+    )
+
+
+def _build_s5_fix3_catalogue() -> None:
+    """S5-FIX3 (decision 2026-11-21 #3): the alternating fixed point and the negative reads.
+
+    The window choices of S5-FIX2/W (and its catalogue) are gone: §5.3 is now one
+    alternating fixed point over the declarations taking part and the records the
+    negative reads find valid (S5-FIX3/W, S5-FIX3/N). One entry per step of it (design
+    §6.5, W1–W17), each split at its call site, each ``exact_pinned``, each applied
+    with :data:`_S5F3_GUARDS_OFF`. W13 and W14 belong to the three-valued ladder, which
+    this revision leaves out; W11 and W12 are documented equivalents. The Rust side is
+    reverse-verified at the same call sites (cp + touch + cmp).
+    """
+    g = _S5F3_GUARDS_OFF
+    _add(
+        _lit("s5fix3-strict-check-lenient", "keys.py", "s5fix3.w1-strict",
+             "S5-FIX3/W W1: the strict window check passes a signature inside any window "
+             "the key may take, instead of only one inside all of them",
+             "            undecided = window.strict and not all(inside)\n",
+             "            undecided = False  # ablation: strict check lenient\n",
+             (_C + "manifest-signer-from-undecided-declaration",
+              _KL + "undecided-declaration-with-trusted-cosigner",
+              _KL + "window-hypothesis-consistent-state",
+              _KL + "window-hypothesis-cycle-fails-closed",
+              _KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-rotation-chain-undecided",
+              _KL + "window-rotation-cosigner-undecided",
+              _KL + "window-swapped-two-states-notes-undecided",
+              _KL + "window-two-consistent-states-fail-closed",
+              _KL + "window-undecided-after-retired-revocation",
+              _KL + "window-unique-state-by-case-analysis-only",
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-lenient-check-strict", "keys.py", "s5fix3.w2-lenient",
+             "S5-FIX3/W W2: the lenient window check is strict too, so U collapses to L "
+             "and the rounds decide too early",
+             "            undecided = window.strict and not all(inside)\n",
+             "            undecided = not all(inside)  # ablation: lenient check strict\n",
+             (_C + "manifest-signer-from-undecided-declaration",
+              _KL + "undecided-declaration-with-trusted-cosigner",
+              _KL + "window-hypothesis-consistent-state",
+              _KL + "window-hypothesis-cycle-fails-closed",
+              _KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-rotation-chain-undecided",
+              _KL + "window-rotation-cosigner-undecided",
+              _KL + "window-swapped-two-states-notes-undecided",
+              _KL + "window-two-consistent-states-fail-closed",
+              _KL + "window-undecided-after-retired-revocation",
+              _KL + "window-unique-state-by-case-analysis-only",
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-no-window-option-dropped", "verifier.py", "s5fix3.w3-no-window",
+             "S5-FIX3/W W3: a key id none of whose declarations is certain may not take "
+             "no window",
+             "        if not settled:\n            windows.setdefault(None, None)\n",
+             "        if not settled:\n            pass  # ablation: no-window option dropped\n",
+             (_C + "l0-with-chain",
+              _C + "manifest-id-kind-mismatch",
+              _C + "manifest-record-extra-and-missing",
+              _C + "manifest-signer-declaration-class-conflict",
+              _C + "manifest-signer-declared-untrusted",
+              _C + "manifest-signer-mutual-cosignature-cycle",
+              _C + "previous-key-not-trusted-in-target",
+              _C + "previous-signer-owner-declaration-body-absent",
+              _C + "record-extra",
+              _C + "self-attested-root-untrusted",
+              _KL + "admission-settled-again-under-refined-windows",
+              _KL + "cosignature-by-untrusted-declared-key-forged",
+              _KL + "cosigner-declaration-key-type-absent",
+              _KL + "cosigning-component-settled-on-demand",
+              _KL + "declaration-cosigner-compromised-note-by-device",
+              _KL + "declaration-cosigner-retired",
+              _KL + "declaration-cosigner-retired-note-by-device",
+              _KL + "declaration-cosigner-retired-trust-not-handed-on",
+              _KL + "declaration-cosigner-retired-trust-not-handed-on-twice",
+              _KL + "declaration-invalid-cosignature-supplies-no-material",
+              _KL + "declaration-undeclared-cosigner-supplies-no-material",
+              _KL + "declared-org-cosigned-untrusted-human-container",
+              _KL + "keyset-root-not-invalidated",
+              _KL + "mutual-trust-not-kept-from-earlier-world",
+              _KL + "negative-read-consent-control",
+              _KL + "negative-read-kind-claim-control",
+              _KL + "nonmonotonic-closure-class-conflict",
+              _KL + "note-by-untrusted-declared-key-forged",
+              _KL + "owner-declaration-cosignature-fails-device-owner-cosigned",
+              _KL + "owner-declaration-sigs-absent",
+              _KL + "owner-resolves-device-self-signed",
+              _KL + "owner-unresolved-device-self-signed",
+              _KL + "owner-unresolved-device-unknown-algorithm-only",
+              _KL + "owner-untrusted-device-unknown-algorithm-only",
+              _KL + "trust-not-handed-on-after-container-revocation",
+              _KL + "untrusted-declaration-governs-no-window-after-container-revocation",
+              _KL + "untrusted-owner-cosign",
+              _KL + "window-not-from-untrusted-declaration",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-rotation-chain-undecided",
+              _KL + "window-rotation-cosigner-undecided",
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "step10-failed-declaration-signs-manifest",
+              _KL + "step9-failed-declaration-cosigns",
+              _KL + "step9-failed-declaration-signs-manifest"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-windows-past-first-certain", "verifier.py", "s5fix3.w4-first-certain",
+             "S5-FIX3/W W4: the possible windows go on past a key id's first certain "
+             "declaration",
+             "            if identity in certain:\n"
+             "                settled = True\n"
+             "                break\n",
+             "            if identity in certain:\n"
+             "                settled = True\n",
+             (_KL + "cosigning-component-settled-on-demand",
+              _KL + "declaration-duplicate-earliest",
+              _KL + "window-decided-in-three-rounds",
+              _KL + "window-decided-in-two-rounds",
+              _KL + "window-from-valid-declaration-compromised-control",
+              _KL + "window-from-valid-declaration-undeclared-control",
+              _KL + "window-narrow-first-declarations-certain",
+              _KL + "equal-time-windows-earlier-digest-names-none",
+              _KL + "equal-time-windows-earlier-digest-names-t1",
+              _KL + "equal-time-windows-earlier-digest-names-t1-later-t4",
+              _KL + "equal-time-windows-earlier-digest-names-t4-later-t1"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-final-lenient", "verifier.py", "s5fix3.w5-final",
+             "S5-FIX3/W W5: the outcome of a world is the lenient computation of the last "
+             "round instead of the strict one",
+             "    context, digests = compute(\n"
+             "        window_sets=_window_sets(windows, strict=True),\n"
+             "        negative=NegativeReads(\n"
+             "            strict=True,\n"
+             "            certain=certain_valid,\n"
+             "            possible=possible_valid,\n"
+             "            consent_revocations=possible_consent,\n"
+             "            grant_revocations=possible_grant,\n"
+             "            rotations=possible_rotations,\n"
+             "        ),\n"
+             "    )\n",
+             "    context, digests = compute(\n"
+             "        window_sets=_window_sets(windows, strict=False),\n"
+             "        negative=NegativeReads(\n"
+             "            strict=False,\n"
+             "            certain=certain_valid,\n"
+             "            possible=certain_valid,\n"
+             "            consent_revocations=certain_consent,\n"
+             "            grant_revocations=certain_grant,\n"
+             "        ),\n"
+             "    )\n",
+             (_C + "manifest-signer-from-undecided-declaration",
+              _KL + "negative-read-consent-cycle-undecided",
+              _KL + "negative-read-consent-target-cycle-undecided",
+              _KL + "negative-read-grant-revocation-cycle-undecided",
+              _KL + "negative-read-kind-claim-cycle-undecided",
+              _KL + "negative-read-propagation-cycle-undecided",
+              _KL + "undecided-declaration-with-trusted-cosigner",
+              _KL + "window-hypothesis-consistent-state",
+              _KL + "window-hypothesis-cycle-fails-closed",
+              _KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-rotation-chain-undecided",
+              _KL + "window-rotation-cosigner-undecided",
+              _KL + "window-swapped-two-states-notes-undecided",
+              _KL + "window-two-consistent-states-fail-closed",
+              _KL + "window-undecided-after-retired-revocation",
+              _KL + "window-unique-state-by-case-analysis-only",
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-outside-every-window-undecided", "keys.py", "s5fix3.w6-expired",
+             "S5-FIX3/W W6: a signature outside every window the key may take is undecided "
+             "instead of E_KEY_EXPIRED",
+             "                raise WeaveError(\"E_KEY_EXPIRED\", \"signature made outside every window the key may take\")\n",
+             "                raise UndecidedSignature(\"ablation: outside every window\")\n",
+             (_C + "manifest-signer-outside-every-window",
+              _KL + "admission-settled-again-under-refined-windows",
+              _KL + "declaration-before-own-valid-from",
+              _KL + "declaration-duplicate-earliest",
+              _KL + "key-expired",
+              _KL + "rotation-material-from-expired-key-not-memoised",
+              _KL + "sign-before-valid-from",
+              _KL + "window-decided-in-three-rounds",
+              _KL + "window-decided-in-two-rounds",
+              _KL + "window-from-valid-declaration-compromised-control",
+              _KL + "window-from-valid-declaration-undeclared-control",
+              _KL + "window-narrow-first-declarations-certain",
+              _KL + "equal-time-windows-earlier-digest-names-t1",
+              _KL + "equal-time-windows-earlier-digest-names-t1-later-t4"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-undecided-before-revocations", "keys.py", "s5fix3.w7-order",
+             "S5-FIX3/W W7: an undecided window is reported before the revocation effects",
+             "        self._check_revocation_effects(\n"
+             "            key_id,\n"
+             "            recorded_at,\n"
+             "            verified_timestamps=verified_timestamps,\n"
+             "            timestamp_evidence_present=timestamp_evidence_present,\n"
+             "            compromise_at_recorded_time=compromise_at_recorded_time,\n"
+             "        )\n"
+             "        if undecided:\n",
+             "        if undecided:\n"
+             "            raise UndecidedSignature(\"ablation: undecided before the revocation effects\")\n"
+             "        self._check_revocation_effects(\n"
+             "            key_id,\n"
+             "            recorded_at,\n"
+             "            verified_timestamps=verified_timestamps,\n"
+             "            timestamp_evidence_present=timestamp_evidence_present,\n"
+             "            compromise_at_recorded_time=compromise_at_recorded_time,\n"
+             "        )\n"
+             "        if undecided:\n",
+             (_KL + "window-undecided-after-retired-revocation",),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-one-round", "verifier.py", "s5fix3.w8-rounds",
+             "S5-FIX3/W W8: the rounds stop after the first one",
+             "        possible_consent, possible_grant = next_possible_consent, next_possible_grant\n",
+             "        possible_consent, possible_grant = next_possible_consent, next_possible_grant\n"
+             "        windows = _possible_windows(groups, certain, possible)\n"
+             "        break  # ablation: one round\n",
+             (_C + "manifest-signer-outside-every-window",
+              _KL + "admission-settled-again-under-refined-windows",
+              _KL + "window-decided-in-three-rounds"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-window-only-for-declared-material", "keys.py", "s5fix3.w9-material",
+             "S5-FIX3/W W9: a key's §5.3 windows apply only when a declaration supplies its "
+             "material, not to rotation material",
+             "        if self.windows is not None:\n            return self.windows.get(key_id)\n",
+             "        if self.windows is not None and key_id in self.declarations:\n"
+             "            return self.windows.get(key_id)\n",
+             (_C + "manifest-signer-from-undecided-declaration",
+              _KL + "window-applies-to-rotation-material",
+              _KL + "window-hypothesis-consistent-state",
+              _KL + "window-hypothesis-cycle-fails-closed",
+              _KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-rotation-chain-undecided",
+              _KL + "window-rotation-cosigner-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-final-windows-from-possible", "verifier.py", "s5fix3.w10-final-windows",
+             "S5-FIX3/W W10: the outcome's windows take the declarations of U \\ L as certain",
+             "    # The outcome of the world: the strict computation of the last round.\n",
+             "    # The outcome of the world: the strict computation of the last round.\n"
+             "    windows = _possible_windows(groups, possible, possible)  # ablation\n",
+             (_C + "manifest-signer-from-undecided-declaration",
+              _KL + "undecided-declaration-with-trusted-cosigner",
+              _KL + "window-hypothesis-consistent-state",
+              _KL + "window-hypothesis-cycle-fails-closed",
+              _KL + "window-oscillation-fails-closed",
+              _KL + "window-oscillation-key-without-choice-kept",
+              _KL + "window-rotation-chain-undecided",
+              _KL + "window-rotation-cosigner-undecided",
+              _KL + "window-swapped-two-states-notes-undecided",
+              _KL + "window-two-consistent-states-fail-closed",
+              _KL + "window-undecided-after-retired-revocation",
+              _KL + "window-unique-state-by-case-analysis-only",
+              _KL + "window-unique-state-not-reached-from-no-window",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-inverted-window-takes-no-part", "verifier.py", "s5fix3.w11-inverted",
+             "S5-FIX3/W W11: a declaration with an inverted window takes no part in §5.3",
+             "        window = _window_value(view)\n"
+             "        raw = None if window is None else facts[2]\n",
+             "        window = _window_value(view)\n"
+             "        if window is not None and None not in window and window[0] > window[1]:\n"
+             "            continue  # ablation: an inverted window takes no part\n"
+             "        raw = None if window is None else facts[2]\n",
+             (_KL + "window-inverted-declaration-takes-part",),
+             together=g,
+             equivalent_reason="design P9: a declaration with an inverted window fails §9.1 "
+             "rule 5 in every computation, so it is in L never and leaves U after the first "
+             "lenient computation; the window it offers in the first round can only make that "
+             "round's strict computation undecided where the next is not, and the next "
+             "round's L and U are the same with or without it (the START perturbation, which "
+             "starts U without every never-valid declaration, changes no outcome on the "
+             "vectors and corpora). key-lifecycle/window-inverted-declaration-takes-part "
+             "witnesses the reading"),
+        _lit("s5fix3-same-window-counted-twice", "verifier.py", "s5fix3.w12-same-window",
+             "S5-FIX3/W W12: two declarations naming the same window offer it twice",
+             "                windows.setdefault(window, raw)\n",
+             "                windows.setdefault((window, identity), raw)  # ablation\n",
+             (_KL + "window-duplicate-declarations-one-window",),
+             together=g,
+             equivalent_reason="design P10: the window check reads the windows a key may take "
+             "as a set (inside all, inside any), so a window offered twice decides exactly "
+             "what it decides once; key-lifecycle/window-duplicate-declarations-one-window "
+             "(review A medium 1) witnesses the reading"),
+        _lit("s5fix3-negative-reads-from-previous-pass", "verifier.py", "s5fix3.w15-fixed-reads",
+             "S5-FIX3/N W15: the negative reads read the records valid in the pass before "
+             "instead of the fixed sets of the computation",
+             "            negative=negative,\n",
+             "            negative=None,  # ablation: negative reads from the pass before\n",
+             (_KL + "negative-read-consent-cycle-undecided",
+              _KL + "negative-read-consent-target-cycle-undecided",
+              _KL + "negative-read-grant-revocation-cycle-undecided",
+              _KL + "negative-read-kind-claim-cycle-undecided",
+              _KL + "negative-read-propagation-cycle-undecided",
+              _KL + "positive-read-consent-revocation-target-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided",
+              _KL + "positive-read-grant-revocation-target-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-propagation-possible-fails", "labels.py", "s5fix3.w16-propagation",
+             "S5-FIX3/N W16: label propagation fails a record (E_LABEL_DOWNGRADE) on an "
+             "input that is only possibly valid",
+             "        if status == CERTAIN:\n"
+             "            raise WeaveError(\"E_LABEL_DOWNGRADE\", why)\n",
+             "        raise WeaveError(\"E_LABEL_DOWNGRADE\", why)  # ablation\n",
+             (_KL + "negative-read-propagation-cycle-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-consent-target-possible-fails", "labels.py", "s5fix3.w16-consent-target",
+             "S5-FIX3/N W16: the consent reference check fails a record on a cited record "
+             "that is only possibly valid",
+             "    def fail(code: str, why: str) -> tuple[list[str], bool]:\n"
+             "        if status == CERTAIN:\n"
+             "            raise WeaveError(code, why)\n"
+             "        return [], True\n",
+             "    def fail(code: str, why: str) -> tuple[list[str], bool]:\n"
+             "        raise WeaveError(code, why)  # ablation\n",
+             (_KL + "negative-read-consent-target-cycle-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-ref-kind-possible-mismatch", "verifier.py", "s5fix3.w16-ref-kind",
+             "S5-FIX3/N W16: a kind claim contradicting a target that is only possibly "
+             "valid is E_REF_KIND_MISMATCH",
+             "        elif contradiction == POSSIBLE:\n            undecided = True\n",
+             "        elif contradiction == POSSIBLE:\n            mismatched = True  # ablation\n",
+             (_KL + "negative-read-grant-revocation-cycle-undecided",
+              _KL + "negative-read-kind-claim-cycle-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-consent-revocation-possible-applies", "verifier.py", "s5fix3.w16-consent-revocation",
+             "S5-FIX3/N W16: a consent revocation that is only possibly valid withdraws the "
+             "consent (E_CONSENT_REVOKED)",
+             "            if self.negative.status(revocation.digest) == CERTAIN:\n"
+             "                return revocation\n",
+             "            if self.negative.status(revocation.digest) is not None:  # ablation\n"
+             "                return revocation\n",
+             (_KL + "negative-read-consent-cycle-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-grant-revocation-possible-revokes", "grants.py", "s5fix3.w16-grant-revocation",
+             "S5-FIX3/N W16: a grant revocation that is only possibly valid revokes "
+             "(E_GRANT_REVOKED)",
+             "                \"E_GRANT_UNRESOLVED\", \"a grant revocation whose validity is undecided applies\"\n",
+             "                \"E_GRANT_REVOKED\", \"ablation: an undecided revocation revokes\"\n",
+             (_KL + "negative-read-grant-revocation-cycle-undecided",
+              _KL + "positive-read-grant-revocation-successor-undecided"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-failed-declaration-supplies-material", "verifier.py", "s5fix3.material",
+             "S5-FIX3/W: a declaration that fails a later check of §14.5 (steps (9) and (10) "
+             "included) still supplies the facts it established, so a key gets material from "
+             "a declaration that is not valid",
+             "                if view.admitted_declaration is not None:\n"
+             "                    self.key_state.add_declaration(view.admitted_declaration)\n"
+             "                    declaration = view.admitted_declaration\n",
+             "                if (view.admitted_declaration or view.key_declaration) is not None:\n"
+             "                    declaration = view.admitted_declaration or view.key_declaration\n"
+             "                    self.key_state.add_declaration(declaration)\n",
+             (_KL + "negative-read-consent-control",
+              _KL + "negative-read-consent-cycle-undecided",
+              _KL + "negative-read-consent-target-cycle-undecided",
+              _KL + "negative-read-grant-revocation-cycle-undecided",
+              _KL + "negative-read-kind-claim-control",
+              _KL + "negative-read-kind-claim-cycle-undecided",
+              _KL + "negative-read-propagation-cycle-undecided",
+              _KL + "step9-failed-declaration-cosigns"),
+             exact_pinned=True, together=g),
+        _lit("s5fix3-lenient-reads-possible", "verifier.py", "s5fix3.w17-lenient-reads",
+             "S5-FIX3/N W17: the lenient computation's negative reads find the records of "
+             "Uv valid instead of only those of Lv",
+             "            negative=NegativeReads(\n"
+             "                strict=False,\n"
+             "                certain=certain_valid,\n"
+             "                possible=certain_valid,\n"
+             "                consent_revocations=certain_consent,\n"
+             "                grant_revocations=certain_grant,\n"
+             "            ),\n",
+             "            negative=NegativeReads(\n"
+             "                strict=False,\n"
+             "                certain=possible_valid,\n"
+             "                possible=possible_valid,\n"
+             "                consent_revocations=possible_consent,\n"
+             "                grant_revocations=possible_grant,\n"
+             "            ),\n",
+             (_KL + "negative-read-consent-cycle-undecided",
+              _KL + "negative-read-consent-target-cycle-undecided",
+              _KL + "negative-read-grant-revocation-cycle-undecided",
+              _KL + "negative-read-kind-claim-cycle-undecided",
+              _KL + "negative-read-propagation-cycle-undecided"),
+             exact_pinned=True, together=g),
+    )
+
+
+def _build_s5_fix4_catalogue() -> None:
+    """S5-FIX4 (decision 2026-11-23 #3): positive reads through the fixed reads, the window tie order.
+
+    A check that passes only when another record is valid reads that record in the
+    computation itself; a strict computation that does not find it valid reads the
+    negation through the fixed reads of S5-FIX3/N (undecided while the record is in Uv).
+    One entry per call site, each ``exact_pinned`` and applied with
+    :data:`_S5F3_GUARDS_OFF`; and the equal-time order of the declarations a window is
+    resolved from (review A medium 4 of S5-FIX3), at the window call site alone. The Rust
+    side is reverse-verified at the same call sites.
+    """
+    g = _S5F3_GUARDS_OFF
+    _add(
+        _lit("s5fix4-consent-revocation-target-certain", "verifier.py",
+             "s5fix4.positive-consent-revocation",
+             "S5-FIX4: a consent revocation whose consent grant is only possibly valid fails "
+             "for certain (E_CONSENT_REVOKE_REF) instead of being undecided",
+             "                and context.target_possibly_valid(resolution)\n"
+             "            ):\n"
+             "                raise WeaveError(\n"
+             "                    \"E_DEPENDENCY_UNDECIDED\",\n",
+             "                and False  # ablation: an undecided target fails for certain\n"
+             "            ):\n"
+             "                raise WeaveError(\n"
+             "                    \"E_DEPENDENCY_UNDECIDED\",\n",
+             (_KL + "positive-read-consent-revocation-target-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-grant-revocation-target-certain", "grants.py",
+             "s5fix4.positive-grant-revocation",
+             "S5-FIX4: a grant revocation whose grant is only possibly valid fails for certain "
+             "(E_GRANT_REVOKE_REF) instead of being unresolved",
+             "    return context.target_possibly_valid(resolution)\n",
+             "    return False  # ablation: an undecided target fails for certain\n",
+             (_KL + "positive-read-grant-revocation-target-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-revocation-successor-certain", "grants.py",
+             "s5fix4.positive-successor",
+             "S5-FIX4: a grant revocation signed by a successor only through a possibly valid "
+             "rotation fails for certain (E_GRANT_REVOKE_SIGNER) instead of being unresolved",
+             "            and context.possible_rotation_successors(target_grant.actor_key)\n",
+             "            and frozenset()  # ablation: possible successors ignored\n",
+             (_KL + "positive-read-grant-revocation-successor-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-possible-rotations-not-collected", "verifier.py",
+             "s5fix4.possible-rotations",
+             "S5-FIX4: the possible outcome supplies no rotation facts to the strict "
+             "computation, so only the certain successors authorise a revoker",
+             "        if rotation is not None:\n"
+             "            rotations.append((rotation.old_key, rotation.new_key))\n",
+             "        if rotation is not None and False:  # ablation: no possible rotations\n"
+             "            rotations.append((rotation.old_key, rotation.new_key))\n",
+             (_KL + "positive-read-grant-revocation-successor-undecided",),
+             exact_pinned=True, together=g),
+        _lit("s5fix4-window-tie-digest-reversed", "verifier.py",
+             "s5fix4.window-tie-order",
+             "S5-FIX4: at the window resolution call site alone, declarations of one key id "
+             "with the same recorded_at are ordered by the reversed record digest (review A "
+             "medium 4 of S5-FIX3: no vector pinned this call site)",
+             "    order = (facts[2][0], view.loaded.digest or \"\")\n",
+             "    order = (facts[2][0], (view.loaded.digest or \"\").translate(str.maketrans(\"0123456789abcdef\", \"fedcba9876543210\")))  # ablation\n",
+             (_KL + "equal-time-windows-earlier-digest-names-none",
+              _KL + "equal-time-windows-earlier-digest-names-t1",
+              _KL + "equal-time-windows-earlier-digest-names-t1-later-t4",
+              _KL + "equal-time-windows-earlier-digest-names-t4-later-t1"),
+             exact_pinned=True, together=g),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
 _build_s3_fix2_catalogue()
 _build_s4_catalogue()
+_build_s5_catalogue()
+_build_s5_fix1_catalogue()
+_build_s5_fix3_catalogue()
+_build_s5_fix4_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner
@@ -2818,7 +3616,7 @@ def apply_patch(
 
 
 def apply_mutation(mutation: Mutation, package_copy: Path) -> Path:
-    return apply_patch(
+    path = apply_patch(
         package_copy,
         mutation.module,
         mutation.anchor,
@@ -2827,6 +3625,15 @@ def apply_mutation(mutation: Mutation, package_copy: Path) -> Path:
         replace_all=mutation.replace_all,
         label="mutation %s" % mutation.id,
     )
+    for index, (module, anchor, replacement) in enumerate(mutation.together):
+        apply_patch(
+            package_copy,
+            module,
+            anchor,
+            replacement,
+            label="%s together-patch %d" % (mutation.id, index),
+        )
+    return path
 
 
 def mutant_env(mutant_dir: Path) -> dict[str, str]:
@@ -2851,6 +3658,37 @@ def imported_file(env: dict[str, str]) -> str:
     return proc.stdout.strip()
 
 
+#: Wall-clock limit of one mutant's vector run, in seconds (S5-FIX2, review A low 4). An
+#: ablation can make a fixed point loop for ever; such a mutant's process group is
+#: killed so one mutant never hangs the gate. S5-FIX3 (review A low 1, review B low 6):
+#: a timeout is not evidence that the vectors pin the check (a mutant that is only
+#: slower would count), so it is reported as ``timeout`` and fails the gate.
+MUTATION_TIMEOUT = 1800
+
+
+def _run_mutant_vectors(argv: list[str], env: dict[str, str]) -> subprocess.CompletedProcess | None:
+    """Run a mutant's vector suite; ``None`` when it outlives :data:`MUTATION_TIMEOUT`."""
+    proc = subprocess.Popen(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=str(REPO),
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=MUTATION_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
+        return None
+    return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
+
+
 def run_mutation(mutation: Mutation, suite: Path) -> MutationResult:
     mutant_dir = MUTANT_ROOT / mutation.id
     try:
@@ -2864,7 +3702,15 @@ def run_mutation(mutation: Mutation, suite: Path) -> MutationResult:
                 % (resolved, str(mutant_dir))
             )
         argv = [PYTHON, "-m", "hyphaweave_verify.cli", "--test-hooks", "vectors", str(suite)]
-        proc = subprocess.run(argv, capture_output=True, text=True, cwd=str(REPO), env=env)
+        completed = _run_mutant_vectors(argv, env)
+        if completed is None:
+            return MutationResult(
+                mutation,
+                "timeout",
+                detail="timeout: no report within %d s (not evidence)" % MUTATION_TIMEOUT,
+                imported_file=resolved,
+            )
+        proc = completed
         report = None
         if proc.stdout.strip():
             try:
@@ -2968,7 +3814,16 @@ def _run_combined(mutation: Mutation, suite: Path) -> MutationResult | None:
         env = mutant_env(combined_dir)
         resolved = imported_file(env)
         argv = [PYTHON, "-m", "hyphaweave_verify.cli", "--test-hooks", "vectors", str(suite)]
-        proc = subprocess.run(argv, capture_output=True, text=True, cwd=str(REPO), env=env)
+        completed = _run_mutant_vectors(argv, env)
+        if completed is None:
+            return MutationResult(
+                mutation,
+                "timeout",
+                detail="the site and its co-sites disabled together: timeout, no report "
+                "within %d s (not evidence)" % MUTATION_TIMEOUT,
+                imported_file=resolved,
+            )
+        proc = completed
         report = None
         if proc.stdout.strip():
             try:
@@ -3025,6 +3880,7 @@ def pytest_on_survivor(result: MutationResult) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global MUTATION_TIMEOUT
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -3037,7 +3893,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pytest-survivors", action="store_true", help="run pytest on survivors")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--keep", action="store_true", help="keep mutant directories on success")
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=MUTATION_TIMEOUT,
+        help="seconds one mutant's vector run may take before it is killed "
+        "(a timeout is not evidence: it fails the gate)",
+    )
     args = parser.parse_args(argv)
+    MUTATION_TIMEOUT = args.timeout
 
     if not PACKAGE_DIR.is_dir():
         fail("verifier package not found at %s" % PACKAGE_DIR)
@@ -3068,6 +3932,17 @@ def main(argv: list[str] | None = None) -> int:
                     "%s: anchor occurs %d time(s) in %s, expected %d"
                     % (item.id, count, item.module, item.occurrences)
                 )
+            for index, (module, anchor, _replacement) in enumerate(item.together):
+                other = PACKAGE_DIR / module
+                if not other.is_file():
+                    problems.append("%s: together-patch %d module %s missing" % (item.id, index, module))
+                    continue
+                count = len(re.findall(anchor, other.read_text(encoding="utf-8"), re.MULTILINE))
+                if count != 1:
+                    problems.append(
+                        "%s: together-patch %d anchor occurs %d time(s) in %s, expected 1"
+                        % (item.id, index, count, module)
+                    )
         for problem in problems:
             print("STALE: %s" % problem)
         print(
@@ -3116,6 +3991,7 @@ def main(argv: list[str] | None = None) -> int:
     unpinned = [item for item in survivors if not item.mutation.equivalent_reason]
     equivalents = [item for item in survivors if item.mutation.equivalent_reason]
     errors = [item for item in results if item.status == "error"]
+    timeouts = [item for item in results if item.status == "timeout"]
     killed = [item for item in results if item.status == "killed"]
 
     if not args.keep:
@@ -3125,10 +4001,12 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         "gate": "3a-source-ablation",
-        "ok": not unpinned and not errors,
+        "ok": not unpinned and not errors and not timeouts,
         "catalogue_size": len(selected),
         "killed": len(killed),
         "killed_by_mismatch": len([item for item in killed if item.kill_kind == "mismatch"]),
+        "timeouts": len(timeouts),  # S5-FIX3: not evidence, never counted as killed
+        "timeout_seconds": MUTATION_TIMEOUT,
         "killed_by_crash": 0,  # V2d: a crash is a catalogue error, never a kill
         "survivors": len(survivors),
         "unpinned_survivors": len(unpinned),
@@ -3145,6 +4023,7 @@ def main(argv: list[str] | None = None) -> int:
                 "review_a_survivor": item.mutation.review_a_survivor,
                 "equivalent_reason": item.mutation.equivalent_reason,
                 "co_mutations": len(item.mutation.co_mutations),
+                "together": len(item.mutation.together),
                 "exact_pinned": item.mutation.exact_pinned,
                 "status": item.status,
                 "detail": item.detail,
@@ -3164,15 +4043,17 @@ def main(argv: list[str] | None = None) -> int:
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     print()
-    killed_clean = [item for item in killed if item.kill_kind == "mismatch"]
     print(
-        "source ablation: %d mutations, %d killed (%d by mismatch; crashes are catalogue errors), %d survivors "
-        "(%d unpinned, %d documented equivalent), %d documented redundant, %d catalogue errors"
+        "source ablation: %d mutations, %d killed by mismatch (crashes are catalogue errors), "
+        "%d timeouts of %d s (not evidence), %d survivors (%d unpinned, %d documented "
+        "equivalent), %d documented redundant, %d catalogue errors"
         % (
-            len(selected), len(killed), len(killed_clean), len(survivors),
-            len(unpinned), len(equivalents), len(redundant), len(errors),
+            len(selected), len(killed), len(timeouts), MUTATION_TIMEOUT,
+            len(survivors), len(unpinned), len(equivalents), len(redundant), len(errors),
         )
     )
+    for item in timeouts:
+        print("  TIMEOUT (not evidence) %s: %s" % (item.mutation.id, item.detail))
     for item in errors:
         print("  CATALOGUE ERROR %s: %s" % (item.mutation.id, item.detail))
     for item in equivalents:
@@ -3189,6 +4070,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if errors:
         print("RESULT: FAIL (stale mutation catalogue)")
+        return 1
+    if timeouts:
+        print("RESULT: FAIL (timeouts are not evidence)")
         return 1
     try:
         shown_path = report_path.resolve().relative_to(REPO.resolve())
