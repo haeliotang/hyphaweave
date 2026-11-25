@@ -18536,7 +18536,7 @@ declare(
     "equations down to a bound of 2n+3 refinements, oscillated, and kept the last phase "
     "(decl-f2-a E_KEY_UNKNOWN); with 2n+4 it gave this outcome. S5-FIX2/W tries every "
     "window choice (four here) and finds this state the only consistent one; the outcome is "
-    "unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided): the state is the only "
+    "unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided, its code by principle): the state is the only "
     "consistent one, but only a case analysis over the windows finds it; the alternating "
     "fixed point does not decide s5f-f2's and s5f-f4's windows, so the three declarations "
     "stay undecided (E_KEY_UNKNOWN: a signature whose key's window is undecided at its "
@@ -18591,7 +18591,7 @@ declare(
     "phase. S5-FIX2/W tries every window choice (no window or decl-f4-a's for s5f-f4): "
     "neither is consistent, and the three declarations, valid in some but not all of the "
     "settled outcomes, are undecided; the outcome is unchanged. " + _S5F3 + ", S5-FIX3/W "
-    "(§5.3; decided by principle): there is no cycle any more (each computation of the "
+    "(§5.3; decided, its code by principle): there is no cycle any more (each computation of the "
     "alternating fixed point is a least fixed point and each round only narrows); the "
     "fixed point leaves the three declarations undecided, with the same outcome.",
 )
@@ -18674,7 +18674,7 @@ declare(
     "valid. S5-FIX2/W tries every window choice (no window or decl-f1-early's for s5f-f1): "
     "neither is consistent; decl-f1-early and decl-f4 are valid in some but not all of the "
     "settled outcomes and are undecided, while decl-f1-trusted is valid in all of them and "
-    "keeps its trust; the outcome is unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided): there is no consistent state (decl-f1-early valid needs s5f-f4's material, "
+    "keeps its trust; the outcome is unchanged. " + _S5F3 + ", S5-FIX3/W (§5.3; decided, its code by principle): there is no consistent state (decl-f1-early valid needs s5f-f4's material, "
     "which needs s5f-f1's cosignature on decl-f4 at T4 inside s5f-f1's window, which holds "
     "only when decl-f1-early is not valid). s5f-f1 may take decl-f1-early's window or none, "
     "and decl-f1-trusted's own signature at T4 is inside one but not the other: undecided, "
@@ -18877,7 +18877,7 @@ declare(
     "repeated state, took one phase of the oscillation as a consistent state, and reported "
     "the outcome of the empty hypothesis (decl-f2-1 valid, decl-f1-1 and decl-f2-0 "
     "E_KEY_EXPIRED); one more pass gave the Python verifier's answer. " + _S5F3 + ", "
-    "S5-FIX3/W (§5.3; decided): the name is historical, as no computation of "
+    "S5-FIX3/W (§5.3; decided, its code by principle): the name is historical, as no computation of "
     "the alternating fixed point oscillates (each is a least fixed point and each round only "
     "narrows). The three declarations stay undecided; decl-f1-1's cosignature by s5f-f2 is "
     "inside some but not all of s5f-f2's possible windows, so it is reported E_KEY_UNKNOWN "
@@ -18928,7 +18928,7 @@ declare(
     "undecided gave H1 E_KEY_UNKNOWN for the manifest signature (decl-m without material), "
     "while the Python verifier, whose passes settle there, left only the declarations whose "
     "validity the settled outcomes disagree on undecided. " + _S5F3 + ", S5-FIX3/W (§5.3; "
-    "decided): the name is historical. decl-f1-1 is reported E_KEY_UNKNOWN as in "
+    "decided, its code by principle): the name is historical. decl-f1-1 is reported E_KEY_UNKNOWN as in "
     "key-lifecycle/window-oscillation-fails-closed (E_KEY_UNTRUSTED before); decl-m takes no "
     "part in the undecided windows and its material passes the manifest signature as before.",
 )
@@ -18985,7 +18985,7 @@ declare(
     "in both, so d1 and d2 are undecided (no material, window or trust) and a2 and b2 govern: "
     "every signature by the two keys after T0 is E_KEY_EXPIRED. The first revision took the "
     "state reached from the empty hypothesis, the widest, and reported all four valid. "
-    + _S5F3 + ", S5-FIX3/W (§5.3; decided): in the wider of the two consistent "
+    + _S5F3 + ", S5-FIX3/W (§5.3; decided, its code by principle): in the wider of the two consistent "
     "states all four are valid, so 'certainly fails' does not hold either. The alternating "
     "fixed point leaves both keys' windows undecided (valid_until T0 or none), every "
     "signature by them after T0 is inside one but not the other, and all four declarations "
@@ -19086,7 +19086,7 @@ declare(
     "window, where all three are valid, so s5f-f1 took decl-f1-1's window (ending T1), "
     "decl-f2-0 fell, and the two hypotheses cycled: it failed closed (decl-f1-1 E_KEY_UNKNOWN, "
     "decl-f2-0 E_KEY_UNTRUSTED) although a unique consistent state exists, the gap review B "
-    "named. e63ef40 gave this outcome. " + _S5F3 + ", S5-FIX3/W (§5.3; decided): the consistent state is unique, but only a case analysis over s5f-f1's and "
+    "named. e63ef40 gave this outcome. " + _S5F3 + ", S5-FIX3/W (§5.3; decided, its code by principle): the consistent state is unique, but only a case analysis over s5f-f1's and "
     "s5f-f2's windows reaches it; the alternating fixed point leaves the three declarations "
     "undecided, each with a signature whose key's window is undecided at its instant or "
     "whose key has no material (E_KEY_UNKNOWN). Fail closed; the expectation changed from "
@@ -19668,7 +19668,7 @@ declare(
         {"id": "n2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided; review B FIX2 high 1, review A FIX2 high 3, "
+    + ", S5-FIX3/W (§5.3; decided, its code by principle; review B FIX2 high 1, review A FIX2 high 3, "
     "witness_swap): d1 and d2 (T1, valid_until T0) declare s5f-f1 and s5f-f2, each cosigned "
     "by org-1 and by the other key; a2 and b2 (T2, no window) declare them again, cosigned "
     "by human-1; n1 and n2 (T3) are signed by s5f-f1 and s5f-f2. Two states are consistent: "
@@ -19731,7 +19731,7 @@ declare(
         {"id": "n", "verdict": "invalid", "errors": ["E_KEY_EXPIRED"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3 step 6; decided; design bhole): s5f3-f and s5f3-g "
+    + ", S5-FIX3/W (§5.3 step 6; decided, its code by principle; design bhole): s5f3-f and s5f3-g "
     "cosign each other's first declarations df1 and dg1 (T1, valid_until T2); each also has "
     "a never-valid earlier declaration (df0, dg0 at T0, valid_from T5, cosigned by the "
     "undeclared s5f3-z) and a later one (T3, no window); dk1 (T1, valid_until T2) declares "
@@ -19789,7 +19789,7 @@ declare(
         {"id": "rev-f1", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3 step 6, §9.4; decided): the records of "
+    + ", S5-FIX3/W (§5.3 step 6, §9.4; decided, its code by principle): the records of "
     "key-lifecycle/window-swapped-two-states-notes-undecided without n2, with n1 at T4 and "
     "a retired revocation of s5f-f1 effective at T3 (signed by human-1). n1's signature is "
     "inside some but not all of s5f-f1's possible windows and at or after the retired "
@@ -19814,7 +19814,7 @@ declare(
         {"id": "rot-k", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3, §9.4 M1; decided): the keyset declares s5f3-k "
+    + ", S5-FIX3/W (§5.3, §9.4 M1; decided, the H1 fix by principle): the keyset declares s5f3-k "
     "(valid_until T1) with a cosignature by the undeclared s5f3-z, so the keyset "
     "declaration supplies no material but pins the key's window (S1, S5-FIX1/K); rot-k "
     "rotates s5f3-j to s5f3-k with explicit material; note-k (T3) is signed by s5f3-k, "
@@ -19882,12 +19882,12 @@ declare(
         {"id": "x1-db", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided; design §2.1, np_unique): the window gadget of "
+    + ", S5-FIX3/W (§5.3; decided, its code by principle; design §2.1, np_unique): the window gadget of "
     "the formula (x1): the variable x1 (two keys whose first declarations name [-, T0] and "
     "cosign each other, later ones no window) and one clause whose declaration c1-e is "
     "valid exactly when x1 is true. The one consistent state needs a case analysis on x1, "
-    "which the alternating fixed point does not make (deciding such formulas in general is "
-    "NP-hard): every declaration is undecided (E_KEY_UNKNOWN). Fail closed.",
+    "which the alternating fixed point does not make (no way is known to decide such "
+    "formulas in polynomial time): every declaration is undecided (E_KEY_UNKNOWN). Fail closed.",
 )
 
 
@@ -19909,7 +19909,7 @@ declare(
         {"id": "rot-1", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided; review A FIX2 high 2, osc_8102 o00291 of "
+    + ", S5-FIX3/W (§5.3; decided, its code by principle; review A FIX2 high 2, osc_8102 o00291 of "
     "review A's generator, minimised, with fresh keys): decl-f3-0 (T1, organization, "
     "valid_from .005) is cosigned by s5f3-o2 and by s5f3-o4, whose material is rotation "
     "rot-0's; decl-f2-1 (.003, window .003..T4) by s5f3-o3 and human-1; rot-1 rotates "
@@ -19939,7 +19939,7 @@ declare(
         {"id": "rot-1", "verdict": "valid", "errors": []},
     ],
     notes=_S5F3
-    + ", S5-FIX3/W (§5.3; decided; review A FIX2 high 2, osc_8101 o00035 of "
+    + ", S5-FIX3/W (§5.3; decided, its code by principle; review A FIX2 high 2, osc_8101 o00035 of "
     "review A's generator, minimised, with fresh keys): s5f3-o1 has two declarations "
     "(decl-f1-1 at .008, valid_until .003, cosigned by s5f3-o4 whose material is rot-1's; "
     "decl-f1-0 at T3, window T2..T3, cosigned by s5f3-o3), and decl-f3-1 (T3) declares "
@@ -20220,8 +20220,8 @@ declare(
         {"id": "r1", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
     ],
     notes=_S5F4
-    + ", S5-FIX3/N completed (§5.3 step 5, §8.6; the reading decided, decision 2026-11-21 #3 ②; "
-    "the code by principle, ③; review A high 1 of S5-FIX3, minrevref m1): d1, d2 (T1, "
+    + ", S5-FIX3/N completed (§5.3 step 5, §8.6; S5-FIX4/P, decided by principle, decision "
+    "2026-11-23 #3 ①, applying 2026-11-21 #3 ②; the code by principle, ③; review A high 1 of S5-FIX3, minrevref m1): d1, d2 (T1, "
     "valid_until T0) and a2, b2 (T2, no window) make the windows of s5f-f1 and s5f-f2 "
     "undecided (two consistent states). c1 is a consent grant signed by s5f-f1 at T3, valid "
     "in the state where s5f-f1 has no window and E_KEY_EXPIRED in the other; r1 (T4, signed "
@@ -20253,8 +20253,9 @@ declare(
         {"id": "gr", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
     ],
     notes=_S5F4
-    + ", S5-FIX3/N completed (§5.3 step 5, §5.5.4; the reading decided, decision 2026-11-21 "
-    "#3 ②; the code by principle, ③; review A high 1 of S5-FIX3, minrevref m2): the window "
+    + ", S5-FIX3/N completed (§5.3 step 5, §5.5.4; S5-FIX4/P, decided by principle, decision "
+    "2026-11-23 #3 ①, applying 2026-11-21 #3 ②; the code by principle, ③; review A high 1 "
+    "of S5-FIX3, minrevref m2): the window "
     "gadget of key-lifecycle/positive-read-consent-revocation-target-undecided; g is a root "
     "grant of s5f-f1 (T3) to agent-1 naming human-1 as a revoker, gr (T4, signed by human-1) "
     "revokes g and act (T5) is agent-1's action under g. g is valid only in the state where "
@@ -20287,9 +20288,10 @@ declare(
         {"id": "rot", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
     ],
     notes=_S5F4
-    + ", S5-FIX3/N completed (§5.3 step 5, §5.5.4; the reading decided, decision 2026-11-21 "
-    "#3 ②; the code by principle, ③; found by the S5-FIX4 inventory of the checks that pass "
-    "only when another record is valid): the window gadget of "
+    + ", S5-FIX3/N completed (§5.3 step 5, §5.5.4; S5-FIX4/P, decided by principle, decision "
+    "2026-11-23 #3 ①, applying 2026-11-21 #3 ②; the code by principle, ③; a case that no "
+    "decision names, found by the S5-FIX4 inventory of the checks that pass only when another "
+    "record is valid): the window gadget of "
     "key-lifecycle/positive-read-consent-revocation-target-undecided; g is a root grant of "
     "s5f-f1 recorded at T0 (inside every window the key may take, so g is valid) with no "
     "revocation list; dz (T1, cosigned by human-1) declares s5f3-z; rot (T3) rotates s5f-f1 "
