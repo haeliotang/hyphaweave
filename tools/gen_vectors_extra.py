@@ -20485,6 +20485,946 @@ declare(
 )
 
 
+# ---------------------------------------------------------------------------
+# S6 (decision 2026-11-28 #1): the three-valued ladder of §9.5 (S6/X2) and the
+# rulings on the H1 families 1, 2, 4 and 5 and the rotation material neighbour
+# (S6/F1a, S6/F1b, S6/F2, S6/F4, S6/F5, S6/N).
+# ---------------------------------------------------------------------------
+
+_S6 = "S6 (decision 2026-11-28 #1)"
+
+
+def _s6_possible_revocation(
+    revoked: str = "human-2", *, at: str = recordlib.T2, reason: str = "retired"
+) -> dict[str, Any]:
+    """kr: a revocation of *revoked* signed by s5f-f1 after T0 (its signature is undecided).
+
+    With the window gadget of S5-FIX4 (:func:`_s5f4_window_gadget`) s5f-f1 may take no
+    window or valid_until T0: kr is valid in the consistent state where it takes none and
+    E_KEY_EXPIRED in the other, so the strict computation does not find it valid and the
+    lenient one does (a possibly valid revocation, S6/X2).
+    """
+    return recordlib.key_revocation(
+        revoked,
+        reason=reason,
+        effective_at=at,
+        recorded_at=at,
+        signer_name="s5f-f1",
+        record_id="kr",
+    )
+
+
+def _s6_consent(record_id: str, signer: str, recorded_at: str, **window: Any) -> dict[str, Any]:
+    body = {
+        "purpose": "vector test consent",
+        "scope": ["test-scope"],
+        "valid_from": window.get("valid_from", recordlib.T0),
+        "valid_until": window.get("valid_until"),
+        "data_subject": None,
+        "terms": None,
+    }
+    record = recordlib.build_record(
+        kind="weave.consent.granted",
+        id=record_id,
+        actor=recordlib.actor(signer),
+        body=body,
+        stage="accepted",
+        recorded_at=recorded_at,
+    )
+    return recordlib.signed(record, signer)
+
+
+def _s6_consent_revocation(
+    record_id: str, consent: dict[str, Any], signer: str, at: str
+) -> dict[str, Any]:
+    record = recordlib.build_record(
+        kind="weave.consent.revoked",
+        id=record_id,
+        actor=recordlib.actor(signer),
+        body={
+            "revokes": _s5f3_ref(consent, "weave.consent.granted"),
+            "effective_at": at,
+            "reason": None,
+        },
+        stage="accepted",
+        recorded_at=at,
+    )
+    return recordlib.signed(record, signer)
+
+
+def _s6_signatures_files() -> dict[str, bytes]:
+    """S6/X2: a note and a rotation signed by human-2 after its possibly valid revocation."""
+    return _s5f_container(
+        _s5f4_window_gadget()
+        + [
+            _s6_possible_revocation(),
+            _s5f3_note("n", "human-2", recordlib.T3),
+            key_rotation(
+                record_id="rot",
+                old_name="human-2",
+                new_name="key-new",
+                signers=("human-2", "key-new"),
+                recorded_at=recordlib.T3,
+            ),
+        ]
+    )
+
+
+def _s6_certain_failure_files() -> dict[str, bytes]:
+    """S6/X2: a consent with an inverted window signed by human-2 after kr."""
+    return _s5f_container(
+        _s5f4_window_gadget()
+        + [
+            _s6_possible_revocation(),
+            _s6_consent("cv", "human-2", recordlib.T3, valid_from=recordlib.T4, valid_until=recordlib.T1),
+        ]
+    )
+
+
+def _s6_consent_read_files() -> dict[str, bytes]:
+    """S6/X2: a consent revocation signed by human-2 after kr, read by a note citing the consent."""
+    consent = _s5f3_consent_grant("c")
+    cited = recordlib.signed(
+        recordlib.note(
+            "y",
+            key_name="human-1",
+            stage="accepted",
+            recorded_at=recordlib.T4,
+            labels={"sensitivity": "internal", "consent": _s5f3_ref(consent, "weave.consent.granted")},
+        ),
+        "human-1",
+    )
+    return _s5f_container(
+        _s5f4_window_gadget()
+        + [
+            _s6_possible_revocation(),
+            consent,
+            _s6_consent_revocation("r2", consent, "human-2", recordlib.T3),
+            cited,
+        ]
+    )
+
+
+def _s6_kind_claim_files() -> dict[str, bytes]:
+    """S6/X2: a note whose reference claims a wrong kind for the possibly valid revocation kr."""
+    revocation = _s6_possible_revocation()
+    citing = recordlib.signed(
+        recordlib.note(
+            "y",
+            key_name="human-1",
+            stage="accepted",
+            recorded_at=recordlib.T3,
+            refs=[{"rel": "supersedes", "ref": _s5f3_ref(revocation, "weave.grant")}],
+        ),
+        "human-1",
+    )
+    return _s5f_container(_s5f4_window_gadget() + [revocation, citing])
+
+
+def _s6_signer_class_records() -> list[dict[str, Any]]:
+    """S6/X2, §9.3: kr revokes key-old and is signed by s5f3-h, human only by an undecided x.
+
+    s5f3-h has the rotation material of rot (human-2 to s5f3-h, T1), so its signature on
+    kr is verified; its class comes only from x, which cites the consent c that r withdraws
+    from T1, and r is signed by s5f-f1 at T1 (undecided), so x is E_DEPENDENCY_UNDECIDED.
+    """
+    consent = _s5f3_consent_grant("c")
+    declaration = _s5f3_declaration_of_h(
+        labels={"sensitivity": "internal", "consent": _s5f3_ref(consent, "weave.consent.granted")}
+    )
+    return _s5f4_window_gadget() + [
+        consent,
+        _s6_consent_revocation("r", consent, "s5f-f1", recordlib.T1),
+        key_rotation(
+            record_id="rot",
+            old_name="human-2",
+            new_name="s5f3-h",
+            signers=("human-2", "s5f3-h"),
+            recorded_at=recordlib.T1,
+        ),
+        declaration,
+        recordlib.key_revocation(
+            "key-old",
+            reason="retired",
+            effective_at=recordlib.T3,
+            recorded_at=recordlib.T3,
+            signer_name="s5f3-h",
+            record_id="kr",
+        ),
+        _s5f3_note("n", "key-old", recordlib.T4),
+    ]
+
+
+def _s6_manifest_files() -> dict[str, bytes]:
+    """S6/X2, §11.3: the manifest is signed by human-2, which kr possibly revokes before T5."""
+    return _s5f_container(_s5f4_window_gadget() + [_s6_possible_revocation()], "human-2")
+
+
+def _s6_previous_internal() -> dict[str, bytes]:
+    """The previous container: one declaration of human-2, its manifest signed by human-2 at T3."""
+    return recordlib.build_container(
+        [recordlib.key_declaration("human-2")],
+        level="L0",
+        created_at=recordlib.T3,
+        manifest_signers=("human-2",),
+    )
+
+
+def _s6_previous_link_files() -> dict[str, bytes]:
+    """S6/X2, §11.5: the target holds kr; the previous manifest is signed by human-2 at T3."""
+    previous = _s6_previous_internal()
+    previous_bytes = previous["manifest.json"]
+    files = wrap(
+        recordlib.build_container(
+            _s5f4_window_gadget() + [_s6_possible_revocation()],
+            level="L0",
+            created_at=recordlib.T5,
+            manifest_signers=("human-1",),
+            previous_manifest={"digest": recordlib.manifest_digest(previous_bytes)},
+            previous_manifest_bytes=previous_bytes,
+        )
+    )
+    return _prepend_previous_directory(files, previous)
+
+
+def _s6_no_state_files() -> dict[str, bytes]:
+    """S6/X2: the consent cycle of key-lifecycle/negative-read-consent-cycle-undecided and kr.
+
+    x declares s5f3-h (cosigned by org-1) and cites c; r, signed by s5f3-h, withdraws c
+    from T1, so no state of the window and validity choices is consistent. kr, signed by
+    s5f3-h, retires human-2 from T2 and n is a note of human-2 at T3.
+    """
+    consent = _s5f3_consent_grant("c")
+    declaration = _s5f3_declaration_of_h(
+        labels={"sensitivity": "internal", "consent": _s5f3_ref(consent, "weave.consent.granted")}
+    )
+    return _s5f_container(
+        [
+            consent,
+            declaration,
+            _s6_consent_revocation("r", consent, "s5f3-h", recordlib.T1),
+            recordlib.key_revocation(
+                "human-2",
+                reason="retired",
+                effective_at=recordlib.T2,
+                recorded_at=recordlib.T2,
+                signer_name="s5f3-h",
+                record_id="kr",
+            ),
+            _s5f3_note("n", "human-2", recordlib.T3),
+        ]
+    )
+
+
+def _s6_keyset_files() -> dict[str, bytes]:
+    """S6/X2: a keyset whose revocation of human-2 is possibly valid (S5-FIX3/N cycle).
+
+    x (keyset) declares s5f3-h and cites the consent c; r, signed by s5f3-h, withdraws c
+    from T1; kr, signed by s5f3-h, retires human-2 from T2. x valid gives s5f3-h material,
+    r valid and x E_CONSENT_REVOKED: the cycle of key-lifecycle/negative-read-consent-cycle-undecided,
+    so x and r are undecided and kr is possibly valid.
+    """
+    consent = _s5f3_consent_grant("c")
+    declaration = _s5f3_declaration_of_h(
+        labels={"sensitivity": "internal", "consent": _s5f3_ref(consent, "weave.consent.granted")}
+    )
+    declaration = recordlib.signed(
+        {name: value for name, value in declaration.items() if name != "sigs"}, "s5f3-h"
+    )
+    revocation = recordlib.key_revocation(
+        "human-2",
+        reason="retired",
+        effective_at=recordlib.T2,
+        recorded_at=recordlib.T2,
+        signer_name="s5f3-h",
+        record_id="kr",
+    )
+    return {
+        "keyset/key-declared-human-1.json": _keyset_copy("key-declared-human-1.json"),
+        "keyset/key-declared-human-2.json": _keyset_copy("key-declared-human-2.json"),
+        "keyset/key-declared-org-1.json": _keyset_copy("key-declared-org-1.json"),
+        "keyset/c.json": canonical(consent),
+        "keyset/x.json": canonical(declaration),
+        "keyset/r.json": canonical(_s6_consent_revocation("r", consent, "s5f3-h", recordlib.T1)),
+        "keyset/kr.json": canonical(revocation),
+    }
+
+
+def _s6_target_note_files() -> dict[str, bytes]:
+    files = _s6_keyset_files()
+    files["record.json"] = canonical(_s5f3_note("n", "human-2", recordlib.T3))
+    return files
+
+
+def _s6_target_revocation_files() -> dict[str, bytes]:
+    files = _s6_keyset_files()
+    files["record.json"] = canonical(
+        recordlib.key_revocation(
+            "key-old",
+            reason="retired",
+            effective_at=recordlib.T3,
+            recorded_at=recordlib.T3,
+            signer_name="human-2",
+            record_id="kr-target",
+        )
+    )
+    return files
+
+
+def _s6_cross_class_rotation_files() -> dict[str, bytes]:
+    """S6/F1a: human-2 (human) rotates to org-1 (organization) with actor.type human."""
+    return _s5f_container(
+        [
+            key_rotation(
+                record_id="rot",
+                old_name="human-2",
+                new_name="org-1",
+                signers=("human-2", "org-1"),
+                recorded_at=recordlib.T1,
+            )
+        ]
+    )
+
+
+def _s6_cosigned_consent_files() -> dict[str, bytes]:
+    """S6/F1b: a consent grant of org-1 also signed by human-1, and a grant of human-1 cosigned by org-1."""
+    consent = _s6_consent("c", "org-1", recordlib.T1)
+    consent = recordlib.signed(
+        {name: value for name, value in consent.items() if name != "sigs"}, ["org-1", "human-1"]
+    )
+    grant = root_grant(record_id="g", granter="human-1", recorded_at=recordlib.T1)
+    grant = recordlib.signed(
+        {name: value for name, value in grant.items() if name != "sigs"}, ["human-1", "org-1"]
+    )
+    return _s5f_container([consent, grant])
+
+
+def _s6_inverted_keyset_files() -> dict[str, bytes]:
+    """S6/F2: the keyset declares human-2 with valid_from T2 after valid_until T1."""
+    inverted = recordlib.key_declaration(
+        "human-2",
+        record_id="key-declared-human-2-inverted",
+        valid_from=recordlib.T2,
+        valid_until=recordlib.T1,
+    )
+    files = {
+        "keyset/key-declared-human-1.json": _keyset_copy("key-declared-human-1.json"),
+        "keyset/key-declared-human-2.json": canonical(inverted),
+    }
+    files.update(_s5f_container([_s5f3_note("n", "human-2", recordlib.T3)]))
+    return files
+
+
+def _s6_placeholder_rung_files(effective_at: str) -> dict[str, bytes]:
+    """S6/F4: key-lifecycle/revocation-judged-before-later-owner-revocation with a bad first rung."""
+    return _s5_container(
+        [
+            _s5_revocation(
+                "program-1",
+                reason="retired",
+                effective_at=effective_at,
+                recorded_at=recordlib.T1,
+                signers=("program-1",),
+                record_id="rev-program-1",
+            ),
+            _s5_retire_human_1(recorded_at=recordlib.T2),
+        ],
+        "org-1",
+    )
+
+
+def _s6_resigned(
+    record: dict[str, Any],
+    signers: Sequence[str],
+    *,
+    actor: dict[str, Any] | None = None,
+    body: dict[str, Any] | None = None,
+    drop: Sequence[str] = (),
+) -> dict[str, Any]:
+    """*record* with actor or body members changed or dropped, signed again by *signers*."""
+    unsigned = {name: value for name, value in record.items() if name != "sigs"}
+    if actor:
+        unsigned["actor"] = {**unsigned["actor"], **actor}
+    members = {name: value for name, value in unsigned["body"].items() if name not in drop}
+    members.update(body or {})
+    unsigned["body"] = members
+    return recordlib.signed(unsigned, list(signers))
+
+
+def _s6_rotation(**changes: Any) -> dict[str, Any]:
+    """S6/F5, S6/N: a rotation of human-2 to key-new signed by both, with members changed."""
+    record = key_rotation(
+        record_id="rot",
+        old_name="human-2",
+        new_name="key-new",
+        signers=("human-2", "key-new"),
+        recorded_at=recordlib.T1,
+    )
+    return _s6_resigned(record, ("human-2", "key-new"), **changes)
+
+
+_S6_GADGET = (
+    "the window gadget of key-lifecycle/positive-read-consent-revocation-target-undecided "
+    "(d1, d2, a2, b2: s5f-f1 and s5f-f2 may take no window or valid_until T0); kr (T2) "
+    "retires human-2 from T2 and is signed by s5f-f1, whose signature after T0 is "
+    "undecided, so kr is valid in the consistent state where s5f-f1 takes no window and "
+    "not valid in the other: the strict computation of its world does not find it valid, "
+    "the lenient one does, and kr is possibly valid (S6/X2)"
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-possible-revocation-undecides-signatures",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s6_signatures_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "n", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "rot", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§5.3, §9.5, the three-valued ladder; decided, the code by principle, "
+    "points 1 and 2 of the decision): " + _S6_GADGET + ". n (a note) and rot (a rotation to "
+    "key-new) are signed by human-2 at T3: invalid E_KEY_REVOKED in the state where kr is "
+    "valid, valid in the other. A possibly valid revocation takes no certain effect; a "
+    "signature that passes the certain revocations and fails with kr in force as well is "
+    "undecided, so both are unverifiable E_KEY_UNKNOWN. Up to S6 the ladder was two-valued: "
+    "kr revoked nothing and both were valid, which the state where kr is valid rejects "
+    "(osc_8101 o00495 and o00994, osc_8102 o00784 of the S5 corpora had that shape).",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-certain-failure-after-possible-revocation",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s6_certain_failure_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "cv", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§5.3, §9.5, §14.5; point 3 of the decision): " + _S6_GADGET + ". cv is a "
+    "consent grant of human-2 at T3 whose valid_from (T4) is after its valid_until (T1): "
+    "invalid in every consistent state (E_KEY_REVOKED where kr is valid, "
+    "E_CONSENT_VALIDITY in the other). Its signature is undecided at step (5), before the "
+    "kind rule of step (7), so it is reported unverifiable E_KEY_UNKNOWN, as an undecided "
+    "window is (key-lifecycle/window-unique-state-not-reached-from-no-window): the price "
+    "of the three-valued ladder in precision, which does not enumerate states. The "
+    "expectation was E_CONSENT_VALIDITY with the two-valued ladder.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-revocation-signer-class-undecided",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_DEPENDENCY_UNDECIDED", "E_KEY_UNKNOWN"),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s5f_container(_s6_signer_class_records()),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "c", "verdict": "valid", "errors": []},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+        {"id": "n", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "r", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "rot", "verdict": "valid", "errors": []},
+        {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§9.3 three-valued, §5.3 step 5; point 2 of the decision, pf_9902 p00442 of "
+    "the S5 corpora): the window gadget of "
+    "key-lifecycle/positive-read-consent-revocation-target-undecided; r (T1, signed by "
+    "s5f-f1, undecided) withdraws the consent c; rot (T1) rotates human-2 to s5f3-h, so "
+    "s5f3-h has explicit material; x declares s5f3-h (human, cosigned by org-1) and cites "
+    "c, so x is E_DEPENDENCY_UNDECIDED. kr (T3) retires key-old and is signed by s5f3-h "
+    "only, whose signature is verified but which is declared human only by x. The strict "
+    "computation does not find x valid, so the signer rule of §9.3 fails there; x is in "
+    "Uv, so the failure is not certain: kr is E_DEPENDENCY_UNDECIDED, not invalid "
+    "E_KEY_REVOKE_SIGNER (the two-valued reading, S5-FIX4/P), and possibly valid (the "
+    "lenient computation finds x and kr valid). n, a note of key-old at T4, is then "
+    "undecided (E_KEY_UNKNOWN) instead of valid.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-possible-revocation-consent-read",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_DEPENDENCY_UNDECIDED", "E_KEY_UNKNOWN"),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s6_consent_read_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "c", "verdict": "valid", "errors": []},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "r2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "y", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§5.3 step 5, §8.6; nf_9702 n00108 of the S5 corpora): " + _S6_GADGET
+    + ". r2 (T3, signed by human-2) withdraws the consent c of human-1 from T3, and y (a "
+    "note of human-1 at T4) cites c. r2 is undecided (E_KEY_UNKNOWN) through kr, so it is "
+    "in Uv and the negative read of y is undecided: y is E_DEPENDENCY_UNDECIDED, not "
+    "invalid E_CONSENT_REVOKED, which the two-valued ladder reported although the state "
+    "where kr is valid has r2 not valid and y valid.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-possible-revocation-kind-claim",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_DEPENDENCY_UNDECIDED", "E_KEY_UNKNOWN"),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s6_kind_claim_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "y", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§5.3 step 5, §6.4): " + _S6_GADGET + ". y (a note of human-1 at T3) "
+    "cites kr with the kind claim weave.grant. The claim contradicts kr when kr is valid "
+    "(E_REF_KIND_MISMATCH); kr is in Uv from its world on, so the read is undecided and y "
+    "is E_DEPENDENCY_UNDECIDED. With the two-valued ladder kr was outside Uv and y was "
+    "valid. The vector pins that a possibly valid revocation record joins Uv.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-no-global-state-fails-closed",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_DEPENDENCY_UNDECIDED", "E_KEY_UNKNOWN"),
+    notices=("N_KEY_UNDECLARED",),
+    build=lambda case_dir: _s6_no_state_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "c", "verdict": "valid", "errors": []},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "n", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "r", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§5.3, §9.5; nf_9702 n00440 of the S5 corpora): the odd consent cycle of "
+    "key-lifecycle/negative-read-consent-cycle-undecided (x declares s5f3-h and cites c, r "
+    "signed by s5f3-h withdraws c), so no state of the world is consistent; kr (T2), "
+    "signed by s5f3-h, retires human-2 and is possibly valid; n is a note of human-2 at "
+    "T3. There is no global consistent state at all; the three-valued ladder still "
+    "accepts nothing it cannot establish: n is E_KEY_UNKNOWN. The two-valued ladder found "
+    "n valid.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-record-target-possible-revocation",
+    "record",
+    "record.json",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    build=lambda case_dir: _s6_target_note_files(),
+    args=("--keys", "keyset"),
+    notes=_S6
+    + ", S6/X2 (§9.5, a record target): the keyset holds human-1, human-2 and org-1 and "
+    "the consent cycle of key-lifecycle/negative-read-consent-cycle-undecided (c, x "
+    "declaring s5f3-h without a cosignature, as a keyset declaration needs none, and r "
+    "signed by s5f3-h), and kr (T2), signed by s5f3-h, retiring human-2: kr is possibly "
+    "valid. The target n is a note of human-2 at T3, outside its own context; it is "
+    "judged against the keyset's outcome with kr held as possible, so its signature is "
+    "undecided (E_KEY_UNKNOWN). The two-valued ladder found it valid.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-revocation-target-possible-revocation",
+    "record",
+    "record.json",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    build=lambda case_dir: _s6_target_revocation_files(),
+    args=("--keys", "keyset"),
+    notes=_S6
+    + ", S6/X2 (§9.5, a record target that is a revocation): the keyset of "
+    "key-lifecycle/ladder-record-target-possible-revocation; the target kr-target (T3) "
+    "retires key-old and is signed by human-2. It is judged in the world of the keyset "
+    "revocations ordered before it, which holds kr as possibly valid, so its signature is "
+    "undecided (E_KEY_UNKNOWN). The two-valued ladder found it valid.",
+)
+
+
+declare(
+    "container",
+    "manifest-signer-possible-revocation",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    notices=("N_KEY_TOFU",),
+    build=lambda case_dir: _s6_manifest_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": ["E_KEY_UNKNOWN"]},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§11.3): " + _S6_GADGET + ". The manifest is signed by human-2 at its "
+    "created_at T5. The entry passes the certain revocations and fails with kr in force: "
+    "an entry whose key cannot be established, E_KEY_UNKNOWN (the record pipeline runs), "
+    "as an entry whose window is undecided (S5-FIX4/T). The two-valued ladder found the "
+    "manifest signature valid.",
+)
+
+
+declare(
+    "container",
+    "previous-link-possible-revocation",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KEY_UNKNOWN", "E_MANIFEST_CHAIN"),
+    notices=("N_KEY_TOFU", "N_PREVIOUS_SIG_UNVERIFIED"),
+    build=lambda case_dir: _s6_previous_link_files(),
+    args=("--keys", "@keyset", "--previous", "previous-container"),
+    expected_container={"errors": ["E_MANIFEST_CHAIN"]},
+    records=[
+        {"id": "a2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "b2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "d2", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        {"id": "kr", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S6
+    + ", S6/X2 (§11.5; by principle): " + _S6_GADGET + ". The supplied previous container's "
+    "manifest is signed by human-2 at its created_at T3, after kr's effective_at. The "
+    "link is proved only when every previous signature entry passes in the target's key "
+    "state; with kr possibly valid it cannot be proved, so the link fails "
+    "(E_MANIFEST_CHAIN), as for an entry whose window is undecided. The two-valued ladder "
+    "proved the link.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "rotation-cross-class-invalid",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_ACTOR_KEY_TYPE_MISMATCH",),
+    build=lambda case_dir: _s6_cross_class_rotation_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "rot", "verdict": "invalid", "errors": ["E_ACTOR_KEY_TYPE_MISMATCH"]},
+    ],
+    notes=_S6
+    + ", S6/F1a (§9.2 rule 4; point 4 of the decision, the H1 reading, ak_9801 c00583 of "
+    "the S5 corpora): rot rotates human-2 (human) to org-1 (organization), signed by "
+    "both, with actor.type human. A cross-class rotation is invalid: each key's governing "
+    "class (§5.3) is compared with actor.type after the two signer checks "
+    "(E_ACTOR_KEY_TYPE_MISMATCH). The Python verifier found it valid up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "signer-constrained-cosigners-not-compared",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _s6_cosigned_consent_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "c", "verdict": "valid", "errors": []},
+        {"id": "g", "verdict": "valid", "errors": []},
+    ],
+    notes=_S6
+    + ", S6/F1b (§5.1 paragraph 2, Q30; point 5 of the decision, the H1 reading, ak_9801 "
+    "r00252 of the S5 corpora): c is a consent grant of org-1 also signed by human-1, g a "
+    "root grant of human-1 also signed by org-1. Both kinds are signer-constrained (§7.2): "
+    "their additional signatures are governed by the kind page, so the class of human-1 "
+    "on an organization's consent, and of org-1 on a human's grant, is not compared with "
+    "actor.type; both are valid. The Python verifier reported E_ACTOR_KEY_TYPE_MISMATCH "
+    "for both up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "keyset-inverted-window-key-unknown",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_KEY_UNKNOWN",),
+    notices=("N_KEY_UNDECLARED",),
+    build=lambda case_dir: _s6_inverted_keyset_files(),
+    args=("--keys", "keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "n", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+    ],
+    notes=_S6
+    + ", S6/F2 (§5.3, §9.1 rule 5, §9.4; decided by principle, family 2 of decision "
+    "2026-11-20 #1 ③, ks_1 k00260 of the S5 corpora): the keyset declares human-2 with "
+    "valid_from T2 after valid_until T1. Such a declaration fails its own checks "
+    "(E_KEY_VALIDITY) and establishes no trust, supplies no material and governs no "
+    "window, so the note n of human-2 at T3 has a key with no material: E_KEY_UNKNOWN, "
+    "not E_KEY_EXPIRED (e63ef40's H1 reading). Both verifiers already gave this outcome; "
+    "the vector pins it.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-rung-by-kind-effective-after-recorded",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KEY_REVOKE_EFFECTIVE",),
+    notices=("N_NO_HUMAN_SIGNATURE",),
+    build=lambda case_dir: _s6_placeholder_rung_files("2027-01-01T00:00:00.000Z"),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "rev-human-1", "verdict": "valid", "errors": []},
+        {"id": "rev-program-1", "verdict": "invalid", "errors": ["E_KEY_REVOKE_EFFECTIVE"]},
+    ],
+    notes=_S6
+    + ", S6/F4 (§9.5; point 6 of the decision, decided by principle): "
+    "key-lifecycle/revocation-judged-before-later-owner-revocation with rev-program-1's "
+    "effective_at moved to 2027-01-01, after its recorded_at T1. A record takes its place "
+    "in the §9.5 order by its kind, whatever its validity: rev-program-1 is judged in the "
+    "world before rev-human-1, where program-1 still has its material, and fails §9.3 "
+    "(E_KEY_REVOKE_EFFECTIVE); it revokes nothing. Placed by structural validity or by the "
+    "context-free checks instead, it would be judged in the last world, where "
+    "rev-human-1 has taken program-1's material, and be E_KEY_UNKNOWN.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "ladder-rung-by-kind-schema-invalid",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KIND_BODY_SCHEMA",),
+    notices=("N_NO_HUMAN_SIGNATURE",),
+    build=lambda case_dir: _s6_placeholder_rung_files("2026-02-29T00:00:00.000Z"),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "rev-human-1", "verdict": "valid", "errors": []},
+        {"id": "rev-program-1", "verdict": "invalid", "errors": ["E_KIND_BODY_SCHEMA"]},
+    ],
+    notes=_S6
+    + ", S6/F4 (§9.5; point 6 of the decision): as "
+    "key-lifecycle/ladder-rung-by-kind-effective-after-recorded with an effective_at that "
+    "is not a TS literal (2026-02-29). The record is still a rung by its kind, judged in "
+    "the world before rev-human-1: its signature passes and its body fails the schema "
+    "(E_KIND_BODY_SCHEMA). Placed by structural validity it would be E_KEY_UNKNOWN in the "
+    "last world.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "declaration-actor-key-differs-from-body-key",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_ACTOR_KEY",),
+    build=lambda case_dir: {
+        "record.json": canonical(
+            _s6_resigned(
+                recordlib.key_declaration("human-2", record_id="d", recorded_at=recordlib.T1),
+                ("human-2",),
+                actor={"key": recordlib.kid("human-1")},
+            )
+        )
+    },
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/F5 (§9.1, the kind page's envelope requirement; point 7 of the decision, the "
+    "Python reading, ak_9801 r00074 of the S5 corpora): a declaration of human-2 whose "
+    "actor.key is human-1. The envelope requirement actor.key = body.key is the first "
+    "kind rule of step (7): E_ENV_ACTOR_KEY. H1 reported E_ENV_ACTOR up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "declaration-actor-key-before-owner",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_ACTOR_KEY",),
+    build=lambda case_dir: {
+        "record.json": canonical(
+            _s6_resigned(
+                recordlib.key_declaration(
+                    "agent-2", record_id="d", recorded_at=recordlib.T1, owner="human-1", cosigners=("human-1",)
+                ),
+                ("agent-2", "human-1"),
+                actor={"key": recordlib.kid("agent-1")},
+                drop=("owner",),
+            )
+        )
+    },
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/F5 (§9.1, §14.5 step (7); point 7 of the decision, ak_9801 c00116 of the S5 "
+    "corpora): a declaration of agent-2 with no owner and actor.key agent-1. The envelope "
+    "requirement comes before §9.1 rule 3: E_ENV_ACTOR_KEY, not E_KEY_OWNER_MISSING, which "
+    "H1 reported up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "declaration-actor-key-before-key-id",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_ACTOR_KEY",),
+    build=lambda case_dir: {
+        "record.json": canonical(
+            _s6_resigned(
+                recordlib.key_declaration("human-2", record_id="d", recorded_at=recordlib.T1),
+                ("human-2",),
+                body={"key": recordlib.kid("human-1")},
+            )
+        )
+    },
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/F5 (§9.1, §14.5 step (7); point 7 of the decision, diff_fuzz seed 7177 of "
+    "review A of S5-FIX4): a declaration whose body.key is human-1's key id, with "
+    "human-2's public key and actor.key, signed by human-2. The envelope requirement "
+    "comes before §9.1 rule 1: E_ENV_ACTOR_KEY, not E_KEY_ID_MISMATCH, which H1 reported "
+    "up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "declaration-owner-before-key-id",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_KEY_OWNER_MISSING",),
+    build=lambda case_dir: {
+        "record.json": canonical(
+            _s6_resigned(
+                recordlib.key_declaration(
+                    "agent-2", record_id="d", recorded_at=recordlib.T1, owner="human-1", cosigners=("human-1",)
+                ),
+                ("agent-2", "human-1"),
+                actor={"key": recordlib.kid("agent-1")},
+                body={"key": recordlib.kid("agent-1")},
+                drop=("owner",),
+            )
+        )
+    },
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/F5 (§9.1, §14.5 step (7); point 7 of the decision, its sub-item: the order of "
+    "the Python verifier): a declaration of agent-1's key id with agent-2's public key "
+    "(rule 1 fails) and no owner (rule 3 fails). Rule 3's presence part comes before rule "
+    "1: E_KEY_OWNER_MISSING, not E_KEY_ID_MISMATCH, which H1 reported up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "rotation-actor-key-differs-from-old-key",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_ACTOR_KEY",),
+    build=lambda case_dir: {
+        "record.json": canonical(_s6_rotation(actor={"key": recordlib.kid("key-new")}))
+    },
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/F5 (§9.2, the kind page's envelope requirement; point 7 of the decision): a "
+    "rotation of human-2 to key-new, signed by both, whose actor.key is key-new. "
+    "actor.key = body.old_key is the first kind rule of step (7): E_ENV_ACTOR_KEY. H1 "
+    "reported E_ENV_ACTOR up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "rotation-old-public-key-null",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_KEY_ROTATION_KEYS",),
+    build=lambda case_dir: {"record.json": canonical(_s6_rotation(body={"old_public_key": None}))},
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/N (§9.2 rule 2, §14.5; point 8 of the decision, the H1 reading, ak_9801 c00091 "
+    "of the S5 corpora): a rotation of human-2 to key-new whose old_public_key is null. "
+    "A present old_public_key is key material whatever its value; null is a malformed "
+    "value, E_KEY_ROTATION_KEYS, decided before the signatures (no signature is checked). "
+    "The Python verifier read null as an absent member and reported E_KIND_BODY_SCHEMA at "
+    "step (6) up to S6.",
+)
+
+
 def build_expected(case: Case, files: dict[str, bytes]) -> dict[str, Any]:
     expected: dict[str, Any] = {
         "id": case.id,
