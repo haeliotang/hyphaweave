@@ -18,7 +18,8 @@ remains usable for existing records and must be revoked separately (usually with
 ## Envelope requirements
 
 - `kind` is exactly `weave.key.rotated`; `stage` **MUST** be `accepted` (`E_ENV_STAGE`).
-- `actor.key` **MUST** equal `body.old_key`; `actor.type` names the old key's class. The
+- `actor.key` **MUST** equal `body.old_key` (`E_ENV_ACTOR_KEY`, the first kind rule of
+  step (7), before semantic rule 1 [S6/F5]); `actor.type` names the old key's class. The
   key-lifecycle exception of parent specification §4.2 applies: the agent-only envelope
   members are not required for this kind.
 - `sigs` **MUST** be present and MUST contain a valid signature by the old key and a valid
@@ -69,7 +70,12 @@ remains usable for existing records and must be revoked separately (usually with
    does not by itself give the new key a class (a separate declaration publishes that).
    A rotation to a key of a different class is not supported: the new key's signature must
    be compatible with `actor.type` under the parent specification §5.1, so a cross-class
-   rotation is invalid.
+   rotation is invalid: when the governing class (parent specification §5.3, from the
+   structurally valid declarations whatever their validity) of `old_key` or of `new_key`
+   differs from `actor.type`, the rotation is `E_ACTOR_KEY_TYPE_MISMATCH`; a key with no
+   governing class is not compared. The check follows the two signer checks
+   (`E_KEY_ROTATION_SIGS`) and is not made while a step-5 outcome is held back [S6/F1a]
+   decided (Inceptless decision 2026-11-28 #1 ④).
 5. **Explicit key material, no chain inference.** `old_public_key` and `new_public_key`
    are explicit declarations of those two keys: they verify this rotation record and serve
    as material for other records signed by those keys (parent specification §5.3). A
@@ -87,9 +93,10 @@ remains usable for existing records and must be revoked separately (usually with
 | code | verdict | condition |
 |---|---|---|
 | `E_ENV_STAGE` | invalid | stage is not `accepted` |
-| `E_KEY_ROTATION_KEYS` | invalid | `old_key == new_key`, a public-key value is malformed, or a public key contradicts its key id |
+| `E_ENV_ACTOR_KEY` | invalid | `actor.key` differs from `body.old_key` (S6/F5) |
+| `E_KEY_ROTATION_KEYS` | invalid | `old_key == new_key`, a public-key value is malformed (a present `old_public_key` that is `null` or not a string included, S6/N), or a public key contradicts its key id |
 | `E_KEY_ROTATION_SIGS` | invalid | missing a valid signature by the old or by the new key |
-| `E_ACTOR_KEY_TYPE_MISMATCH` | invalid | a signing-key class is incompatible with `actor.type` |
+| `E_ACTOR_KEY_TYPE_MISMATCH` | invalid | the governing class of `old_key` or of `new_key` differs from `actor.type` (a cross-class rotation, S6/F1a) |
 | `E_SIG_REQUIRED` | invalid | `sigs` is absent or an empty array |
 | `E_KIND_BODY_SCHEMA` | invalid | body shape or known-member grammar violation |
 | `E_KEY_UNKNOWN` | unverifiable | the old key's material is not available in context |

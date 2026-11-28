@@ -24,7 +24,10 @@ revoked consent at or after the revocation's effective time are invalid
   required human/organization signer is missing or wrong, that code is reported instead of
   `E_SIG_REQUIRED`. The required signer is `actor.key` (parent specification §4.4): a valid
   signature by another human or organization key does not satisfy the rule
-  [S2-FIX3/F81] decided by principle (Inceptless decision 2026-11-16 #1).
+  [S2-FIX3/F81] decided by principle (Inceptless decision 2026-11-16 #1). The signer this rule
+  names is that required signer: an additional signature by a key of another class is not
+  compared with `actor.type` (parent specification §5.1, a signer-constrained kind)
+  [S6/F1b] decided (Inceptless decision 2026-11-28 #1 ⑤).
 - `sigs` **MUST** be present unless... (it is required: `stage == accepted`); missing or
   empty `sigs` is `E_SIG_REQUIRED`.
 - `salt`, `refs` and `labels` follow the parent specification.

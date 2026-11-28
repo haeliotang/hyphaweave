@@ -6,6 +6,84 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## S6: the three-valued ladder and the H1 families — 2026-11-28 — DRAFT, UNRELEASED
+
+Decision 2026-11-28 #1 (**decided**: the founder took the recommendation on each of its
+eight points; what the points leave open is **decided by principle**; the founder can
+overturn each). The registry stays at revision 9 (§0.3). No main or frozen vector changes
+its expectation: 872 of 872 main vectors and 202 of 202 frozen vectors pass as before, and
+21 vectors are added (893 main vectors).
+
+### Wire-visible changes
+
+- **S6/X2, the three-valued ladder (§5.3, §9.3, §9.5, §11.3, §11.5).** A key revocation
+  that §5.3 leaves undecided in its world (not valid in the strict computation, valid in
+  the lenient one) is *possibly valid*. It no longer revokes nothing: the signatures that
+  pass the certainly valid revocations and fail with it in force as well are undecided,
+  `unverified` with `E_KEY_UNKNOWN`, reported where an undecided window is (point ①); the
+  revocation record is in Uv in every later round, so the reads of it are undecided. The
+  signer class of a key revocation (§9.3) becomes three-valued: a signer that is human or
+  organization only by a declaration in Uv makes the revocation `E_DEPENDENCY_UNDECIDED`
+  instead of `E_KEY_REVOKE_SIGNER` (②). A record whose signature is undecided is reported
+  there even where a later check fails for certain (③). A manifest signature entry in that
+  position is `E_KEY_UNKNOWN` (§11.3); a supplied previous manifest's entry breaks the link
+  (`E_MANIFEST_CHAIN`, §11.5, by principle, as for an undecided window). A record target
+  holds the keyset's possibly valid revocations. With this, §5.3's guarantee holds across
+  the ladder, not per world: the S5-FIX4/T relaxation is gone. Of the 4 500 containers of
+  the six S5 corpora the design ran, 32 change their outcome, every change either removing
+  an acceptance or a rejection that some consistent state of the ladder contradicted (27
+  records) or reporting `unverifiable` where every consistent state agrees (the price of
+  not enumerating states, stated in §5.3).
+- **S6/F1a (§9.2 rule 4).** A cross-class rotation is `E_ACTOR_KEY_TYPE_MISMATCH`: the
+  governing class of `old_key` or `new_key` against `actor.type`, after the two signer
+  checks (④, the H1 reading).
+- **S6/F1b (§5.1).** The additional signers of the seven signer-constrained kinds, grants,
+  consent records and erasures included, are not compared with `actor.type` (⑤, the H1
+  reading).
+- **S6/F5 (§9.1, §9.2).** A declaration's or rotation's `actor.key` other than its body key
+  is `E_ENV_ACTOR_KEY`, the first kind rule of step (7); for a declaration the presence of
+  `body.owner` comes before the key-id derivation (⑦, the order of the Python verifier).
+- **S6/N (§9.2 rule 2).** A present `old_public_key` that is `null` or not a string is
+  `E_KEY_ROTATION_KEYS`, before the signatures (⑧, the H1 reading).
+- **S6/F2 (§9.4) and S6/F4 (§9.5)**, stated without a change: a keyset declaration with an
+  inverted window supplies no material (`E_KEY_UNKNOWN`, not `E_KEY_EXPIRED`, by principle),
+  and every `weave.key.revoked` record is a rung of the §9.5 order by its kind, whatever its
+  validity (⑥).
+- Registry rows of `E_KEY_UNKNOWN`, `E_DEPENDENCY_UNDECIDED`, `E_KEY_REVOKE_SIGNER`,
+  `E_ENV_ACTOR_KEY`, `E_KEY_ROTATION_KEYS` and `E_ACTOR_KEY_TYPE_MISMATCH`, the key and
+  consent kind pages, and Appendix A (rows S6/X2, S6/F1a, S6/F1b, S6/F2, S6/F4, S6/F5,
+  S6/N, S6/T; the rows that said the ladder stays two-valued say where S6 replaces them).
+
+### H1 and the reference verifier
+
+- Both verifiers: the three-valued ladder, at the same call sites (the possibly valid
+  revocations in the signature effects, their records in Uv, the lenient judgement of a
+  rung, the §9.3 signer class, a record target's context). The probe line of a world
+  names its possibly valid revocations (`L world=… C=[…] P=[…]`, the `P` part omitted when
+  empty, so every probe line of the 872 vectors is unchanged), and `X undecided-rung`
+  names each rung that joins P.
+- Reference verifier (Python): families 1a, 1b and the `old_public_key` neighbour.
+- H1: family 5 (code and order).
+- The anti-verification catalogue has one `exact_pinned` entry per Python call site of the
+  round, and two that turn the vectors of families 2 and 4 red; the H1 call sites are
+  reverse-verified the same way outside this repository.
+
+### Vectors
+
+- 21 new main vectors, none in the frozen set: `key-lifecycle/ladder-possible-revocation-undecides-signatures`,
+  `ladder-certain-failure-after-possible-revocation`, `ladder-revocation-signer-class-undecided`,
+  `ladder-possible-revocation-consent-read`, `ladder-possible-revocation-kind-claim`,
+  `ladder-no-global-state-fails-closed`, `ladder-record-target-possible-revocation`,
+  `ladder-revocation-target-possible-revocation`, `rotation-cross-class-invalid`,
+  `signer-constrained-cosigners-not-compared`, `keyset-inverted-window-key-unknown`,
+  `ladder-rung-by-kind-effective-after-recorded`, `ladder-rung-by-kind-schema-invalid`,
+  `declaration-actor-key-differs-from-body-key`, `declaration-actor-key-before-owner`,
+  `declaration-actor-key-before-key-id`, `declaration-owner-before-key-id`,
+  `rotation-actor-key-differs-from-old-key`, `rotation-old-public-key-null`;
+  `container/manifest-signer-possible-revocation`, `container/previous-link-possible-revocation`.
+  The two rules review A of S5-FIX4 could not write as vectors (the cross-class rotation and
+  the scope of the §5.1 comparison) now are.
+
 ## S5-FIX6: wording of the fourth revision of the S5 round — 2026-11-25 — DRAFT, UNRELEASED
 
 Decision 2026-11-25 #1 (**decided by principle**; the founder can overturn it). The narrow
