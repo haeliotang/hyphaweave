@@ -626,11 +626,46 @@ impl<'a> Pass<'a> {
     /// Check (7) (Python `_check_kind_semantics`): the kind's rules, then a
     /// held-back step-5 outcome.
     fn check_kind_semantics(&mut self, body: Option<&KindBody>) -> Result<(), Code> {
-        self.check_kind_rules(body)?;
+        match self.check_kind_rules(body) {
+            // S6/X2 (§9.3, §5.3 step 5): the signer rule fails in the strict
+            // computation, but a verified signer is human or organization by a
+            // declaration that is possibly valid: the failure is not certain.
+            Err(code)
+                if code == e::KEY_REVOKE_SIGNER
+                    && matches!(body, Some(KindBody::KeyRevoked(_)))
+                    && self.revocation_signer_possible() =>
+            {
+                return Err(e::DEPENDENCY_UNDECIDED);
+            }
+            result => result?,
+        }
         match self.deferred {
             Some(code) => Err(code),
             None => Ok(()),
         }
+    }
+
+    /// S6/X2 (§9.3 three-valued; Python `_revocation_signer_possible`): a
+    /// verified signer has a structurally valid human/organization
+    /// declaration in the possible set Uv of a strict computation.
+    fn revocation_signer_possible(&self) -> bool {
+        let Some(negative) = self.ctx.negative.as_ref() else {
+            return false;
+        };
+        if !negative.strict {
+            return false;
+        }
+        self.world.members.iter().any(|&index| {
+            let slot = &self.world.slots[index];
+            slot.decl_schema.as_ref().is_some_and(|schema| {
+                self.verified.contains(&schema.key)
+                    && is_human_or_organization(&schema.key_type)
+                    && slot
+                        .digest
+                        .as_deref()
+                        .is_some_and(|digest| negative.possibly_valid(digest))
+            })
+        })
     }
 
     fn check_kind_rules(&mut self, body: Option<&KindBody>) -> Result<(), Code> {
