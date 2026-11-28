@@ -52,7 +52,9 @@ class WindowSet:
 class UndecidedSignature(WeaveError):
     """A signature whose key's window at its instant §5.3 leaves undecided (S5-FIX3/W).
 
-    It is reported like a signature whose key cannot be established:
+    S6/X2 (§9.5): also a signature that passes the certain revocation effects
+    and fails them with the revocations the ladder leaves possibly valid in
+    force as well. It is reported like a signature whose key cannot be established:
     ``E_KEY_UNKNOWN`` (unverifiable); a manifest signature entry of this kind
     lets the record pipeline run (§11.3).
     """
@@ -182,6 +184,10 @@ class KeyState:
         #: (S5-FIX3/W). ``None`` (a bare key state) falls back to
         #: :attr:`declarations`.
         self.windows: dict[str, tuple[str | None, str | None] | WindowSet] | None = None
+        #: S6/X2 (§9.5, the three-valued ladder): the key revocations the
+        #: ladder leaves possibly valid, by key id. They take no certain
+        #: effect; see :meth:`check_signature_effects`.
+        self.possible_revocations: dict[str, list[KeyRevocation]] = {}
 
     # -- construction -----------------------------------------------------
 
@@ -212,6 +218,10 @@ class KeyState:
 
     def add_revocation(self, revocation: KeyRevocation) -> None:
         self.revocations.setdefault(revocation.key_id, []).append(revocation)
+
+    def add_possible_revocation(self, revocation: KeyRevocation) -> None:
+        """S6/X2: a key revocation the ladder leaves possibly valid (§9.5)."""
+        self.possible_revocations.setdefault(revocation.key_id, []).append(revocation)
 
     # -- queries ----------------------------------------------------------
 
@@ -331,6 +341,24 @@ class KeyState:
         )
         if undecided:
             raise UndecidedSignature("the key's governing window at this instant is undecided")
+        if self.possible_revocations.get(key_id):
+            # S6/X2 (§9.5, the three-valued ladder): the certain revocation
+            # effects passed; a signature that fails them with the possibly
+            # valid revocations in force as well is undecided, reported where
+            # an undecided window is (after the certain effects, §14.5).
+            try:
+                self._check_revocation_effects(
+                    key_id,
+                    recorded_at,
+                    verified_timestamps=verified_timestamps,
+                    timestamp_evidence_present=timestamp_evidence_present,
+                    compromise_at_recorded_time=compromise_at_recorded_time,
+                    with_possible=True,
+                )
+            except WeaveError as error:
+                raise UndecidedSignature(
+                    "a key revocation the ladder leaves possibly valid applies"
+                ) from error
 
     def _check_revocation_effects(
         self,
@@ -340,9 +368,16 @@ class KeyState:
         verified_timestamps: tuple[VerifiedTimestamp, ...],
         timestamp_evidence_present: bool,
         compromise_at_recorded_time: bool,
+        with_possible: bool = False,
     ) -> None:
-        """The revocation effects of :meth:`check_signature_effects` (§9.4)."""
+        """The revocation effects of :meth:`check_signature_effects` (§9.4).
+
+        With ``with_possible`` the revocations the ladder leaves possibly valid
+        take part as well (S6/X2).
+        """
         revocations = list(self.revocations.get(key_id, ()))
+        if with_possible:
+            revocations += self.possible_revocations.get(key_id, ())
         # Family 1: retired/other. A recorded-time revocation cannot be rescued.
         retired = [
             revocation for revocation in revocations if revocation.reason != "key-compromise"
@@ -611,7 +646,11 @@ def check_rotated_material(body: dict) -> tuple[bytes, bytes | None]:
     if encoding.key_id_from_public_key(new_public_key) != new_key:
         raise WeaveError("E_KEY_ROTATION_KEYS", "new_public_key contradicts its key id")
     old_public_key: bytes | None = None
-    if body.get("old_public_key") is not None:
+    # S6 (§9.2 rule 2, the H1 reading of the S5-FIX4/H neighbour): a present
+    # ``old_public_key`` is key material whatever its value; ``null`` or a
+    # non-string is a malformed value (E_KEY_ROTATION_KEYS, before the
+    # signatures), not an absent member.
+    if "old_public_key" in body:
         old_key = body.get("old_key")
         try:
             old_public_key = encoding.decode_base64url(body["old_public_key"], 32)

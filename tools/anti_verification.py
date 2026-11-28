@@ -2821,12 +2821,20 @@ _S5_JOINT_WORLD = (
     "        verified_timestamps=verified_timestamps,\n"
     "        timestamp_evidence_present=timestamp_evidence_present,\n"
     "        revocations=revocations,\n"
+    "        possible_revocations=possible_revocations,\n"
+    "        possible_rungs=possible_rungs,\n"
     "    )\n"
 )
 
 
 def _s5_keyset_apart(keyset_revocations: str) -> str:
-    """The keyset settled on its own (no receipts, no set declarations), then held fixed."""
+    """The keyset settled on its own (no receipts, no set declarations), then held fixed.
+
+    S6/X2: without the world's revocations (``"()"``) the keyset holds no possibly valid
+    revocation either; with them it holds the world's.
+    """
+    keyset_possible = "()" if keyset_revocations == "()" else "possible_revocations"
+    keyset_rungs = "frozenset()" if keyset_revocations == "()" else "possible_rungs"
     return (
         "    keyset_context = _settle_world(\n"
         "        keyset_views,\n"
@@ -2835,6 +2843,8 @@ def _s5_keyset_apart(keyset_revocations: str) -> str:
         "        verified_timestamps=(),\n"
         "        timestamp_evidence_present=False,\n"
         "        revocations=%s,\n"
+        "        possible_revocations=%s,\n"
+        "        possible_rungs=%s,\n"
         "    )\n"
         "    if not views:\n"
         "        return keyset_context\n"
@@ -2845,7 +2855,9 @@ def _s5_keyset_apart(keyset_revocations: str) -> str:
         "        verified_timestamps=verified_timestamps,\n"
         "        timestamp_evidence_present=timestamp_evidence_present,\n"
         "        revocations=revocations,\n"
-        "    )\n" % keyset_revocations
+        "        possible_revocations=possible_revocations,\n"
+        "        possible_rungs=possible_rungs,\n"
+        "    )\n" % (keyset_revocations, keyset_possible, keyset_rungs)
     )
 
 
@@ -2892,10 +2904,10 @@ def _build_s5_catalogue() -> None:
              "S5/X2: every revocation is judged again with all valid revocations in force, "
              "so a later revocation reaches the material of an earlier one's signer (no "
              "cutoff on the key state)",
-             "    return worlds, decided\n",
+             "    return worlds.strict, decided\n",
              "    for rung in rungs:\n"
-             "        attempt_record(rung, worlds)\n"
-             "    return worlds, decided\n",
+             "        attempt_record(rung, worlds.strict)\n"
+             "    return worlds.strict, decided\n",
              (_KL + "revocation-judged-before-later-owner-revocation",
               _KL + "revocation-signer-material-from-earlier-world",
               # Older cases with the same shape: a later revocation takes the material
@@ -2953,10 +2965,10 @@ def _build_s5_fix1_catalogue() -> None:
              "S5-FIX1/X: a keyset revocation is judged in the world of the keyset alone, so "
              "a key that only the set declares cannot sign it (the Python reading before the "
              "revision)",
-             "        attempt_record(rung, worlds)\n",
+             "        attempt_record(rung, worlds.strict)\n",
              "        attempt_record(\n"
              "            rung,\n"
-             "            worlds\n"
+             "            worlds.strict\n"
              "            if rung.loaded.source != \"keyset\"\n"
              "            else _settle_world(\n"
              "                keyset_views,\n"
@@ -2965,7 +2977,7 @@ def _build_s5_fix1_catalogue() -> None:
              "                verified_timestamps=(),\n"
              "                timestamp_evidence_present=False,\n"
              "                revocations=tuple(revocation for _, revocation in decided),\n"
-             "            ),\n"
+             "            ).strict,\n"
              "        )\n",
              (_KL + "keyset-revocation-signed-by-container-declared-key",),
              exact_pinned=True),
