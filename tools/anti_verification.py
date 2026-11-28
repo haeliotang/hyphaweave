@@ -2889,7 +2889,9 @@ def _build_s5_catalogue() -> None:
               _KL + "mutual-trust-not-kept-from-earlier-world",
               # S5-FIX1/K: the keyset half judged apart also governs keyset windows apart.
               _KL + "keyset-window-kept-against-wider-container-window",
-              _KL + "keyset-window-kept-against-narrower-container-window"),
+              _KL + "keyset-window-kept-against-narrower-container-window",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-revocation-target-possible-revocation"),
              exact_pinned=True),
         _lit("s5-manifest-keys-from-keyset-alone", "container.py", "s5.manifest-keys",
              "S5/X1: the manifest signature keys come from the keyset judged on its own "
@@ -2917,7 +2919,10 @@ def _build_s5_catalogue() -> None:
               # records carry the outcome stays red.
               _KL + "declaration-cosigner-retired-trust-not-handed-on",
               _KL + "declaration-cosigner-retired-trust-not-handed-on-twice",
-              _C + "manifest-sig-untrusted-receipt-keeps-unknown-key"),
+              _C + "manifest-sig-untrusted-receipt-keeps-unknown-key",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-rung-by-kind-effective-after-recorded",
+              _KL + "ladder-rung-by-kind-schema-invalid"),
              exact_pinned=True),
         _lit("s5-worlds-start-warm", "verifier.py", "s5.fresh-world",
              "S5/X2: a world of the ladder starts from the outcomes the previous world "
@@ -2995,7 +3000,10 @@ def _build_s5_fix1_catalogue() -> None:
               _KL + "backdated-self-compromise-ineffective",
               _KL + "revocation-signed-by-retired-key",
               _KL + "mutual-revocation-order-a-manifest-after-both",
-              _KL + "revocation-judged-before-later-owner-revocation"),
+              _KL + "revocation-judged-before-later-owner-revocation",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-rung-by-kind-effective-after-recorded",
+              _KL + "ladder-rung-by-kind-schema-invalid"),
              exact_pinned=True),
         _lit("s5fix1-keyset-window-while-admitted", "verifier.py", "s5fix1.keyset-window",
              "S5-FIX1/K: a keyset declaration pins its key's window only while it passes, "
@@ -3043,7 +3051,15 @@ def _build_s5_fix1_catalogue() -> None:
               _KL + "window-unique-state-not-reached-from-no-window",
               _KL + "positive-read-consent-revocation-target-undecided",
               _KL + "positive-read-grant-revocation-successor-undecided",
-              _KL + "positive-read-grant-revocation-target-undecided"),
+              _KL + "positive-read-grant-revocation-target-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _C + "manifest-signer-possible-revocation",
+              _C + "previous-link-possible-revocation",
+              _KL + "ladder-certain-failure-after-possible-revocation",
+              _KL + "ladder-possible-revocation-consent-read",
+              _KL + "ladder-possible-revocation-kind-claim",
+              _KL + "ladder-possible-revocation-undecides-signatures",
+              _KL + "ladder-revocation-signer-class-undecided"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("s5fix1-manifest-window-structural", "container.py", "s5fix1.manifest-window",
              "S5-FIX1/M: the manifest signer's window comes from every structurally valid "
@@ -3091,7 +3107,15 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-unique-state-not-reached-from-no-window",
               _KL + "positive-read-consent-revocation-target-undecided",
               _KL + "positive-read-grant-revocation-successor-undecided",
-              _KL + "positive-read-grant-revocation-target-undecided"),
+              _KL + "positive-read-grant-revocation-target-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _C + "manifest-signer-possible-revocation",
+              _C + "previous-link-possible-revocation",
+              _KL + "ladder-certain-failure-after-possible-revocation",
+              _KL + "ladder-possible-revocation-consent-read",
+              _KL + "ladder-possible-revocation-kind-claim",
+              _KL + "ladder-possible-revocation-undecides-signatures",
+              _KL + "ladder-revocation-signer-class-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-lenient-check-strict", "keys.py", "s5fix3.w2-lenient",
              "S5-FIX3/W W2: the lenient window check is strict too, so U collapses to L "
@@ -3113,7 +3137,15 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-unique-state-not-reached-from-no-window",
               _KL + "positive-read-consent-revocation-target-undecided",
               _KL + "positive-read-grant-revocation-successor-undecided",
-              _KL + "positive-read-grant-revocation-target-undecided"),
+              _KL + "positive-read-grant-revocation-target-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _C + "manifest-signer-possible-revocation",
+              _C + "previous-link-possible-revocation",
+              _KL + "ladder-certain-failure-after-possible-revocation",
+              _KL + "ladder-possible-revocation-consent-read",
+              _KL + "ladder-possible-revocation-kind-claim",
+              _KL + "ladder-possible-revocation-undecides-signatures",
+              _KL + "ladder-revocation-signer-class-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-no-window-option-dropped", "verifier.py", "s5fix3.w3-no-window",
              "S5-FIX3/W W3: a key id none of whose declarations is certain may not take "
@@ -3230,7 +3262,18 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-unique-state-not-reached-from-no-window",
               _KL + "positive-read-consent-revocation-target-undecided",
               _KL + "positive-read-grant-revocation-successor-undecided",
-              _KL + "positive-read-grant-revocation-target-undecided"),
+              _KL + "positive-read-grant-revocation-target-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _C + "manifest-signer-possible-revocation",
+              _C + "previous-link-possible-revocation",
+              _KL + "ladder-certain-failure-after-possible-revocation",
+              _KL + "ladder-no-global-state-fails-closed",
+              _KL + "ladder-possible-revocation-consent-read",
+              _KL + "ladder-possible-revocation-kind-claim",
+              _KL + "ladder-possible-revocation-undecides-signatures",
+              _KL + "ladder-record-target-possible-revocation",
+              _KL + "ladder-revocation-signer-class-undecided",
+              _KL + "ladder-revocation-target-possible-revocation"),
              exact_pinned=True, together=g),
         _lit("s5fix3-outside-every-window-undecided", "keys.py", "s5fix3.w6-expired",
              "S5-FIX3/W W6: a signature outside every window the key may take is undecided "
@@ -3319,7 +3362,15 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "window-unique-state-not-reached-from-no-window",
               _KL + "positive-read-consent-revocation-target-undecided",
               _KL + "positive-read-grant-revocation-successor-undecided",
-              _KL + "positive-read-grant-revocation-target-undecided"),
+              _KL + "positive-read-grant-revocation-target-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _C + "manifest-signer-possible-revocation",
+              _C + "previous-link-possible-revocation",
+              _KL + "ladder-certain-failure-after-possible-revocation",
+              _KL + "ladder-possible-revocation-consent-read",
+              _KL + "ladder-possible-revocation-kind-claim",
+              _KL + "ladder-possible-revocation-undecides-signatures",
+              _KL + "ladder-revocation-signer-class-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-inverted-window-takes-no-part", "verifier.py", "s5fix3.w11-inverted",
              "S5-FIX3/W W11: a declaration with an inverted window takes no part in §5.3",
@@ -3361,7 +3412,14 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-propagation-cycle-undecided",
               _KL + "positive-read-consent-revocation-target-undecided",
               _KL + "positive-read-grant-revocation-successor-undecided",
-              _KL + "positive-read-grant-revocation-target-undecided"),
+              _KL + "positive-read-grant-revocation-target-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-no-global-state-fails-closed",
+              _KL + "ladder-possible-revocation-consent-read",
+              _KL + "ladder-possible-revocation-kind-claim",
+              _KL + "ladder-record-target-possible-revocation",
+              _KL + "ladder-revocation-signer-class-undecided",
+              _KL + "ladder-revocation-target-possible-revocation"),
              exact_pinned=True, together=g),
         _lit("s5fix3-propagation-possible-fails", "labels.py", "s5fix3.w16-propagation",
              "S5-FIX3/N W16: label propagation fails a record (E_LABEL_DOWNGRADE) on an "
@@ -3388,7 +3446,9 @@ def _build_s5_fix3_catalogue() -> None:
              "        elif contradiction == POSSIBLE:\n            undecided = True\n",
              "        elif contradiction == POSSIBLE:\n            mismatched = True  # ablation\n",
              (_KL + "negative-read-grant-revocation-cycle-undecided",
-              _KL + "negative-read-kind-claim-cycle-undecided"),
+              _KL + "negative-read-kind-claim-cycle-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-possible-revocation-kind-claim"),
              exact_pinned=True, together=g),
         _lit("s5fix3-consent-revocation-possible-applies", "verifier.py", "s5fix3.w16-consent-revocation",
              "S5-FIX3/N W16: a consent revocation that is only possibly valid withdraws the "
@@ -3397,7 +3457,11 @@ def _build_s5_fix3_catalogue() -> None:
              "                return revocation\n",
              "            if self.negative.status(revocation.digest) is not None:  # ablation\n"
              "                return revocation\n",
-             (_KL + "negative-read-consent-cycle-undecided",),
+             (_KL + "negative-read-consent-cycle-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-no-global-state-fails-closed",
+              _KL + "ladder-possible-revocation-consent-read",
+              _KL + "ladder-revocation-signer-class-undecided",),
              exact_pinned=True, together=g),
         _lit("s5fix3-grant-revocation-possible-revokes", "grants.py", "s5fix3.w16-grant-revocation",
              "S5-FIX3/N W16: a grant revocation that is only possibly valid revokes "
@@ -3424,7 +3488,12 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-kind-claim-control",
               _KL + "negative-read-kind-claim-cycle-undecided",
               _KL + "negative-read-propagation-cycle-undecided",
-              _KL + "step9-failed-declaration-cosigns"),
+              _KL + "step9-failed-declaration-cosigns",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-no-global-state-fails-closed",
+              _KL + "ladder-record-target-possible-revocation",
+              _KL + "ladder-revocation-signer-class-undecided",
+              _KL + "ladder-revocation-target-possible-revocation"),
              exact_pinned=True, together=g),
         _lit("s5fix3-lenient-reads-possible", "verifier.py", "s5fix3.w17-lenient-reads",
              "S5-FIX3/N W17: the lenient computation's negative reads find the records of "
@@ -3447,7 +3516,12 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-consent-target-cycle-undecided",
               _KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-cycle-undecided",
-              _KL + "negative-read-propagation-cycle-undecided"),
+              _KL + "negative-read-propagation-cycle-undecided",
+              # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
+              _KL + "ladder-no-global-state-fails-closed",
+              _KL + "ladder-record-target-possible-revocation",
+              _KL + "ladder-revocation-signer-class-undecided",
+              _KL + "ladder-revocation-target-possible-revocation"),
              exact_pinned=True, together=g),
     )
 
