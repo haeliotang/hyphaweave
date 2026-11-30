@@ -183,10 +183,13 @@ vectors.
    `grant.revocation` with unique ed25519 key ids, and manifest `timestamps` sorted
    by path with unique paths plus the single acyclic renewal chain (exactly one
    `renews=null` head, every `renews` path listed, no receipt renewed twice).
+   One cross-field equality is enforced the same way: `actor.key == body.key` for
+   `weave.key.declared` and `actor.key == body.old_key` for `weave.key.rotated`, the
+   kind pages' envelope requirement under the envelope code `E_ENV_ACTOR_KEY`
+   (S6/F5; the verifier reports it as the first kind rule of step (7)).
    Everything else is verifier territory.
-5. **Cross-field equality, derivation and lifecycle.** `actor.key == body.key` and
-   `actor.type == body.key_type` for `weave.key.declared`, the old key for a
-   rotation, `old_key != new_key`, key ids recomputed from `public_key`,
+5. **Cross-field equality, derivation and lifecycle.** `actor.type == body.key_type`
+   for `weave.key.declared`, `old_key != new_key`, key ids recomputed from `public_key`,
    `valid_from <= valid_until`, `effective_at <= recorded_at` for
    `weave.key.revoked`, and the signature-class/`owner`/countersignature rules of
    key declarations (including the root-key bootstrap algorithm and its notice) are

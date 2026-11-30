@@ -39,9 +39,12 @@ supplementary structural predicates for rules Draft 2020-12 cannot express:
   and one acyclic renewal chain (exactly one ``renews=null`` head, every
   ``renews`` path listed, no receipt renewed twice);
 - the calendar validity (spec §2.8) of the TS members at the top level of the
-  key-lifecycle and consent bodies (S2; the TS pattern cannot express it).
+  key-lifecycle and consent bodies (S2; the TS pattern cannot express it);
+- the kind pages' envelope requirement that ``actor.key`` equals ``body.key`` for
+  ``weave.key.declared`` and ``body.old_key`` for ``weave.key.rotated``
+  (``E_ENV_ACTOR_KEY``, S6/F5; a cross-field equality).
 
-Every other rule JSON Schema cannot express (cross-field equalities, key-id
+Every other rule JSON Schema cannot express (the other cross-field equalities, key-id
 derivation, Ed25519 semantics, canonical bytes, ...) belongs to the verifier and
 is listed in ``schemas/README.md``.
 
@@ -863,10 +866,43 @@ def _calendar_problems(document: Any) -> list[str]:
     return problems
 
 
+#: The body member a key self-description's ``actor.key`` must equal (the kind
+#: pages' envelope requirement, ``E_ENV_ACTOR_KEY``, S6/F5).
+_ACTOR_KEY_BODY_MEMBER: dict[str, str] = {
+    "weave.key.declared": "key",
+    "weave.key.rotated": "old_key",
+}
+
+
+def _actor_key_problems(document: Any) -> list[str]:
+    """S6/F5: ``actor.key`` of a declaration or rotation equals its body key.
+
+    The kind pages state it as an envelope requirement under the envelope code
+    ``E_ENV_ACTOR_KEY`` (spec §9.1, §9.2, error registry); JSON Schema cannot
+    compare two members. Malformed members are left to the schemas.
+    """
+
+    if not isinstance(document, dict):
+        return []
+    member = _ACTOR_KEY_BODY_MEMBER.get(document.get("kind"))
+    actor = document.get("actor")
+    body = document.get("body")
+    if member is None or not isinstance(actor, dict) or not isinstance(body, dict):
+        return []
+    actor_key = actor.get("key")
+    body_key = body.get(member)
+    if not isinstance(actor_key, str) or not isinstance(body_key, str):
+        return []
+    if actor_key != body_key:
+        return [f"actor.key differs from body.{member} (E_ENV_ACTOR_KEY, S6/F5)"]
+    return []
+
+
 def kind_body_supplement(document: Any) -> list[str]:
     """Kind-specific structural fallbacks for rules JSON Schema cannot express."""
 
     problems: list[str] = _calendar_problems(document)
+    problems.extend(_actor_key_problems(document))
     if not isinstance(document, dict) or document.get("kind") != "weave.grant":
         return problems
     body = document.get("body")

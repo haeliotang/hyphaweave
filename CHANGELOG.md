@@ -83,6 +83,10 @@ its expectation: 872 of 872 main vectors and 202 of 202 frozen vectors pass as b
   `container/manifest-signer-possible-revocation`, `container/previous-link-possible-revocation`.
   The two rules review A of S5-FIX4 could not write as vectors (the cross-class rotation and
   the scope of the §5.1 comparison) now are.
+- The schema self-check (`tools/check_schemas.py`, `schemas/README.md` limitations 4 and 5)
+  judges the S6/F5 equality of `actor.key` with `body.key` / `body.old_key` as a
+  supplementary predicate, so the schema layer rejects the four vectors that expect
+  `E_ENV_ACTOR_KEY` for it, as it rejects every vector expecting an `E_ENV_*` code.
 
 ## S5-FIX6: wording of the fourth revision of the S5 round — 2026-11-25 — DRAFT, UNRELEASED
 
