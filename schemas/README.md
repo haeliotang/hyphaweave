@@ -183,19 +183,24 @@ vectors.
    `grant.revocation` with unique ed25519 key ids, and manifest `timestamps` sorted
    by path with unique paths plus the single acyclic renewal chain (exactly one
    `renews=null` head, every `renews` path listed, no receipt renewed twice).
-   One cross-field equality is enforced the same way: `actor.key == body.key` for
-   `weave.key.declared` and `actor.key == body.old_key` for `weave.key.rotated`, the
-   kind pages' envelope requirement under the envelope code `E_ENV_ACTOR_KEY`
-   (S6/F5; the verifier reports it as the first kind rule of step (7)).
    Everything else is verifier territory.
-5. **Cross-field equality, derivation and lifecycle.** `actor.type == body.key_type`
-   for `weave.key.declared`, `old_key != new_key`, key ids recomputed from `public_key`,
+5. **Cross-field equality, derivation and lifecycle.** `actor.key == body.key` and
+   `actor.type == body.key_type` for `weave.key.declared`, the old key for a
+   rotation, `old_key != new_key`, key ids recomputed from `public_key`,
    `valid_from <= valid_until`, `effective_at <= recorded_at` for
    `weave.key.revoked`, and the signature-class/`owner`/countersignature rules of
    key declarations (including the root-key bootstrap algorithm and its notice) are
    verifier rules. The schema accepts an optional `owner` member but does not require
    it by `body.key_type`; `E_KEY_OWNER_MISSING` and
    `E_KEY_DECLARED_NOT_COSIGNED` are unreachable semantic rules for this gate.
+   The equality of `actor.key` with `body.key` (declaration) or `body.old_key`
+   (rotation) is the first kind rule of step (7) (§9.1, §9.2, §14.5), after the body
+   schema of step (6); its code is borrowed from the `E_ENV_` family
+   (`E_ENV_ACTOR_KEY`, S6/F5), so `tools/check_schemas.py` does not require the schema
+   layer to reject a vector expecting that code for this rule: when `actor.key` and the
+   body key are both ed25519 key ids and differ, it requires the schema layer to accept
+   the record, and checks that the kinds and members of this exception are the ones the
+   registry row of `E_ENV_ACTOR_KEY` names.
 6. **Authorization, consent, erasure, labels and container semantics.**
    Grant chain evaluation (delegation subsetting of kinds/actions/scope and validity
    windows, transferability, grantee/granter identity, depth and cycles), revocation

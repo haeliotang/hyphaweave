@@ -19,7 +19,15 @@ What it checks
      every ``records/*.json`` file.
 4. Every vector whose ``expected.json`` lists a structural error code
    (``E_ENV_*``, ``E_KIND_BODY_SCHEMA``, ``E_MANIFEST_SCHEMA``,
-   ``E_MANIFEST_RECORDS``) is rejected by the schema layer.
+   ``E_MANIFEST_RECORDS``) is rejected by the schema layer, with one narrow
+   exception: a record target whose only such code is ``E_ENV_ACTOR_KEY`` and
+   that is a ``weave.key.declared`` / ``weave.key.rotated`` record whose
+   ``actor.key`` and body key (``body.key`` / ``body.old_key``) are both ed25519
+   key ids and differ. That code is borrowed from the ``E_ENV_`` family for a kind
+   rule of step (7) (S6/F5; spec §9.1, §9.2, §14.5, the registry row of
+   ``E_ENV_ACTOR_KEY``): such a record is structurally valid (§14.1), so the
+   schema layer must *accept* it, and the kinds and members of the exception
+   must be the ones the registry row names (``schemas/README.md`` limitation 5).
 5. ``expected.json`` files and ``vectors/index.json`` match the case layout in `vectors/README.md`.
 
 The "schema layer" is JSON Schema validation plus a small, documented set of
@@ -39,12 +47,9 @@ supplementary structural predicates for rules Draft 2020-12 cannot express:
   and one acyclic renewal chain (exactly one ``renews=null`` head, every
   ``renews`` path listed, no receipt renewed twice);
 - the calendar validity (spec §2.8) of the TS members at the top level of the
-  key-lifecycle and consent bodies (S2; the TS pattern cannot express it);
-- the kind pages' envelope requirement that ``actor.key`` equals ``body.key`` for
-  ``weave.key.declared`` and ``body.old_key`` for ``weave.key.rotated``
-  (``E_ENV_ACTOR_KEY``, S6/F5; a cross-field equality).
+  key-lifecycle and consent bodies (S2; the TS pattern cannot express it).
 
-Every other rule JSON Schema cannot express (the other cross-field equalities, key-id
+Every other rule JSON Schema cannot express (cross-field equalities, key-id
 derivation, Ed25519 semantics, canonical bytes, ...) belongs to the verifier and
 is listed in ``schemas/README.md``.
 
@@ -866,43 +871,10 @@ def _calendar_problems(document: Any) -> list[str]:
     return problems
 
 
-#: The body member a key self-description's ``actor.key`` must equal (the kind
-#: pages' envelope requirement, ``E_ENV_ACTOR_KEY``, S6/F5).
-_ACTOR_KEY_BODY_MEMBER: dict[str, str] = {
-    "weave.key.declared": "key",
-    "weave.key.rotated": "old_key",
-}
-
-
-def _actor_key_problems(document: Any) -> list[str]:
-    """S6/F5: ``actor.key`` of a declaration or rotation equals its body key.
-
-    The kind pages state it as an envelope requirement under the envelope code
-    ``E_ENV_ACTOR_KEY`` (spec §9.1, §9.2, error registry); JSON Schema cannot
-    compare two members. Malformed members are left to the schemas.
-    """
-
-    if not isinstance(document, dict):
-        return []
-    member = _ACTOR_KEY_BODY_MEMBER.get(document.get("kind"))
-    actor = document.get("actor")
-    body = document.get("body")
-    if member is None or not isinstance(actor, dict) or not isinstance(body, dict):
-        return []
-    actor_key = actor.get("key")
-    body_key = body.get(member)
-    if not isinstance(actor_key, str) or not isinstance(body_key, str):
-        return []
-    if actor_key != body_key:
-        return [f"actor.key differs from body.{member} (E_ENV_ACTOR_KEY, S6/F5)"]
-    return []
-
-
 def kind_body_supplement(document: Any) -> list[str]:
     """Kind-specific structural fallbacks for rules JSON Schema cannot express."""
 
     problems: list[str] = _calendar_problems(document)
-    problems.extend(_actor_key_problems(document))
     if not isinstance(document, dict) or document.get("kind") != "weave.grant":
         return problems
     body = document.get("body")
@@ -958,6 +930,102 @@ def structural_families(codes: Iterable[str]) -> set[str]:
     return families
 
 
+#: S6/F5: the kinds whose ``actor.key`` must equal a body member, and that member
+#: (the kind pages' envelope requirement). The registry borrows ``E_ENV_ACTOR_KEY``
+#: for it although it is a kind rule of step (7) (spec §9.1, §9.2, §14.5), after
+#: the body schema of step (6): a record breaking only this rule is structurally
+#: valid and the schema layer accepts it (``schemas/README.md`` limitation 5).
+STEP7_ACTOR_KEY_MEMBERS: dict[str, str] = {
+    "weave.key.declared": "key",
+    "weave.key.rotated": "old_key",
+}
+STEP7_ACTOR_KEY_CODE = "E_ENV_ACTOR_KEY"
+
+
+def step7_actor_key_differs(document: Any) -> bool:
+    """Whether *document* breaks the S6/F5 rule alone of its ``E_ENV_ACTOR_KEY`` causes.
+
+    True only for a kind of :data:`STEP7_ACTOR_KEY_MEMBERS` whose ``actor.key``
+    and body member are both ed25519 key ids and differ; a malformed key id is
+    the structural cause of the same code and stays with the schema layer.
+    """
+
+    if not isinstance(document, dict):
+        return False
+    member = STEP7_ACTOR_KEY_MEMBERS.get(document.get("kind"))  # type: ignore[arg-type]
+    actor = document.get("actor")
+    body = document.get("body")
+    if member is None or not isinstance(actor, dict) or not isinstance(body, dict):
+        return False
+    actor_key = actor.get("key")
+    body_key = body.get(member)
+    if not isinstance(actor_key, str) or not isinstance(body_key, str):
+        return False
+    if not ED25519_KEY_RE.match(actor_key) or not ED25519_KEY_RE.match(body_key):
+        return False
+    return actor_key != body_key
+
+
+_REGISTRY_ROW_RE = re.compile(r"^\|\s*`E_ENV_ACTOR_KEY`\s*\|.*$", re.MULTILINE)
+
+
+def registry_step7_actor_key_members(registry_text: str) -> dict[str, str] | None:
+    """The kinds and body members the registry row of ``E_ENV_ACTOR_KEY`` names.
+
+    The row says "for `weave.key.declared` / `weave.key.rotated`, it differs from
+    `body.key` / `body.old_key`": the kinds and the members are paired in order.
+    """
+
+    rows = _REGISTRY_ROW_RE.findall(registry_text)
+    if len(rows) != 1:
+        return None
+    kinds = re.findall(r"`(weave\.[a-z.]+)`", rows[0])
+    members = re.findall(r"`body\.([a-z_]+)`", rows[0])
+    if not kinds or len(kinds) != len(members):
+        return None
+    return dict(zip(kinds, members))
+
+
+def step7_exception_problems(registry_text: str, exempted: list[tuple[str, Any]]) -> list[str]:
+    """Keep the S6/F5 exception of assertion 4 narrow.
+
+    The table equals what the registry row names; at least one vector uses it;
+    and for every exempted record, the same record with ``actor.key`` set to its
+    body key, with a malformed ``actor.key``, or with another key kind is not
+    exempted (so neither the inequality, the key-id test nor the kind list can be
+    widened without this check failing).
+    """
+
+    problems: list[str] = []
+    named = registry_step7_actor_key_members(registry_text)
+    if named is None:
+        problems.append(
+            "spec/error-codes.md: cannot read the kinds and body members of the "
+            f"{STEP7_ACTOR_KEY_CODE} row"
+        )
+    elif named != STEP7_ACTOR_KEY_MEMBERS:
+        problems.append(
+            f"the S6/F5 exception names {STEP7_ACTOR_KEY_MEMBERS} but the registry row of "
+            f"{STEP7_ACTOR_KEY_CODE} names {named}"
+        )
+    if not exempted:
+        problems.append(
+            f"no vector uses the S6/F5 exception for {STEP7_ACTOR_KEY_CODE} (expected the "
+            "declaration and rotation vectors of S6/F5)"
+        )
+    others = ("weave.key.revoked", "weave.grant", "weave.consent.granted", "example.note")
+    for key, document in exempted:
+        member = STEP7_ACTOR_KEY_MEMBERS[document["kind"]]
+        equal = {**document, "actor": {**document["actor"], "key": document["body"][member]}}
+        malformed = {**document, "actor": {**document["actor"], "key": "human-1"}}
+        probes = [("actor.key equal to the body key", equal), ("a malformed actor.key", malformed)]
+        probes += [(f"kind {kind}", {**document, "kind": kind}) for kind in others]
+        for what, probe in probes:
+            if step7_actor_key_differs(probe):
+                problems.append(f"{key}: the S6/F5 exception also exempts the record with {what}")
+    return problems
+
+
 class VectorChecks:
     def __init__(self, vectors_dir: Path, schemas: SchemaSet) -> None:
         self.dir = vectors_dir
@@ -967,8 +1035,11 @@ class VectorChecks:
             "categories": 0,
             "positive": 0,
             "structural": 0,
+            "step7_exempt": 0,
             "indexed": 0,
         }
+        #: (case key, record) of each vector the S6/F5 exception applied to.
+        self.step7_exempted: list[tuple[str, Any]] = []
 
     # -- discovery --------------------------------------------------------- #
 
@@ -1561,6 +1632,18 @@ class VectorChecks:
             return self.check_structural_record(case, path, codes)
         return self.check_structural_container(path, families, codes)
 
+    def check_step7_actor_key(self, case: Case, document: Any) -> list[str]:
+        """S6/F5: the exempted record must pass the schema layer (it is structurally valid)."""
+
+        self.stats["step7_exempt"] += 1
+        self.step7_exempted.append((case.key, document))
+        violations = self.record_violations(document)
+        return [
+            f"expected {STEP7_ACTOR_KEY_CODE} as the S6/F5 kind rule of step (7), so the "
+            f"record must be structurally valid, but the schema layer rejects it: {violation}"
+            for violation in violations
+        ]
+
     def check_structural_record(
         self, case: Case, path: Path, codes: list[str]
     ) -> list[str]:
@@ -1572,6 +1655,8 @@ class VectorChecks:
             # The schema layer can never accept unparseable input; the expected
             # structural code family will be checked by the verifier.
             return []
+        if codes == [STEP7_ACTOR_KEY_CODE] and step7_actor_key_differs(document):
+            return self.check_step7_actor_key(case, document)
         if self.record_violations(document):
             return []
         return [
@@ -1704,6 +1789,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="vector directory (default: <repo>/vectors)",
     )
     parser.add_argument(
+        "--registry",
+        type=Path,
+        default=repo_root / "spec" / "error-codes.md",
+        help="error-code registry (default: <repo>/spec/error-codes.md)",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="print every schema file and every checked case",
@@ -1746,6 +1837,14 @@ def main(argv: list[str] | None = None) -> int:
 
     vector_checks = VectorChecks(args.vectors, schema_set)
     vector_problems = vector_checks.run()
+    try:
+        registry_text = args.registry.read_text(encoding="utf-8")
+    except OSError as exc:
+        registry_text = ""
+        vector_problems.append(f"cannot read the error-code registry: {exc}")
+    vector_problems.extend(
+        step7_exception_problems(registry_text, vector_checks.step7_exempted)
+    )
     stats = vector_checks.stats
     print(
         f"[schema-check] vectors: {stats['cases']} cases in "
@@ -1753,7 +1852,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(
         f"[schema-check] positive vector inputs validated: {stats['positive']}; "
-        f"structural negative assertions: {stats['structural']}"
+        f"structural negative assertions: {stats['structural']} "
+        f"(of which {stats['step7_exempt']} S6/F5 step-(7) records the schema layer accepts)"
     )
     if vector_problems:
         for problem in vector_problems:
