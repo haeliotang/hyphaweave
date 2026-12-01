@@ -122,7 +122,7 @@
 > for a grant revocation, instead of `E_CONSENT_REVOKE_REF`, `E_GRANT_REVOKE_REF` or
 > `E_GRANT_REVOKE_SIGNER` (S5-FIX4/P); the order in which an undecided read is reported is
 > that of §5.3 step 5 (S5-FIX4/O).
-> Decision 2026-11-28 #1 (the S6 round: the three-valued ladder and H1 families 1, 2, 4
+> Decision 2026-11-28 #5 (the S6 round: the three-valued ladder and H1 families 1, 2, 4
 > and 5; open to reversal) adds no code and is folded into revision 9: a signature that
 > passes the certainly valid key revocations and fails with the possibly valid ones of the
 > §9.5 ladder in force as well is `E_KEY_UNKNOWN`, and so is a manifest signature entry in

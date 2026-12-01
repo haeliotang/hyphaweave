@@ -63,12 +63,12 @@ yet accepted by J1/J2):
 | `labels` | 43 |
 | `erasure` | 35 |
 | `grant` | 56 |
-| `key-lifecycle` | 200 |
+| `key-lifecycle` | 204 |
 | `container` | 216 |
 | `integrity-levels` | 183 |
-| **total** | **893** |
+| **total** | **897** |
 
-Verdict distribution: `valid` 173, `erased` 1, `invalid` 616, `unverifiable` 103.
+Verdict distribution: `valid` 174, `erased` 1, `invalid` 619, `unverifiable` 103.
 All record-target positive cases carry a real signature by their `actor.key`
 except the documented exceptions in
 [`GATE-3-EXCEPTIONS.md`](GATE-3-EXCEPTIONS.md); container-target positives are

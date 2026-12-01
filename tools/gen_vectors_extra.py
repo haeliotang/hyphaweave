@@ -20486,12 +20486,12 @@ declare(
 
 
 # ---------------------------------------------------------------------------
-# S6 (decision 2026-11-28 #1): the three-valued ladder of §9.5 (S6/X2) and the
+# S6 (decision 2026-11-28 #5): the three-valued ladder of §9.5 (S6/X2) and the
 # rulings on the H1 families 1, 2, 4 and 5 and the rotation material neighbour
 # (S6/F1a, S6/F1b, S6/F2, S6/F4, S6/F5, S6/N).
 # ---------------------------------------------------------------------------
 
-_S6 = "S6 (decision 2026-11-28 #1)"
+_S6 = "S6 (decision 2026-11-28 #5)"
 
 
 def _s6_possible_revocation(
@@ -20894,8 +20894,8 @@ declare(
         {"id": "rot", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
     ],
     notes=_S6
-    + ", S6/X2 (§5.3, §9.5, the three-valued ladder; decided, the code by principle, "
-    "points 1 and 2 of the decision): " + _S6_GADGET + ". n (a note) and rot (a rotation to "
+    + ", S6/X2 (§5.3, §9.5, the three-valued ladder; decided, points 1 and 2 of the "
+    "decision): " + _S6_GADGET + ". n (a note) and rot (a rotation to "
     "key-new) are signed by human-2 at T3: invalid E_KEY_REVOKED in the state where kr is "
     "valid, valid in the other. A possibly valid revocation takes no certain effect; a "
     "signature that passes the certain revocations and fails with kr in force as well is "
@@ -21243,7 +21243,7 @@ declare(
         {"id": "rev-program-1", "verdict": "invalid", "errors": ["E_KEY_REVOKE_EFFECTIVE"]},
     ],
     notes=_S6
-    + ", S6/F4 (§9.5; point 6 of the decision, decided by principle): "
+    + ", S6/F4 (§9.5; point 6 of the decision, decided): "
     "key-lifecycle/revocation-judged-before-later-owner-revocation with rev-program-1's "
     "effective_at moved to 2027-01-01, after its recorded_at T1. A record takes its place "
     "in the §9.5 order by its kind, whatever its validity: rev-program-1 is judged in the "
@@ -21422,6 +21422,118 @@ declare(
     "value, E_KEY_ROTATION_KEYS, decided before the signatures (no signature is checked). "
     "The Python verifier read null as an absent member and reported E_KIND_BODY_SCHEMA at "
     "step (6) up to S6.",
+)
+
+
+# S6-FIX2 (the two reviews of S6): four vectors that pin what the 21 S6 vectors left
+# open -- the family 5 order on the rotation side (review A medium 1) and the place of
+# E_ACTOR_KEY_TYPE_MISMATCH in a declaration (review B low 3, review A low 3), the
+# J2a shape of family 1 (b) (review B low 5) and a non-string old_public_key (review B
+# low 6).
+
+
+def _s6_j2a_grant_files() -> dict[str, bytes]:
+    """S6/F1b: a root grant of org-1 also signed by human-1 (the shape J2a writes)."""
+    grant = root_grant(record_id="g", granter="org-1", recorded_at=recordlib.T1)
+    grant = recordlib.signed(
+        {name: value for name, value in grant.items() if name != "sigs"}, ["org-1", "human-1"]
+    )
+    return _s5f_container([grant])
+
+
+declare(
+    "key-lifecycle",
+    "rotation-actor-key-before-same-key",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_ACTOR_KEY",),
+    build=lambda case_dir: {
+        "record.json": canonical(
+            _s6_rotation(
+                actor={"key": recordlib.kid("key-new")},
+                body={
+                    "new_key": recordlib.kid("human-2"),
+                    "new_public_key": key("human-2").public_b64url(),
+                },
+            )
+        )
+    },
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/F5 (§9.2, §14.5 step (7); point 7 of the decision; review A medium 1 of S6): "
+    "a rotation of human-2 to human-2 itself (new_key and new_public_key equal old_key "
+    "and old_public_key, so rule 2 passes and rule 1 fails, E_KEY_ROTATION_KEYS), signed "
+    "by human-2 and key-new, whose actor.key is key-new. actor.key = body.old_key is the "
+    "first kind rule of step (7), before rule 1: E_ENV_ACTOR_KEY, not "
+    "E_KEY_ROTATION_KEYS, which H1 reported up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "declaration-actor-type-before-owner",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ACTOR_KEY_TYPE_MISMATCH",),
+    build=lambda case_dir: {
+        "record.json": canonical(
+            _s6_resigned(
+                recordlib.key_declaration(
+                    "agent-2", record_id="d", recorded_at=recordlib.T1, owner="human-1", cosigners=("human-1",)
+                ),
+                ("agent-2", "human-1"),
+                actor={"type": "human"},
+                drop=("owner",),
+            )
+        )
+    },
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/F5 (§9.1, §14.5 step (7); point 7 of the decision; review B low 3 and review A "
+    "low 3 of S6): a declaration of agent-2 (key_type agent) with actor.key agent-2, "
+    "actor.type human and no owner. actor.key equals body.key; the second envelope "
+    "comparison, actor.type against body.key_type, comes before §9.1 rule 3: "
+    "E_ACTOR_KEY_TYPE_MISMATCH, not E_KEY_OWNER_MISSING, which H1 reported up to S6.",
+)
+
+
+declare(
+    "key-lifecycle",
+    "signer-constrained-organization-grant-human-cosigner",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _s6_j2a_grant_files(),
+    args=("--keys", "@keyset"),
+    expected_container={"errors": []},
+    records=[
+        {"id": "g", "verdict": "valid", "errors": []},
+    ],
+    notes=_S6
+    + ", S6/F1b (§5.1 paragraph 2, Q30; point 5 of the decision; review B low 5 of S6): g "
+    "is a root grant of org-1 (actor.type organization) also signed by human-1, the shape "
+    "of the grants J2a writes. weave.grant is signer-constrained (§7.2): the class of "
+    "human-1 is not compared with actor.type, so g is valid "
+    "(key-lifecycle/signer-constrained-cosigners-not-compared has the converse shapes).",
+)
+
+
+declare(
+    "key-lifecycle",
+    "rotation-old-public-key-number",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_KEY_ROTATION_KEYS",),
+    build=lambda case_dir: {"record.json": canonical(_s6_rotation(body={"old_public_key": 7}))},
+    args=("--keys", "@keyset"),
+    notes=_S6
+    + ", S6/N (§9.2 rule 2, §14.5; point 8 of the decision; review B low 6 of S6): as "
+    "key-lifecycle/rotation-old-public-key-null with old_public_key the number 7. A "
+    "present old_public_key that is not a string is a malformed value, "
+    "E_KEY_ROTATION_KEYS, decided before the signatures (no signature is checked).",
 )
 
 

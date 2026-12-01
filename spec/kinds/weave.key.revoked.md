@@ -38,7 +38,7 @@ Announces that a key must no longer be trusted, and why. The reason is load-bear
 - When a signer is declared `human` or `organization` only by a declaration whose validity
   parent specification §5.3 leaves undecided, the revocation is `unverifiable` with
   `E_DEPENDENCY_UNDECIDED` instead of `E_KEY_REVOKE_SIGNER`, and possibly valid on the
-  §9.5 ladder [S6/X2] decided by principle (Inceptless decision 2026-11-28 #1 ②).
+  §9.5 ladder [S6/X2] decided (Inceptless decision 2026-11-28 #5 ②).
 
 ## Body
 

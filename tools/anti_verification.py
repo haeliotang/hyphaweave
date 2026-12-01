@@ -3595,13 +3595,15 @@ def _build_s5_fix4_catalogue() -> None:
 
 
 def _build_s6_catalogue() -> None:
-    """S6 (decision 2026-11-28 #1): the three-valued ladder, H1 families 1, 2, 4 and the rotation neighbour.
+    """S6 (decision 2026-11-28 #5): the three-valued ladder, H1 families 1, 2, 4 and the rotation neighbour.
 
     One entry per call site of the Python changes, each ``exact_pinned``: the
     possibly valid revocations in the signature effects (S6/X2), the possibly
     valid revocation records in Uv, the three-valued signer rule of §9.3, the
     possible revocations of a record target's context, the lenient judgement
-    that puts a revocation in P, the cross-class rotation check (S6/F1a), the
+    that puts a revocation in P, the lenient computations applying C only (a
+    lenient computation that also held P would no longer bound the consistent
+    states from above), the cross-class rotation check (S6/F1a), the
     signer-constrained kinds left out of the §5.1 comparison (S6/F1b) and a
     present ``old_public_key`` read as material (S6/N). Two more entries turn
     the vectors of families 2 and 4 red, whose behaviour did not change: an
@@ -3665,6 +3667,14 @@ def _build_s6_catalogue() -> None:
               _C + "manifest-signer-possible-revocation",
               _C + "previous-link-possible-revocation"),
              exact_pinned=True, together=g),
+        _lit("s6-lenient-holds-possible", "verifier.py", "s6.lenient-c-only",
+             "S6/X2: the lenient computations apply the possibly valid revocations too, not C "
+             "only, so a record they alone would make fail is not in Uv and a negative read "
+             "of it is certain",
+             "            possible_revocations=possible_revocations if negative.strict else (),\n",
+             "            possible_revocations=possible_revocations,  # ablation: lenient holds P too\n",
+             (_KL + "ladder-possible-revocation-consent-read",),
+             exact_pinned=True, together=g),
         _lit("s6-rotation-cross-class-unchecked", "verifier.py", "s6.f1a",
              "S6/F1a: the governing classes of a rotation's two keys are not compared with "
              "actor.type, so a cross-class rotation is valid",
@@ -3679,7 +3689,8 @@ def _build_s6_catalogue() -> None:
              "actor.type by §5.1",
              "                and envelope.kind not in kinds.SIGNER_CONSTRAINED_KINDS\n",
              "                and True  # ablation: every kind compared\n",
-             (_KL + "signer-constrained-cosigners-not-compared",),
+             (_KL + "signer-constrained-cosigners-not-compared",
+              _KL + "signer-constrained-organization-grant-human-cosigner"),
              exact_pinned=True),
         _lit("s6-old-public-key-null-absent", "keys.py", "s6.neighbour",
              "S6/N: a null old_public_key is read as an absent member (the S5 Python reading)",
@@ -3765,11 +3776,18 @@ def pinned_by_problems(selected: list[Mutation], suite: Path) -> list[str]:
 
 
 def check_baseline(suite: Path) -> dict:
-    """Gate 2 must be green before ablation means anything."""
+    """Gate 2 must be green before ablation means anything.
+
+    The baseline imports the package of this repository (``verifiers/python``),
+    the one the mutants are copied from, not whatever copy the interpreter has
+    installed (review A low 5 of S6).
+    """
     argv = [PYTHON, "-m", "hyphaweave_verify.cli", "--test-hooks", "vectors", str(suite)]
-    env = dict(os.environ)
-    env.pop("WEAVE_VERIFY_SKIP_CHECKS", None)
-    env["PYTHONHASHSEED"] = "0"
+    package_root = REPO / "verifiers" / "python"
+    env = mutant_env(package_root)
+    imported = Path(imported_file(env)).resolve()
+    if package_root.resolve() not in imported.parents:
+        fail("baseline imports %s, not the package under %s" % (imported, package_root))
     proc = subprocess.run(argv, capture_output=True, text=True, cwd=str(REPO), env=env)
     try:
         report = json.loads(proc.stdout)

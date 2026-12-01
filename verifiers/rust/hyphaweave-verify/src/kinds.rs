@@ -628,7 +628,7 @@ pub fn parse_key_declared_schema(envelope: &Envelope) -> Result<KeyDeclaredBody,
 
 fn parse_key_declared(envelope: &Envelope) -> Result<KeyDeclaredBody, Code> {
     let declared = parse_key_declared_schema(envelope)?;
-    // S6/F5 (decision 2026-11-28 #1 ⑦, the Python reading): the kind page's
+    // S6/F5 (decision 2026-11-28 #5 ⑦, the Python reading): the kind page's
     // envelope requirements come first among the kind rules, before the §9.1
     // rules: a key self-description must describe its own actor key
     // (`E_ENV_ACTOR_KEY`) and class (`E_ACTOR_KEY_TYPE_MISMATCH`).

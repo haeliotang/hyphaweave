@@ -27,7 +27,7 @@ extend that trust through cosignatures [E4][Q12][R2] decided (Inceptless decisio
   (`E_ENV_ACTOR_KEY`, then `E_ACTOR_KEY_TYPE_MISMATCH`: the first kind rules of step
   (7), before the semantic rules, of which the presence of `body.owner` comes before the
   key-id derivation and that before the validity window [S6/F5] decided (Inceptless
-  decision 2026-11-28 #1 ⑦)). This kind is a key self-description: the
+  decision 2026-11-28 #5 ⑦)). This kind is a key self-description: the
   four agent-only envelope members (`model`, `on_behalf_of`, `grant`, `idempotency_key`)
   are **NOT required** even when the class is `agent` [Q28] decided (Inceptless decision
   2026-11-10 #34; Q28).

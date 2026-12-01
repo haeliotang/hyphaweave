@@ -49,7 +49,7 @@ Read this before using anything in this repository:
   symbolic link (decision 2026-11-18 #20) with its revisions S5-FIX1 (decision 2026-11-19
   #7 (10:20)), S5-FIX2 (decision 2026-11-20 #10), S5-FIX3 (decision 2026-11-21 #3) and
   S5-FIX4 (decision 2026-11-23 #3), and the S6 round on the three-valued revocation
-  ladder and the remaining H1 families (decision 2026-11-28 #1): each passes all 893 main
+  ladder and the remaining H1 families (decision 2026-11-28 #5): each passes all 897 main
   vectors and
   the 202 candidate regression vectors, and their reports are byte-identical on every case (the
   gate-3 allow list is empty). Passing the same vectors is necessary but not sufficient

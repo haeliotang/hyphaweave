@@ -75,7 +75,7 @@ remains usable for existing records and must be revoked separately (usually with
    differs from `actor.type`, the rotation is `E_ACTOR_KEY_TYPE_MISMATCH`; a key with no
    governing class is not compared. The check follows the two signer checks
    (`E_KEY_ROTATION_SIGS`) and is not made while a step-5 outcome is held back [S6/F1a]
-   decided (Inceptless decision 2026-11-28 #1 ④).
+   decided (Inceptless decision 2026-11-28 #5 ④).
 5. **Explicit key material, no chain inference.** `old_public_key` and `new_public_key`
    are explicit declarations of those two keys: they verify this rotation record and serve
    as material for other records signed by those keys (parent specification §5.3). A

@@ -8,11 +8,12 @@ draft and may be replaced before the first public release.
 
 ## S6: the three-valued ladder and the H1 families — 2026-11-28 — DRAFT, UNRELEASED
 
-Decision 2026-11-28 #1 (**decided**: the founder took the recommendation on each of its
+Decision 2026-11-28 #5 (**decided**: the founder took the recommendation on each of its
 eight points; what the points leave open is **decided by principle**; the founder can
 overturn each). The registry stays at revision 9 (§0.3). No main or frozen vector changes
 its expectation: 872 of 872 main vectors and 202 of 202 frozen vectors pass as before, and
-21 vectors are added (893 main vectors).
+25 vectors are added (897 main vectors): 21 with the round and 4 with its revision after
+the two reviews of S6 (S6-FIX2, below).
 
 ### Wire-visible changes
 
@@ -30,10 +31,13 @@ its expectation: 872 of 872 main vectors and 202 of 202 frozen vectors pass as b
   (`E_MANIFEST_CHAIN`, §11.5, by principle, as for an undecided window). A record target
   holds the keyset's possibly valid revocations. With this, §5.3's guarantee holds across
   the ladder, not per world: the S5-FIX4/T relaxation is gone. Of the 4 500 containers of
-  the six S5 corpora the design ran, 32 change their outcome, every change either removing
-  an acceptance or a rejection that some consistent state of the ladder contradicted (27
-  records) or reporting `unverifiable` where every consistent state agrees (the price of
-  not enumerating states, stated in §5.3).
+  the six S5 corpora, 32 change their outcome (figures of the prototype the design ran;
+  the reference verifier of this round gives the same outcomes as that prototype on those
+  corpora): every changed record either loses an acceptance or a rejection that some
+  consistent state of the ladder contradicted (27 records), becomes `unverifiable` where
+  every consistent state agrees (21 records, the price of not enumerating states, stated
+  in §5.3), or lies in a container whose ladder has no consistent state at all and becomes
+  `unverifiable` there (35 records).
 - **S6/F1a (§9.2 rule 4).** A cross-class rotation is `E_ACTOR_KEY_TYPE_MISMATCH`: the
   governing class of `old_key` or `new_key` against `actor.type`, after the two signer
   checks (④, the H1 reading).
@@ -65,8 +69,12 @@ its expectation: 872 of 872 main vectors and 202 of 202 frozen vectors pass as b
 - Reference verifier (Python): families 1a, 1b and the `old_public_key` neighbour.
 - H1: family 5 (code and order).
 - The anti-verification catalogue has one `exact_pinned` entry per Python call site of the
-  round, and two that turn the vectors of families 2 and 4 red; the H1 call sites are
-  reverse-verified the same way outside this repository.
+  round, the lenient computations applying C only included (S6-FIX2), and two that turn
+  the vectors of families 2 and 4 red; the H1 call sites are reverse-verified the same way
+  outside this repository. The family 4 entry places the rungs by the context-free checks
+  (`effective_at` a TS literal not after `recorded_at`), which turns both family 4 vectors
+  red; placing them by structural validity alone, which the design named, would turn only
+  `ladder-rung-by-kind-schema-invalid` red and is not in the catalogue.
 
 ### Vectors
 
@@ -79,14 +87,42 @@ its expectation: 872 of 872 main vectors and 202 of 202 frozen vectors pass as b
   `ladder-rung-by-kind-effective-after-recorded`, `ladder-rung-by-kind-schema-invalid`,
   `declaration-actor-key-differs-from-body-key`, `declaration-actor-key-before-owner`,
   `declaration-actor-key-before-key-id`, `declaration-owner-before-key-id`,
-  `rotation-actor-key-differs-from-old-key`, `rotation-old-public-key-null`;
+  `rotation-actor-key-differs-from-old-key`, `rotation-old-public-key-null`,
+  and, with S6-FIX2, `rotation-actor-key-before-same-key`,
+  `declaration-actor-type-before-owner`,
+  `signer-constrained-organization-grant-human-cosigner`, `rotation-old-public-key-number`;
   `container/manifest-signer-possible-revocation`, `container/previous-link-possible-revocation`.
   The two rules review A of S5-FIX4 could not write as vectors (the cross-class rotation and
   the scope of the §5.1 comparison) now are.
-- The schema self-check (`tools/check_schemas.py`, `schemas/README.md` limitations 4 and 5)
-  judges the S6/F5 equality of `actor.key` with `body.key` / `body.old_key` as a
-  supplementary predicate, so the schema layer rejects the four vectors that expect
-  `E_ENV_ACTOR_KEY` for it, as it rejects every vector expecting an `E_ENV_*` code.
+- The schema self-check (`tools/check_schemas.py`, `schemas/README.md` limitation 5) leaves
+  the S6/F5 equality of `actor.key` with `body.key` / `body.old_key` to the verifier: it is
+  a kind rule of step (7) whose code is borrowed from the `E_ENV_` family, so a vector
+  expecting `E_ENV_ACTOR_KEY` for it is not required to be rejected by the schema layer but
+  to be accepted by it (the record is structurally valid), and the kinds and members of
+  this narrow exception must be the ones the registry row of `E_ENV_ACTOR_KEY` names
+  (S6-FIX2; the first revision had judged the equality as a supplementary structural
+  predicate, against the layer §9.1 gives it).
+
+### S6-FIX2: the revision after the two reviews of S6
+
+- Provenance: the decision is 2026-11-28 #5 (it was written #1, the number the decision
+  log first gave it); points ①, ② and ⑥ are **decided**, not decided by principle, in
+  §5.3, §9.3, §9.5, the key revocation kind page and the vector notes.
+- §9.4 (S6/F2): a keyset declaration failing its own checks supplies no material, governs
+  no window and establishes no trust (S5-FIX3/W), the reason the vector notes and the
+  design give; the sentence no longer reads as if the window were still the declaration's.
+- Four vectors: the family 5 order on the rotation side (`actor.key` before rule 1 when
+  `old_key == new_key`) and the place of `E_ACTOR_KEY_TYPE_MISMATCH` in a declaration
+  (before the presence of `body.owner`), which no vector pinned; the J2a shape of family
+  1 (b) (an organization's grant cosigned by a human key); a number as `old_public_key`.
+- H1: the narrowing checks of the §9.5 rounds (each round only narrows the windows and the
+  negative reads; a pass loses no positive fact) are `assert!`, checked in release builds
+  as the reference verifier's `assert` is; the union of the possibly valid rungs into Uv
+  in round 0 is kept by them (review A low 1).
+- Reference verifier: two comments still described the two-valued ladder.
+- `tools/anti_verification.py`: the baseline imports the package of the repository it
+  runs from, as the mutants do, and an entry pins the lenient computations applying C
+  only (vector `key-lifecycle/ladder-possible-revocation-consent-read`).
 
 ## S5-FIX6: wording of the fourth revision of the S5 round — 2026-11-25 — DRAFT, UNRELEASED
 
