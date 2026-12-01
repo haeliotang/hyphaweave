@@ -1825,7 +1825,8 @@ impl World {
                 outcomes[index] = crate::record::attempt_record(self, &ctx, index);
             }
             let (positive, state) = self.outcome_lines(outcomes, attempted);
-            debug_assert!(
+            // Checked in release builds too, as the reference verifier's `assert` is.
+            assert!(
                 {
                     let now: BTreeSet<&String> = positive.iter().collect();
                     previous_positive.iter().all(|fact| now.contains(fact))
@@ -2160,14 +2161,17 @@ impl World {
             ) = self.negative_facts(outcomes);
             let mut next_possible_valid = next_possible_valid;
             next_possible_valid.extend(possible_rungs.iter().cloned());
-            // §5.3 step 6: each round only narrows.
-            debug_assert!(
+            // §5.3 step 6: each round only narrows. Checked in release builds
+            // too, as the reference verifier's `assert` is (review A low 1 of
+            // S6: the union of the possibly valid rungs into Uv in round 0 is
+            // kept only by this check, every later round adding them again).
+            assert!(
                 certain.is_subset(&next_certain)
                     && next_certain.is_subset(&next_possible)
                     && next_possible.is_subset(&possible),
                 "windows not narrowing"
             );
-            debug_assert!(
+            assert!(
                 certain_valid.is_subset(&next_certain_valid)
                     && next_certain_valid.is_subset(&next_possible_valid)
                     && next_possible_valid.is_subset(&possible_valid),
