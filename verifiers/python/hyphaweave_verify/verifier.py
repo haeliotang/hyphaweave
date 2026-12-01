@@ -930,9 +930,11 @@ def _verify_signatures(
     entries_by_key = _signature_entries_by_key(envelope)
     view.signature_algs_by_key = entries_by_key
     # T9/U3 (§9.5): a weave.key.revoked record is judged in the world of the
-    # ladder whose key state holds exactly the valid revocations ordered before
-    # it (:func:`_verify_on_ladder`), so its own effect and later ones never
-    # reach its signatures; no per-signature filter is needed (S5/X2).
+    # ladder whose key state holds only revocations ordered before it, the
+    # certainly valid ones (C) and the possibly valid ones (P) of the
+    # three-valued ladder (S6/X2, :func:`_verify_on_ladder`), so its own effect
+    # and later ones never reach its signatures; no per-signature filter is
+    # needed (S5/X2).
     # S2 (§14.5 steps (4)-(5), §4.4 step 2, §14.6): step (4) resolves the key
     # of every ed25519 entry before any cryptography, and every resolved entry
     # is then judged in array order, first by the §3.4 equation and then by the

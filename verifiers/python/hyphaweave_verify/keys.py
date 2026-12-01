@@ -301,8 +301,10 @@ class KeyState:
 
         The revocations are those of the key state: for a ``weave.key.revoked``
         record that is the key state of the §9.5 ladder world it is judged in,
-        which holds exactly the valid revocations ordered before it (U3/T9,
-        S5/X2), so the record's own effect and later ones never take part.
+        which holds only revocations ordered before it, the certainly valid ones
+        (C) taking effect and the possibly valid ones (P) only making a signature
+        they alone would fail undecided (U3/T9, S5/X2, the three-valued ladder of
+        S6/X2), so the record's own effect and later ones never take part.
 
         ``compromise_at_recorded_time`` is the §11.5 previous-link rule (S1-FIX5
         X2): a ``key-compromise`` revocation is judged exactly like a retired one,
