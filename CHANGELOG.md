@@ -6,6 +6,20 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## B6: curve25519-dalek 4.1.3 to 5.1.0 — 2026-12-02 — DRAFT, UNRELEASED
+
+Decision 2026-11-30 #6 (RUSTSEC-2026-0620 gets its own upgrade slice; no advisory ignore is
+added). The Rust verifier's `curve25519-dalek` moves from 4.1.3 to 5.1.0 (features `alloc` and
+`precomputed-tables` and `default-features = false` unchanged; `Cargo.lock` updated for this
+package only, which drops `fiat-crypto` 0.2.9 and moves dalek to `cpufeatures` 0.3.1 and
+`fiat-crypto` 0.3.0). No source change was needed. This repository's stable build was not
+affected by the advisory (see the investigation in the H1-FIX1 report: the vulnerable AVX-512
+backend needs a nightly toolchain and an avx512ifma/avx512vl CPU); the upgrade is for the gate
+(`cargo deny check` and `cargo audit` are clean again) and for downstream users. Verdicts are
+unchanged: the exit codes, reports and stderr of the 4.1.3 and 5.1.0 release binaries are
+byte-identical on the 897 main vectors, the 202 frozen vectors and 4 000 containers of the S5
+review corpora (5 101 runs).
+
 ## S6: the three-valued ladder and the H1 families — 2026-11-28 — DRAFT, UNRELEASED
 
 Decision 2026-11-28 #5 (**decided**: the founder took the recommendation on each of its
