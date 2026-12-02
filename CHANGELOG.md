@@ -32,12 +32,14 @@ the two reviews of S6 (S6-FIX2, below).
   holds the keyset's possibly valid revocations. With this, §5.3's guarantee holds across
   the ladder, not per world: the S5-FIX4/T relaxation is gone. Of the 4 500 containers of
   the six S5 corpora, 32 change their outcome (figures of the prototype the design ran;
-  the reference verifier of this round gives the same outcomes as that prototype on those
-  corpora): every changed record either loses an acceptance or a rejection that some
-  consistent state of the ladder contradicted (27 records), becomes `unverifiable` where
-  every consistent state agrees (21 records, the price of not enumerating states, stated
-  in §5.3), or lies in a container whose ladder has no consistent state at all and becomes
-  `unverifiable` there (35 records).
+  midway through this round the reference verifier gave the same outcomes as that prototype
+  on 4 476 of those containers, the other 24 being usage errors of the run, exit 2): every
+  changed record either loses an acceptance or a rejection that some consistent state of
+  the ladder contradicted (27 records), is or stays `unverifiable` where every consistent
+  state agrees (21 records, the price of not enumerating states, stated
+  in §5.3), or lies in a container whose ladder has no consistent state at all and is or
+  stays `unverifiable` there (35 records); 13 records of each of these two classes were
+  `unverifiable` before and change only their code.
 - **S6/F1a (§9.2 rule 4).** A cross-class rotation is `E_ACTOR_KEY_TYPE_MISMATCH`: the
   governing class of `old_key` or `new_key` against `actor.type`, after the two signer
   checks (④, the H1 reading).
