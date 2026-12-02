@@ -49,7 +49,7 @@ frozen candidate set is validated separately and is not part of the index).
 
 Authoritative source is `vectors/index.json`; regenerate with
 `tools/gen_index.py` after adding cases. At the time of writing (revision 3
-with the S1 rounds, the S2 round, S2-FIX1, S2-FIX2, S2-FIX2b and S2-FIX3 to S2-FIX6, the S3 round with S3-FIX1 and S3-FIX2, and the S4 and S5 rounds with S5-FIX1 to S5-FIX4, `weave-record/1` v0.1 draft, not
+with the S1 rounds, the S2 round, S2-FIX1, S2-FIX2, S2-FIX2b and S2-FIX3 to S2-FIX6, the S3 round with S3-FIX1 and S3-FIX2, and the S4 and S5 rounds with S5-FIX1 to S5-FIX4, and the S6 round, `weave-record/1` v0.1 draft, not
 yet accepted by J1/J2):
 
 | category | cases |
@@ -63,12 +63,12 @@ yet accepted by J1/J2):
 | `labels` | 43 |
 | `erasure` | 35 |
 | `grant` | 56 |
-| `key-lifecycle` | 181 |
-| `container` | 214 |
+| `key-lifecycle` | 204 |
+| `container` | 216 |
 | `integrity-levels` | 183 |
-| **total** | **872** |
+| **total** | **897** |
 
-Verdict distribution: `valid` 172, `erased` 1, `invalid` 606, `unverifiable` 93.
+Verdict distribution: `valid` 174, `erased` 1, `invalid` 619, `unverifiable` 103.
 All record-target positive cases carry a real signature by their `actor.key`
 except the documented exceptions in
 [`GATE-3-EXCEPTIONS.md`](GATE-3-EXCEPTIONS.md); container-target positives are

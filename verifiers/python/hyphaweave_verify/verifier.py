@@ -24,7 +24,7 @@ import os
 import stat
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, NamedTuple
 
 from . import ed25519, encoding, envelope as envelope_module, erase, grammar, kinds, labels, refs
 from . import keys as keys_module
@@ -284,6 +284,7 @@ class Context:
         revocations: tuple[KeyRevocation, ...] | None = None,
         window_sets: dict[str, keys_module.WindowSet] | None = None,
         negative: NegativeReads | None = None,
+        possible_revocations: tuple[KeyRevocation, ...] = (),
     ) -> None:
         self.views: list[RecordView] = []
         #: S5-FIX3/W (§5.3): the windows each key id taking part may take, with
@@ -304,6 +305,14 @@ class Context:
         #: against the key state of the revocations ordered before it only,
         #: key material and declaration admission included.
         self.revocations = revocations
+        #: S6/X2 (§5.3, §9.5, the three-valued ladder): the key revocations the
+        #: ladder leaves possibly valid (lenient, but not strict, valid in their
+        #: world). They take no certain effect: a signature that passes the
+        #: certain revocations but not these as well is undecided
+        #: (``E_KEY_UNKNOWN``, :meth:`keys.KeyState.check_signature_effects`).
+        #: Strict computations, the reporting context and a record target's
+        #: context hold them; a lenient computation applies the certain ones only.
+        self.possible_revocations = tuple(possible_revocations)
         self.key_state = KeyState()
         self.grant_state = GrantState()
         self.consent_revocations: dict[str, list[ConsentRevocation]] = {}
@@ -344,6 +353,8 @@ class Context:
         self.key_state = KeyState()
         for revocation in self.revocations or ():
             self.key_state.add_revocation(revocation)
+        for revocation in self.possible_revocations:
+            self.key_state.add_possible_revocation(revocation)
         self.grant_state = GrantState()
         self.consent_revocations = {}
         self._declared_material = {}
@@ -919,9 +930,11 @@ def _verify_signatures(
     entries_by_key = _signature_entries_by_key(envelope)
     view.signature_algs_by_key = entries_by_key
     # T9/U3 (§9.5): a weave.key.revoked record is judged in the world of the
-    # ladder whose key state holds exactly the valid revocations ordered before
-    # it (:func:`_verify_on_ladder`), so its own effect and later ones never
-    # reach its signatures; no per-signature filter is needed (S5/X2).
+    # ladder whose key state holds only revocations ordered before it, the
+    # certainly valid ones (C) and the possibly valid ones (P) of the
+    # three-valued ladder (S6/X2, :func:`_verify_on_ladder`), so its own effect
+    # and later ones never reach its signatures; no per-signature filter is
+    # needed (S5/X2).
     # S2 (§14.5 steps (4)-(5), §4.4 step 2, §14.6): step (4) resolves the key
     # of every ed25519 entry before any cryptography, and every resolved entry
     # is then judged in array order, first by the §3.4 equation and then by the
@@ -1157,10 +1170,43 @@ def _check_kind_semantics(
     envelope: envelope_module.Envelope,
     context: Context,
 ) -> None:
-    _check_kind_rules(view, envelope, context)
+    try:
+        _check_kind_rules(view, envelope, context)
+    except WeaveError as error:
+        if (
+            error.code == "E_KEY_REVOKE_SIGNER"
+            and envelope.kind == kinds.KIND_REVOKED
+            and _revocation_signer_possible(view, context)
+        ):
+            # S6/X2 (§9.3, §5.3 step 5): the signer rule fails in the strict
+            # computation, but a verified signer is human or organization by a
+            # declaration that is possibly valid: the rule passes only when
+            # that declaration is valid, so the failure is not certain.
+            raise WeaveError(
+                "E_DEPENDENCY_UNDECIDED",
+                "a revocation signer is human or organization only by a possibly valid declaration",
+            ) from error
+        raise
     if view.deferred_signer_error is not None:
         # S2-FIX1 Q3 (§4.4 step 5): every other rule of step (7) passed.
         raise view.deferred_signer_error
+
+
+def _revocation_signer_possible(view: RecordView, context: Context) -> bool:
+    """S6/X2 (§9.3 three-valued): a verified signer has a human/organization declaration in Uv.
+
+    Only a strict computation of a ladder world reads it (its negative reads
+    hold the possible set Uv); the declarations are the structurally valid
+    ones of the context (§14.1), each read by its record digest.
+    """
+    negative = context.negative
+    if negative is None or not negative.strict:
+        return False
+    for key in sorted(view.verified_keys):
+        for _order, key_type, digest, _source in context._structural_declarations.get(key, ()):
+            if key_type in ("human", "organization") and negative.possibly_valid(digest):
+                return True
+    return False
 
 
 def _check_kind_rules(
@@ -1205,6 +1251,18 @@ def _check_kind_rules(
         )
         _require_valid_signer(view, context, view.key_rotation.old_key, "E_KEY_ROTATION_SIGS")
         _require_valid_signer(view, context, view.key_rotation.new_key, "E_KEY_ROTATION_SIGS")
+        # S6/F1a (§9.2 rule 4): a cross-class rotation is invalid. The class of
+        # each key is its governing class (§5.3, from the structurally valid
+        # declarations, whatever their validity); a key without one is not
+        # compared. Not made while a step-5 outcome is held back (S2-FIX1 Q3).
+        if view.deferred_signer_error is None:
+            for key in (view.key_rotation.old_key, view.key_rotation.new_key):
+                key_class = context.governing_class(key, digest)
+                if key_class is not None and key_class != envelope.actor_type:
+                    raise WeaveError(
+                        "E_ACTOR_KEY_TYPE_MISMATCH",
+                        "a rotation to or from a key of another class than actor.type",
+                    )
     elif kind == kinds.KIND_REVOKED:
         revocation_context = RevocationContext(
             frozenset(signature.key for signature in envelope.sigs),
@@ -1444,7 +1502,14 @@ def _check_actor_and_authorization(
                     "E_ACTOR_HUMAN_KEY",
                     "human/organization key co-signed a non-human record",
                 )
-            if key_class != envelope.actor_type:
+            # S6/F1b (§5.1 paragraph 2, Q30): the comparison of every signing
+            # key with actor.type is for the kinds without signer rules of
+            # their own; a signer-constrained kind's additional signatures are
+            # governed by its kind page.
+            if (
+                key_class != envelope.actor_type
+                and envelope.kind not in kinds.SIGNER_CONSTRAINED_KINDS
+            ):
                 raise WeaveError(
                     "E_ACTOR_KEY_TYPE_MISMATCH",
                     "a signing key's class is incompatible with actor.type",
@@ -1924,6 +1989,7 @@ def _least_fixed_point(
     revocations: tuple[KeyRevocation, ...],
     window_sets: dict[str, keys_module.WindowSet],
     negative: NegativeReads,
+    possible_revocations: tuple[KeyRevocation, ...] = (),
 ) -> tuple[Context, list[str]]:
     """§5.3 step 4: one computation from no outcome to its least fixed point.
 
@@ -1935,6 +2001,10 @@ def _least_fixed_point(
     state a pass reads repeats, whatever order the records are judged in.
     Returns the context of the last pass and the positive-fact digest of
     every pass.
+
+    ``possible_revocations`` (S6/X2) are the key revocations the ladder leaves
+    possibly valid; only a strict computation holds them (a lenient one
+    applies the certain revocations alone).
     """
     import copy
 
@@ -1951,6 +2021,7 @@ def _least_fixed_point(
             revocations=revocations,
             window_sets=window_sets,
             negative=negative,
+            possible_revocations=possible_revocations if negative.strict else (),
         )
         for view in snapshot:
             context.register(view)
@@ -1967,6 +2038,13 @@ def _least_fixed_point(
         previous_positive, previous_state = positive, state
 
 
+class SettledWorld(NamedTuple):
+    """S6/X2: one ladder world's strict outcome and the lenient computation of its last round."""
+
+    strict: Context
+    lenient: Context
+
+
 def _settle_world(
     members: list[RecordView],
     rungs: frozenset[int],
@@ -1975,10 +2053,16 @@ def _settle_world(
     verified_timestamps: tuple[VerifiedTimestamp, ...],
     timestamp_evidence_present: bool,
     revocations: tuple[KeyRevocation, ...],
-) -> Context:
+    possible_revocations: tuple[KeyRevocation, ...] = (),
+    possible_rungs: frozenset[str] = frozenset(),
+) -> SettledWorld:
     """Every record except the revocation records, in one world of the ladder (§5.3).
 
-    ``revocations`` is the set of valid key revocations of this world; the
+    ``revocations`` is the set of certainly valid key revocations of this
+    world (C); ``possible_revocations`` (S6/X2, the three-valued ladder) are
+    the possibly valid ones (P), held by the strict computations only, and
+    ``possible_rungs`` the record digests of those revocations, which join
+    the possible set Uv of every round. The
     revocation records themselves (``rungs``, by ``id()``) are registered for
     reference resolution but not re-evaluated here (:func:`_verify_on_ladder`
     decides them). Every other member starts from no outcome, so a world's
@@ -2003,6 +2087,10 @@ def _settle_world(
     Uv starts as the records valid in a lenient computation whose negative
     reads find no record valid (round 0); a record not valid there is valid
     in no computation, so this is the same as starting with every record.
+
+    Returns the strict computation of the last round (the world's outcome)
+    and the lenient computation of the last round, against which
+    :func:`_verify_on_ladder` judges a revocation record a second time (S6/X2).
     """
     attempted = [view for view in members if id(view) not in rungs]
     groups = _taking_part(members)
@@ -2014,6 +2102,7 @@ def _settle_world(
         verified_timestamps=verified_timestamps,
         timestamp_evidence_present=timestamp_evidence_present,
         revocations=revocations,
+        possible_revocations=possible_revocations,
     )
     _probe(
         "W world=%s D=[%s]"
@@ -2060,6 +2149,8 @@ def _settle_world(
     )
     probe_computation(0, "lenient", digests)
     possible_valid, possible_consent, possible_grant, possible_rotations = _negative_facts(members)
+    # S6/X2: a possibly valid revocation record is in Uv (it may be valid).
+    possible_valid = possible_valid | possible_rungs
     index = 0
     while True:
         index += 1
@@ -2090,6 +2181,7 @@ def _settle_world(
             ),
         )
         probe_computation(index, "lenient", digests)
+        lenient = _context
         next_possible = _semantic_declarations(attempted, taking_part)
         (
             next_possible_valid,
@@ -2097,6 +2189,7 @@ def _settle_world(
             next_possible_grant,
             next_possible_rotations,
         ) = _negative_facts(members)
+        next_possible_valid = next_possible_valid | possible_rungs
         # §5.3 step 6: each round only narrows (L ⊆ L' ⊆ U' ⊆ U, Lv ⊆ Lv' ⊆ Uv' ⊆ Uv).
         assert certain <= next_certain <= next_possible <= possible, "windows not narrowing"
         assert (
@@ -2127,7 +2220,7 @@ def _settle_world(
         ),
     )
     probe_computation(index, "final", digests)
-    return context
+    return SettledWorld(strict=context, lenient=lenient)
 
 
 def _settle_worlds(
@@ -2139,7 +2232,9 @@ def _settle_worlds(
     verified_timestamps: tuple[VerifiedTimestamp, ...],
     timestamp_evidence_present: bool,
     revocations: tuple[KeyRevocation, ...],
-) -> Context:
+    possible_revocations: tuple[KeyRevocation, ...] = (),
+    possible_rungs: frozenset[str] = frozenset(),
+) -> SettledWorld:
     """One world of the ladder: the keyset and the set judged together.
 
     S5/X1 (§9.4, §5.3): the keyset is part of the verification context, so a
@@ -2156,6 +2251,8 @@ def _settle_worlds(
         verified_timestamps=verified_timestamps,
         timestamp_evidence_present=timestamp_evidence_present,
         revocations=revocations,
+        possible_revocations=possible_revocations,
+        possible_rungs=possible_rungs,
     )
 
 
@@ -2170,21 +2267,33 @@ def _verify_on_ladder(
     """S5/X1, S5/X2 (§9.4, §9.5): verify the keyset and a set with the revocations decided in order.
 
     §9.5 judges a revocation record R "against the key state produced by
-    prior valid revocations", and "the effect of later records is ignored".
-    The key state is more than the revocation list of R's signing key: which
+    prior revocations", and "the effect of later records is ignored". The
+    key state is more than the revocation list of R's signing key: which
     declarations supply material, govern a window and establish trust
     depends on §9.4 too (§5.3), and so on every revocation. So the key
     revocations of the verification context (the keyset's and the set's
     alike, §9.4) are decided one at a time in ascending ``(recorded_at,
-    record digest)`` order: each is judged in the world whose key state holds
-    exactly the valid revocations ordered before it — every other record,
-    keyset declarations included, judged again in that world — and a valid
-    one joins the key state of every later world. The last world holds every
-    valid revocation and is the one the other records are reported from. The
-    order is total and every world only reads earlier decisions, so the
+    record digest)`` order: each is judged in the world of the revocations
+    ordered before it — every other record, keyset declarations included,
+    judged again in that world — and joins the key state of every later
+    world. The last world is the one the other records are reported from.
+    The order is total and every world only reads earlier decisions, so the
     outcome never depends on the internal computation order (§9.4,
     S2-FIX3/F79). The keyset and the set are judged together in every world
     (:func:`_settle_worlds`).
+
+    S6/X2 (§5.3, §9.5, the three-valued ladder): a world holds the certainly
+    valid revocations C and the possibly valid ones P ordered before it. Each
+    revocation record is judged in the strict computation of its world; one
+    found valid there is certainly valid and joins C. One that is not is
+    judged again in the lenient computation of the world's last round: valid
+    there, it is possibly valid and joins P (its own report is the strict
+    one, ``unverifiable``); not valid there, it is certainly not valid and
+    revokes nothing. A revocation in P takes no certain effect; a signature it
+    alone fails is undecided (``E_KEY_UNKNOWN``). A record that the strict
+    computation finds invalid is certainly not valid (the strict computation
+    reports invalid only on certain facts); one that the lenient computation
+    still finds valid would contradict that, is probed and kept out of P.
 
     With ``cutoff`` (a record target that is itself a revocation, which is
     not part of its own context) the returned world holds only the
@@ -2195,12 +2304,17 @@ def _verify_on_ladder(
     )
     rung_ids = frozenset(id(view) for view in rungs)
     decided: list[tuple[tuple[Any, ...], KeyRevocation]] = []
-    worlds: Context | None = None
+    possible: list[tuple[tuple[Any, ...], KeyRevocation]] = []
+    worlds: SettledWorld | None = None
 
-    def settle() -> Context:
-        prefix = [revocation.record_digest for _, revocation in decided]
-        world = _lines_digest([_short(digest) for digest in prefix])
-        _probe("L world=%s C=[%s]" % (world, ",".join(_short(digest) for digest in prefix)))
+    def settle() -> SettledWorld:
+        prefix = [_short(revocation.record_digest) for _, revocation in decided]
+        undecided = [_short(revocation.record_digest) for _, revocation in possible]
+        world = _lines_digest(prefix + ["?" + name for name in undecided])
+        _probe(
+            "L world=%s C=[%s]%s"
+            % (world, ",".join(prefix), " P=[%s]" % ",".join(undecided) if undecided else "")
+        )
         return _settle_worlds(
             keyset_views,
             views,
@@ -2209,6 +2323,8 @@ def _verify_on_ladder(
             verified_timestamps=verified_timestamps,
             timestamp_evidence_present=timestamp_evidence_present,
             revocations=tuple(revocation for _, revocation in decided),
+            possible_revocations=tuple(revocation for _, revocation in possible),
+            possible_rungs=frozenset(revocation.record_digest for _, revocation in possible),
         )
 
     for rung in rungs:
@@ -2216,13 +2332,41 @@ def _verify_on_ladder(
             break
         if worlds is None:
             worlds = settle()
-        attempt_record(rung, worlds)
+        attempt_record(rung, worlds.strict)
         if rung.verdict == "valid" and rung.key_revocation is not None:
             decided.append((_ladder_order(rung), rung.key_revocation))
             worlds = None
+            continue
+        revocation = _lenient_revocation(rung, worlds.lenient)
+        if revocation is None:
+            continue
+        if rung.verdict == "invalid":
+            # The strict computation reports invalid only on certain facts, so
+            # the lenient one cannot find the record valid; kept out of P.
+            _probe(
+                "X strict-invalid-lenient-valid %s %s"
+                % (_short(rung.loaded.digest), ",".join(rung.errors))
+            )
+            continue
+        _probe("X undecided-rung %s %s" % (_short(rung.loaded.digest), ",".join(rung.errors)))
+        possible.append((_ladder_order(rung), revocation))
+        worlds = None
     if worlds is None:
         worlds = settle()
-    return worlds, decided
+    return worlds.strict, decided
+
+
+def _lenient_revocation(rung: RecordView, lenient: Context) -> KeyRevocation | None:
+    """S6/X2: the revocation a record carries when the lenient computation finds it valid.
+
+    The record is judged on a fresh view, so its own report stays the strict
+    computation's.
+    """
+    probe = RecordView(loaded=rung.loaded)
+    attempt_record(probe, lenient)
+    if probe.verdict == "valid":
+        return probe.key_revocation
+    return None
 
 
 def verify_record_set(
@@ -2312,6 +2456,8 @@ def verify_single_record(
     The target is not part of its own context. A target that is itself a key
     revocation is judged in the world of the keyset revocations ordered
     before it (§9.5, S5/X2); any other target sees every valid revocation.
+    S6/X2: either way the revocations the ladder leaves possibly valid are
+    held as possible (a signature they alone fail is undecided).
     """
     target_view = RecordView(loaded=target)
     if _is_key_revocation(target_view):
@@ -2325,7 +2471,7 @@ def verify_single_record(
         )
         attempt_record(target_view, worlds)
         return target_view, resolved_context
-    resolved_context = verify_record_set(
+    resolved_context, _keyset_views, ladder_context = verify_record_set_in_context(
         context_records,
         verified_timestamps=verified_timestamps,
         timestamp_evidence_present=timestamp_evidence_present,
@@ -2333,6 +2479,7 @@ def verify_single_record(
     context = Context(
         verified_timestamps=verified_timestamps,
         timestamp_evidence_present=timestamp_evidence_present,
+        possible_revocations=ladder_context.possible_revocations,
     )
     for view in resolved_context:
         context.register(view)

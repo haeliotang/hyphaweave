@@ -40,6 +40,40 @@ const KIND_CODES: [&str; 10] = [
     "E_ACTOR_KEY_TYPE_MISMATCH",
 ];
 
+/// The kind pages' envelope requirement of a key self-description (S6/F5):
+/// `actor.key` equals the named body member, `E_ENV_ACTOR_KEY` otherwise. The
+/// spec makes it "the first kind rule of step (7)" (§9.1, §9.2, §14.5; the kind
+/// pages' error tables list it), so `parse_body` reports it, for these two kinds
+/// only and only for a record whose `actor.key` differs from that member.
+const SELF_DESCRIPTION_KEY_MEMBERS: [(&str, &str); 2] = [
+    ("weave.key.declared", "key"),
+    ("weave.key.rotated", "old_key"),
+];
+
+/// Whether the record bytes are a key self-description (S6/F5) whose
+/// `actor.key` differs from its body key member.
+fn self_description_key_differs(bytes: &[u8]) -> bool {
+    let Ok(document) = json::parse_object(bytes) else {
+        return false;
+    };
+    let Some(kind) = document.get_str("kind") else {
+        return false;
+    };
+    let Some((_, member)) = SELF_DESCRIPTION_KEY_MEMBERS
+        .iter()
+        .find(|(name, _)| *name == kind)
+    else {
+        return false;
+    };
+    let actor_key = document
+        .get_object("actor")
+        .and_then(|actor| actor.get_str("key"));
+    let body_key = document
+        .get_object("body")
+        .and_then(|body| body.get_str(member));
+    matches!((actor_key, body_key), (Some(actor), Some(body)) if actor != body)
+}
+
 fn vectors_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vectors")
 }
@@ -117,21 +151,37 @@ fn read_record(case: &Path, input: &str) -> envelope::RecordFile {
 fn kinds_record_target_kind_level_errors() {
     let mut checked = 0usize;
     let mut deferred = 0usize;
+    let mut actor_key_checked = 0usize;
     for case in collect_cases() {
         let expected = read_expected(&case);
         if expected.get_str("target") != Some("record") {
             continue;
         }
         let errors = expected_errors(&expected);
+        let input = expected.get_str("input").unwrap_or("record.json");
+        let id = expected.get_str("id").unwrap_or("<unnamed>");
+        // S6/F5: a key self-description whose `actor.key` differs from its
+        // body key is rejected by `parse_body` with exactly `E_ENV_ACTOR_KEY`.
+        if errors.iter().any(|code| code == "E_ENV_ACTOR_KEY") {
+            let bytes = fs::read(case.join(input)).expect("read vector record");
+            if self_description_key_differs(&bytes) {
+                let file = read_record(&case, input);
+                assert_eq!(
+                    kinds::parse_body(&file).err(),
+                    Some("E_ENV_ACTOR_KEY"),
+                    "{id}: parse_body must report the S6/F5 envelope requirement"
+                );
+                actor_key_checked += 1;
+                continue;
+            }
+        }
         if !errors
             .iter()
             .any(|code| KIND_CODES.contains(&code.as_str()))
         {
             continue;
         }
-        let input = expected.get_str("input").unwrap_or("record.json");
         let file = read_record(&case, input);
-        let id = expected.get_str("id").unwrap_or("<unnamed>");
         if let Some(partial) = file.invalid() {
             // A malformed `weave.erased` placeholder is rejected by the envelope
             // layer with `E_KIND_BODY_SCHEMA` (§4.5), before any body parse
@@ -172,6 +222,11 @@ fn kinds_record_target_kind_level_errors() {
     );
     assert!(checked >= 9, "expected the record-target kind-code vectors");
     assert!(deferred >= 1, "expected the owner-class vector to defer");
+    println!("kind bodies: {actor_key_checked} S6/F5 actor.key vectors rejected by parse_body");
+    assert!(
+        actor_key_checked >= 4,
+        "expected the four S6/F5 actor.key vectors"
+    );
 }
 
 /// Every record-target case that must verify (`valid` or `erased`) has a body
@@ -455,7 +510,9 @@ fn kinds_obligation_pinned_by_vectors() {
 }
 
 /// `parse_body` reports only kind-level codes; every expected error in the
-/// vector tree that this module reports must be one of [`KIND_CODES`].
+/// vector tree that this module reports must be one of [`KIND_CODES`], or
+/// `E_ENV_ACTOR_KEY` on a key self-description whose `actor.key` differs from
+/// its body key (S6/F5, [`SELF_DESCRIPTION_KEY_MEMBERS`]).
 #[test]
 fn kinds_reported_codes_stay_in_registry() {
     let mut reported: Vec<Code> = Vec::new();
@@ -472,6 +529,15 @@ fn kinds_reported_codes_stay_in_registry() {
             continue;
         };
         if let Err(code) = kinds::parse_body(&record) {
+            // S6/F5: the one envelope code a kind body reports, and only where
+            // the kind pages' requirement is actually broken.
+            if code == "E_ENV_ACTOR_KEY" {
+                let id = expected.get_str("id").unwrap_or("<unnamed>");
+                assert!(
+                    self_description_key_differs(&bytes),
+                    "{id}: parse_body reported E_ENV_ACTOR_KEY outside the S6/F5 rule"
+                );
+            }
             reported.push(code);
         }
     }
@@ -479,7 +545,7 @@ fn kinds_reported_codes_stay_in_registry() {
     reported.dedup();
     for code in &reported {
         assert!(
-            KIND_CODES.contains(code),
+            KIND_CODES.contains(code) || *code == "E_ENV_ACTOR_KEY",
             "parse_body reported a non-kind code: {code}"
         );
     }

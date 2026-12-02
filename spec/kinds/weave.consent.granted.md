@@ -26,7 +26,10 @@ parent specification.
   signer is missing or wrong, `E_ACTOR_KEY_TYPE_MISMATCH` is reported instead of
   `E_SIG_REQUIRED`; `E_SIG_REQUIRED` is used only when `sigs` is absent or empty. The required signer is `actor.key` (parent specification §4.4): a valid
   signature by another human or organization key does not satisfy the rule
-  [S2-FIX3/F81] decided by principle (Inceptless decision 2026-11-16 #1).
+  [S2-FIX3/F81] decided by principle (Inceptless decision 2026-11-16 #1). The signer this rule
+  names is that required signer: an additional signature by a key of another class is not
+  compared with `actor.type` (parent specification §5.1, a signer-constrained kind)
+  [S6/F1b] decided (Inceptless decision 2026-11-28 #5 ⑤).
 - `salt` is optional; `refs` and `labels` follow the parent specification.
 
 ## Body

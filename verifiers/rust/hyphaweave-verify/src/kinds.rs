@@ -628,14 +628,25 @@ pub fn parse_key_declared_schema(envelope: &Envelope) -> Result<KeyDeclaredBody,
 
 fn parse_key_declared(envelope: &Envelope) -> Result<KeyDeclaredBody, Code> {
     let declared = parse_key_declared_schema(envelope)?;
+    // S6/F5 (decision 2026-11-28 #5 ⑦, the Python reading): the kind page's
+    // envelope requirements come first among the kind rules, before the §9.1
+    // rules: a key self-description must describe its own actor key
+    // (`E_ENV_ACTOR_KEY`) and class (`E_ACTOR_KEY_TYPE_MISMATCH`).
+    if envelope.actor.key != declared.key {
+        return Err(e::ENV_ACTOR_KEY);
+    }
+    if envelope.actor.actor_type != declared.key_type {
+        return Err(e::ACTOR_KEY_TYPE_MISMATCH);
+    }
+    // §9.1 rule 3, presence part: automated classes need an owner. Resolving
+    // the owner's declaration and its class needs the context (§5.3). S6/F5:
+    // before rule 1, as in the Python verifier.
+    if is_automated_class(&declared.key_type) && declared.owner.is_none() {
+        return Err(e::KEY_OWNER_MISSING);
+    }
     // §9.1 rule 1: `body.key` must be the §2.5 derivation of `public_key`.
     if digest::derive_key_id(&declared.public_key) != declared.key {
         return Err(e::KEY_ID_MISMATCH);
-    }
-    // §9.1 rule 3, presence part: automated classes need an owner. Resolving
-    // the owner's declaration and its class needs the context (§5.3).
-    if is_automated_class(&declared.key_type) && declared.owner.is_none() {
-        return Err(e::KEY_OWNER_MISSING);
     }
     // §9.1 rule 5: a claimed window must not be inverted.
     if declared
@@ -644,14 +655,6 @@ fn parse_key_declared(envelope: &Envelope) -> Result<KeyDeclaredBody, Code> {
         .is_some_and(|(from, until)| from > until)
     {
         return Err(e::KEY_VALIDITY);
-    }
-    // Kind page envelope requirements: a key self-description must describe
-    // its own actor key and class.
-    if envelope.actor.key != declared.key {
-        return Err(e::ENV_ACTOR);
-    }
-    if envelope.actor.actor_type != declared.key_type {
-        return Err(e::ACTOR_KEY_TYPE_MISMATCH);
     }
     Ok(declared)
 }
@@ -731,6 +734,11 @@ fn parse_key_rotated(envelope: &Envelope) -> Result<KeyRotatedBody, Code> {
         None => None,
     };
     optional_string(body, "reason", CODE)?;
+    // S6/F5 (the Python reading): the kind page's envelope requirement comes
+    // first among the kind rules: `actor.key` is the predecessor key.
+    if envelope.actor.key != old_key {
+        return Err(e::ENV_ACTOR_KEY);
+    }
     // §9.2 rule 1: the rotation must actually change the key.
     if old_key == new_key {
         return Err(e::KEY_ROTATION_KEYS);
@@ -744,10 +752,6 @@ fn parse_key_rotated(envelope: &Envelope) -> Result<KeyRotatedBody, Code> {
         .is_some_and(|bytes| digest::derive_key_id(bytes) != old_key)
     {
         return Err(e::KEY_ROTATION_KEYS);
-    }
-    // Kind page envelope requirement: `actor.key` is the predecessor key.
-    if envelope.actor.key != old_key {
-        return Err(e::ENV_ACTOR);
     }
     Ok(KeyRotatedBody {
         old_key,
@@ -1283,7 +1287,8 @@ mod tests {
         );
         assert!(matches!(body_ok(&file), KindBody::KeyDeclared(_)));
 
-        // Kind page envelope requirement: actor.key is the declared key.
+        // Kind page envelope requirement: actor.key is the declared key
+        // (S6/F5: `E_ENV_ACTOR_KEY`, before the §9.1 rules).
         let file = record_with(
             "weave.key.declared",
             "human",
@@ -1291,7 +1296,7 @@ mod tests {
             RECORDED_AT,
             declared_body(HUMAN_1, HUMAN_1_PUBLIC_KEY, "human"),
         );
-        assert_eq!(body_error(&file), e::ENV_ACTOR);
+        assert_eq!(body_error(&file), e::ENV_ACTOR_KEY);
 
         // Kind page envelope requirement: actor.type equals body.key_type.
         let file = record_with(
@@ -1394,7 +1399,8 @@ mod tests {
         let bad_key = set(rotated_body(), "old_key", "not-a-key-id".into());
         assert_eq!(body_error(&rotation_record(bad_key)), e::KIND_BODY_SCHEMA);
 
-        // Kind page envelope requirement: actor.key is the old key.
+        // Kind page envelope requirement: actor.key is the old key (S6/F5:
+        // `E_ENV_ACTOR_KEY`).
         let file = record_with(
             "weave.key.rotated",
             "human",
@@ -1402,7 +1408,7 @@ mod tests {
             RECORDED_AT,
             rotated_body(),
         );
-        assert_eq!(body_error(&file), e::ENV_ACTOR);
+        assert_eq!(body_error(&file), e::ENV_ACTOR_KEY);
 
         // Unknown members at the body root are permitted (§7.5).
         let file = rotation_record(add(rotated_body(), "future_member", 1_i64.into()));

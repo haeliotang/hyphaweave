@@ -35,6 +35,10 @@ Announces that a key must no longer be trusted, and why. The reason is load-bear
     itself, or by a key declared `human` or `organization` (`E_KEY_REVOKE_SIGNER`).
 - For this kind the signer rules above are authoritative for counter-signatures (parent
   specification §5.1, Q30).
+- When a signer is declared `human` or `organization` only by a declaration whose validity
+  parent specification §5.3 leaves undecided, the revocation is `unverifiable` with
+  `E_DEPENDENCY_UNDECIDED` instead of `E_KEY_REVOKE_SIGNER`, and possibly valid on the
+  §9.5 ladder [S6/X2] decided (Inceptless decision 2026-11-28 #5 ②).
 
 ## Body
 
@@ -101,7 +105,8 @@ Announces that a key must no longer be trusted, and why. The reason is load-bear
 | `E_KEY_REVOKED` | invalid | a retired-key signature at or after `effective_at` |
 | `E_KEY_COMPROMISED` | invalid | a compromised-key signature with no timestamp evidence at all |
 | `E_TS_UNTRUSTED` | unverifiable | receipts present but none is verified and trusted (cannot rescue the signature) |
-| `E_KEY_UNKNOWN` | unverifiable | a signer's key is not available in context |
+| `E_DEPENDENCY_UNDECIDED` | unverifiable | the signer rule passes only if an undecided human/organization declaration of a signer is valid (S6/X2) |
+| `E_KEY_UNKNOWN` | unverifiable | a signer's key is not available in context, or a signature passes the certainly valid revocations and fails with the possibly valid ones of the §9.5 ladder (S6/X2) |
 | `N_KEY_TOFU`, `N_KEY_UNDECLARED` | notice | trust-on-first-use reporting |
 
 ## Canonical JSON example

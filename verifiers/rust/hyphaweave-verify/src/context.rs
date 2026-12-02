@@ -284,7 +284,7 @@ impl NegativeReads {
 
     /// S5-FIX4: a strict computation's record it does not find valid is in
     /// Uv (undecided) (Python `NegativeReads.possibly_valid`).
-    fn possibly_valid(&self, digest: &str) -> bool {
+    pub(crate) fn possibly_valid(&self, digest: &str) -> bool {
         self.strict && self.possible.contains(digest)
     }
 }
@@ -428,6 +428,13 @@ pub(crate) struct Ctx {
     /// Key revocations by key id: the ladder world's, or (outside the ladder)
     /// those of the valid revocation records.
     pub revocations: BTreeMap<String, Vec<KeyRev>>,
+    /// S6/X2 (§5.3, §9.5, the three-valued ladder): the key revocations the
+    /// ladder leaves possibly valid, by key id (Python
+    /// `KeyState.possible_revocations`). They take no certain effect: a
+    /// signature that passes the certain revocations but not these as well
+    /// is undecided ([`Ctx::check_effects`]). Strict computations, the
+    /// reporting context and a record target's context hold them.
+    pub possible_revocations: BTreeMap<String, Vec<KeyRev>>,
     /// The window check of each key id that has one.
     pub windows: BTreeMap<String, KeyWindow>,
     /// The fixed negative reads (`None` outside a ladder world).
@@ -467,6 +474,7 @@ impl Ctx {
             declarations: BTreeMap::new(),
             rotations: Vec::new(),
             revocations: BTreeMap::new(),
+            possible_revocations: BTreeMap::new(),
             windows: BTreeMap::new(),
             negative: negative.cloned(),
             grant_revocations: Vec::new(),
@@ -552,6 +560,29 @@ impl Ctx {
             ctx.grant_revocations.extend(negative.grant.iter().cloned());
         }
         ctx
+    }
+
+    /// S6/X2: hold the revocations the ladder leaves possibly valid (Python
+    /// `KeyState.add_possible_revocation`).
+    pub(crate) fn add_possible_revocations(&mut self, revocations: &[KeyRev]) {
+        for revocation in revocations {
+            self.possible_revocations
+                .entry(revocation.key_id.clone())
+                .or_default()
+                .push(revocation.clone());
+        }
+    }
+
+    /// The possibly valid revocations held, in the order they were added.
+    pub(crate) fn possible_revocation_list(&self) -> Vec<KeyRev> {
+        let mut list: Vec<KeyRev> = self
+            .possible_revocations
+            .values()
+            .flatten()
+            .cloned()
+            .collect();
+        list.sort_by(|left, right| left.digest.cmp(&right.digest));
+        list
     }
 
     fn add_revocation(&mut self, revocation: KeyRev) {
@@ -736,8 +767,10 @@ impl Ctx {
 
     /// Python `KeyState.check_signature_effects` (§9.4): the window check,
     /// then the revocation effects, then an undecided window (S5-FIX3/W:
-    /// `E_KEY_UNKNOWN`). `at_recorded_time` is the §11.5 previous-link rule
-    /// (S1-FIX5 X2).
+    /// `E_KEY_UNKNOWN`), then (S6/X2) the possibly valid revocations: a
+    /// signature that fails the revocation effects with them in force as well
+    /// is undecided (`E_KEY_UNKNOWN`). `at_recorded_time` is the §11.5
+    /// previous-link rule (S1-FIX5 X2).
     pub(crate) fn check_effects(
         &self,
         key: &str,
@@ -763,6 +796,29 @@ impl Ctx {
             Some(KeyWindow::Fixed(..)) | None => {}
         }
         let revocations: &[KeyRev] = self.revocations.get(key).map_or(&[], Vec::as_slice);
+        Self::revocation_effects(revocations, at, evidence, at_recorded_time)?;
+        if undecided {
+            return Err(e::KEY_UNKNOWN);
+        }
+        if let Some(possible) = self.possible_revocations.get(key) {
+            // S6/X2 (§9.5): the certain effects passed; with the possibly
+            // valid revocations in force as well, does the signature fail?
+            let all: Vec<KeyRev> = revocations.iter().chain(possible).cloned().collect();
+            if Self::revocation_effects(&all, at, evidence, at_recorded_time).is_err() {
+                return Err(e::KEY_UNKNOWN);
+            }
+        }
+        Ok(())
+    }
+
+    /// The revocation effects of [`Ctx::check_effects`] (§9.4; Python
+    /// `KeyState._check_revocation_effects`).
+    fn revocation_effects(
+        revocations: &[KeyRev],
+        at: Timestamp,
+        evidence: &ChainEvidence,
+        at_recorded_time: bool,
+    ) -> Result<(), Code> {
         // Family 1: retired/other, never rescuable.
         if revocations
             .iter()
@@ -788,9 +844,6 @@ impl Ctx {
                     Rescue::Fails => return Err(e::KEY_COMPROMISED),
                 }
             }
-        }
-        if undecided {
-            return Err(e::KEY_UNKNOWN);
         }
         Ok(())
     }
@@ -1012,6 +1065,15 @@ pub(crate) type OrderKey = (Timestamp, String);
 /// Order key of the §9.5 ladder (Python `_ladder_order`): a record whose
 /// `recorded_at` is not a TS literal comes after every other.
 type LadderOrder = (u8, Option<Timestamp>, String);
+
+/// S6/X2: one ladder world's strict outcome and the lenient computation of
+/// its last round (Python `SettledWorld`).
+pub(crate) struct SettledWorld {
+    /// The strict computation of the last round: the world's outcome.
+    pub strict: Ctx,
+    /// The lenient computation of the last round.
+    pub lenient: Ctx,
+}
 
 /// The settled outcome of a target's verification context.
 pub(crate) struct Settled {
@@ -1730,12 +1792,15 @@ impl World {
     /// record against a context built from the outcome of the pass before
     /// only, with the windows and the negative reads held fixed; it ends when
     /// the state a pass reads repeats. Returns the context of the last pass
-    /// and the positive-fact digest of every pass.
+    /// and the positive-fact digest of every pass. `possible` (S6/X2) are the
+    /// key revocations the ladder leaves possibly valid; only a strict
+    /// computation holds them.
     fn least_fixed_point(
         &self,
         outcomes: &mut [Outcome],
         attempted: &[usize],
         revocations: &[KeyRev],
+        possible: &[KeyRev],
         window_sets: &BTreeMap<String, KeyWindow>,
         negative: &NegativeReads,
     ) -> (Ctx, Vec<String>) {
@@ -1746,18 +1811,22 @@ impl World {
         let mut previous_positive: Vec<String> = Vec::new();
         let mut previous_state: Option<Vec<String>> = None;
         loop {
-            let ctx = Ctx::build(
+            let mut ctx = Ctx::build(
                 self,
                 outcomes,
                 Some(revocations),
                 window_sets,
                 Some(negative),
             );
+            if negative.strict {
+                ctx.add_possible_revocations(possible);
+            }
             for &index in attempted {
                 outcomes[index] = crate::record::attempt_record(self, &ctx, index);
             }
             let (positive, state) = self.outcome_lines(outcomes, attempted);
-            debug_assert!(
+            // Checked in release builds too, as the reference verifier's `assert` is.
+            assert!(
                 {
                     let now: BTreeSet<&String> = positive.iter().collect();
                     previous_positive.iter().all(|fact| now.contains(fact))
@@ -1969,13 +2038,23 @@ impl World {
     /// records valid in a lenient computation whose negative reads find no
     /// record valid (round 0); a record not valid there is valid in no
     /// computation.
+    ///
+    /// S6/X2 (the three-valued ladder): `revocations` are the certainly valid
+    /// key revocations of the world (C), `possible_revocations` the possibly valid ones
+    /// (P, held by the strict computations only) and `possible_rungs` their
+    /// record digests, which join the possible set Uv of every round. Returns
+    /// the strict computation of the last round (the world's outcome) and the
+    /// lenient computation of the last round, against which [`World::ladder`]
+    /// judges a revocation record a second time.
     fn settle_world(
         &self,
         outcomes: &mut [Outcome],
         rungs: &BTreeSet<usize>,
         world: &str,
         revocations: &[KeyRev],
-    ) -> Ctx {
+        possible_revocations: &[KeyRev],
+        possible_rungs: &BTreeSet<String>,
+    ) -> SettledWorld {
         let attempted: Vec<usize> = self
             .members
             .iter()
@@ -2013,12 +2092,16 @@ impl World {
             outcomes,
             &attempted,
             revocations,
+            possible_revocations,
             &Self::window_sets(&windows, false),
             &NegativeReads::default(),
         );
         Self::probe_computation(world, 0, "lenient", &digests);
         let (mut possible_valid, mut possible_consent, mut possible_grant, mut possible_rotations) =
             self.negative_facts(outcomes);
+        // S6/X2: a possibly valid revocation record is in Uv (it may be valid).
+        possible_valid.extend(possible_rungs.iter().cloned());
+        let mut lenient: Ctx;
         let mut round = 0usize;
         loop {
             round += 1;
@@ -2043,6 +2126,7 @@ impl World {
                 outcomes,
                 &attempted,
                 revocations,
+                possible_revocations,
                 &Self::window_sets(&windows, true),
                 &strict_reads,
             );
@@ -2058,14 +2142,16 @@ impl World {
                 grant: certain_grant.clone(),
                 rotations: Vec::new(),
             };
-            let (_, digests) = self.least_fixed_point(
+            let (lenient_ctx, digests) = self.least_fixed_point(
                 outcomes,
                 &attempted,
                 revocations,
+                possible_revocations,
                 &Self::window_sets(&windows, false),
                 &lenient_reads,
             );
             Self::probe_computation(world, round, "lenient", &digests);
+            lenient = lenient_ctx;
             let next_possible = self.semantic_declarations(outcomes, &attempted, &taking_part);
             let (
                 next_possible_valid,
@@ -2073,14 +2159,19 @@ impl World {
                 next_possible_grant,
                 next_possible_rotations,
             ) = self.negative_facts(outcomes);
-            // §5.3 step 6: each round only narrows.
-            debug_assert!(
+            let mut next_possible_valid = next_possible_valid;
+            next_possible_valid.extend(possible_rungs.iter().cloned());
+            // §5.3 step 6: each round only narrows. Checked in release builds
+            // too, as the reference verifier's `assert` is (review A low 1 of
+            // S6: the union of the possibly valid rungs into Uv in round 0 is
+            // kept only by this check, every later round adding them again).
+            assert!(
                 certain.is_subset(&next_certain)
                     && next_certain.is_subset(&next_possible)
                     && next_possible.is_subset(&possible),
                 "windows not narrowing"
             );
-            debug_assert!(
+            assert!(
                 certain_valid.is_subset(&next_certain_valid)
                     && next_certain_valid.is_subset(&next_possible_valid)
                     && next_possible_valid.is_subset(&possible_valid),
@@ -2116,11 +2207,15 @@ impl World {
             outcomes,
             &attempted,
             revocations,
+            possible_revocations,
             &Self::window_sets(&windows, true),
             &final_reads,
         );
         Self::probe_computation(world, round, "final", &digests);
-        ctx
+        SettledWorld {
+            strict: ctx,
+            lenient,
+        }
     }
 
     /// Python `_is_key_revocation`: a record whose `kind` member is
@@ -2152,22 +2247,46 @@ impl World {
         outcomes: &mut [Outcome],
         rungs: &BTreeSet<usize>,
         decided: &[KeyRev],
-    ) -> Ctx {
+        possible: &[KeyRev],
+    ) -> SettledWorld {
         let prefix: Vec<String> = decided
             .iter()
             .map(|revocation| short(&revocation.digest))
             .collect();
-        let world = lines_digest(&prefix);
-        probe(&format!("L world={world} C=[{}]", prefix.join(",")));
-        self.settle_world(outcomes, rungs, &world, decided)
+        let undecided: Vec<String> = possible
+            .iter()
+            .map(|revocation| short(&revocation.digest))
+            .collect();
+        let mut names = prefix.clone();
+        names.extend(undecided.iter().map(|name| format!("?{name}")));
+        let world = lines_digest(&names);
+        let tail = if undecided.is_empty() {
+            String::new()
+        } else {
+            format!(" P=[{}]", undecided.join(","))
+        };
+        probe(&format!("L world={world} C=[{}]{tail}", prefix.join(",")));
+        let possible_rungs: BTreeSet<String> = possible
+            .iter()
+            .map(|revocation| revocation.digest.clone())
+            .collect();
+        self.settle_world(outcomes, rungs, &world, decided, possible, &possible_rungs)
     }
 
     /// S5/X1, S5/X2 (§9.4, §9.5; Python `_verify_on_ladder`): the key
     /// revocations of the context are decided one at a time in ascending
-    /// `(recorded_at, record digest)` order, each judged in the world whose
-    /// key state holds exactly the valid revocations before it; a valid one
-    /// joins every later world. Returns the context of the last world (with
+    /// `(recorded_at, record digest)` order, each judged in the world of the
+    /// revocations before it. Returns the context of the last world (with
     /// `cutoff`, the world of the revocations ordered strictly before it).
+    ///
+    /// S6/X2 (§5.3, §9.5, the three-valued ladder): a world holds the
+    /// certainly valid revocations C and the possibly valid ones P before it.
+    /// A revocation record valid in the strict computation of its world joins
+    /// C; one that is not, but is valid in the lenient computation of the
+    /// world's last round, joins P (its own outcome stays the strict one);
+    /// any other revokes nothing. A record the strict computation finds
+    /// invalid is certainly not valid; one the lenient computation still finds
+    /// valid would contradict that, is probed and kept out of P.
     fn ladder(&self, outcomes: &mut [Outcome], cutoff: Option<&LadderOrder>) -> Ctx {
         let mut rungs: Vec<(LadderOrder, usize)> = self
             .members
@@ -2179,16 +2298,17 @@ impl World {
         rungs.sort();
         let rung_set: BTreeSet<usize> = rungs.iter().map(|(_, index)| *index).collect();
         let mut decided: Vec<KeyRev> = Vec::new();
-        let mut worlds: Option<Ctx> = None;
+        let mut possible: Vec<KeyRev> = Vec::new();
+        let mut worlds: Option<SettledWorld> = None;
         for (order, rung) in &rungs {
             if cutoff.is_some_and(|cutoff| order >= cutoff) {
                 break;
             }
-            let ctx = match worlds.take() {
-                Some(ctx) => ctx,
-                None => self.settle_ladder_world(outcomes, &rung_set, &decided),
+            let settled = match worlds.take() {
+                Some(settled) => settled,
+                None => self.settle_ladder_world(outcomes, &rung_set, &decided, &possible),
             };
-            outcomes[*rung] = crate::record::attempt_record(self, &ctx, *rung);
+            outcomes[*rung] = crate::record::attempt_record(self, &settled.strict, *rung);
             let outcome = &outcomes[*rung];
             if outcome.is_valid() {
                 if let Some(revocation) = outcome.key_revocation.clone() {
@@ -2196,11 +2316,42 @@ impl World {
                     continue;
                 }
             }
-            worlds = Some(ctx);
+            let lenient = crate::record::attempt_record(self, &settled.lenient, *rung);
+            let revocation = if lenient.is_valid() {
+                lenient.key_revocation
+            } else {
+                None
+            };
+            let Some(revocation) = revocation else {
+                worlds = Some(settled);
+                continue;
+            };
+            let short_digest = short(self.slots[*rung].digest.as_deref().unwrap_or_default());
+            let codes: Vec<Code> = outcome
+                .report
+                .as_ref()
+                .map(|report| report.errors.clone())
+                .unwrap_or_default();
+            if outcome.verdict() == Some(Verdict::Invalid) {
+                probe(&format!(
+                    "X strict-invalid-lenient-valid {short_digest} {}",
+                    codes.join(",")
+                ));
+                worlds = Some(settled);
+                continue;
+            }
+            probe(&format!(
+                "X undecided-rung {short_digest} {}",
+                codes.join(",")
+            ));
+            possible.push(revocation);
         }
         match worlds {
-            Some(ctx) => ctx,
-            None => self.settle_ladder_world(outcomes, &rung_set, &decided),
+            Some(settled) => settled.strict,
+            None => {
+                self.settle_ladder_world(outcomes, &rung_set, &decided, &possible)
+                    .strict
+            }
         }
     }
 
@@ -2221,8 +2372,12 @@ impl World {
                     let cutoff = self.ladder_order(target);
                     self.ladder(&mut outcomes, Some(&cutoff))
                 } else {
-                    let _ = self.ladder(&mut outcomes, None);
-                    Ctx::build(self, &outcomes, None, &BTreeMap::new(), None)
+                    let ladder = self.ladder(&mut outcomes, None);
+                    let mut ctx = Ctx::build(self, &outcomes, None, &BTreeMap::new(), None);
+                    // S6/X2: the revocations the ladder leaves possibly valid
+                    // are held as possible in the target's context too.
+                    ctx.add_possible_revocations(&ladder.possible_revocation_list());
+                    ctx
                 };
                 outcomes[target] = crate::record::attempt_record(self, &ctx, target);
                 ctx

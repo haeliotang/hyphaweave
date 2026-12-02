@@ -193,6 +193,14 @@ vectors.
    verifier rules. The schema accepts an optional `owner` member but does not require
    it by `body.key_type`; `E_KEY_OWNER_MISSING` and
    `E_KEY_DECLARED_NOT_COSIGNED` are unreachable semantic rules for this gate.
+   The equality of `actor.key` with `body.key` (declaration) or `body.old_key`
+   (rotation) is the first kind rule of step (7) (§9.1, §9.2, §14.5), after the body
+   schema of step (6); its code is borrowed from the `E_ENV_` family
+   (`E_ENV_ACTOR_KEY`, S6/F5), so `tools/check_schemas.py` does not require the schema
+   layer to reject a vector expecting that code for this rule: when `actor.key` and the
+   body key are both ed25519 key ids and differ, it requires the schema layer to accept
+   the record, and checks that the kinds and members of this exception are the ones the
+   registry row of `E_ENV_ACTOR_KEY` names.
 6. **Authorization, consent, erasure, labels and container semantics.**
    Grant chain evaluation (delegation subsetting of kinds/actions/scope and validity
    windows, transferability, grantee/granter identity, depth and cycles), revocation

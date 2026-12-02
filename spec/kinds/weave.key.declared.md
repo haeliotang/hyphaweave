@@ -24,7 +24,10 @@ extend that trust through cosignatures [E4][Q12][R2] decided (Inceptless decisio
 - `kind` is exactly `weave.key.declared`.
 - `stage` **MUST** be `accepted` (any other stage is `E_ENV_STAGE`).
 - `actor.key` **MUST** equal `body.key`; `actor.type` **MUST** equal `body.key_type`
-  (`E_ENV_ACTOR*`, `E_ACTOR_KEY_TYPE_MISMATCH`). This kind is a key self-description: the
+  (`E_ENV_ACTOR_KEY`, then `E_ACTOR_KEY_TYPE_MISMATCH`: the first kind rules of step
+  (7), before the semantic rules, of which the presence of `body.owner` comes before the
+  key-id derivation and that before the validity window [S6/F5] decided (Inceptless
+  decision 2026-11-28 #5 ⑦)). This kind is a key self-description: the
   four agent-only envelope members (`model`, `on_behalf_of`, `grant`, `idempotency_key`)
   are **NOT required** even when the class is `agent` [Q28] decided (Inceptless decision
   2026-11-10 #34; Q28).
@@ -146,6 +149,7 @@ permitted (additive evolution, K3, parent specification §7.5).
 | code | verdict | condition |
 |---|---|---|
 | `E_ENV_STAGE` | invalid | stage is not `accepted` |
+| `E_ENV_ACTOR_KEY` | invalid | `actor.key != body.key` (S6/F5) |
 | `E_ACTOR_KEY_TYPE_MISMATCH` | invalid | `actor.type != body.key_type` (or a signing class is incompatible) |
 | `E_KEY_PUBLIC_KEY` | invalid | `public_key` is not 32 raw bytes in strict unpadded base64url |
 | `E_KEY_ID_MISMATCH` | invalid | `body.key` does not match the key-id derivation |

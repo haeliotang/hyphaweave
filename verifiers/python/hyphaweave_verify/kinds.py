@@ -61,6 +61,20 @@ KEY_LIFECYCLE_KINDS: frozenset[str] = frozenset(
     {KIND_DECLARED, KIND_ROTATED, KIND_REVOKED}
 )
 
+#: §5.1, §7.2: the kinds whose additional signatures (beyond ``actor.key``) are
+#: governed by the kind page's own signer requirements (Q30); the generic §5.1
+#: class comparison of every signing key does not apply to them (S6/F1b).
+SIGNER_CONSTRAINED_KINDS: frozenset[str] = frozenset(
+    {
+        KIND_DECLARED,
+        KIND_ROTATED,
+        KIND_REVOKED,
+        KIND_GRANT,
+        KIND_CONSENT_GRANTED,
+        KIND_CONSENT_REVOKED,
+        KIND_ERASURE,
+    }
+)
 KIND_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9]*)*$")
 KIND_NAME_MAX_BYTES = 128
 
