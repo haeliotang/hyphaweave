@@ -201,7 +201,7 @@ DER itself.
 | crate | version | purpose | licence |
 |---|---|---|---|
 | `sha2` | 0.10.9 | SHA-256 for the byte constructions and digests (§2.2–§2.5) | MIT OR Apache-2.0 |
-| `curve25519-dalek` | 4.1.3 | Edwards point/scalar arithmetic for the strict §3 profile (not its convenience verifier) | BSD-3-Clause |
+| `curve25519-dalek` | 5.1.0 | Edwards point/scalar arithmetic for the strict §3 profile (not its convenience verifier) | BSD-3-Clause |
 | `miniz_oxide` | 0.8.9 | raw DEFLATE decoding for zip-form containers (§11.9); the zip structure itself is parsed by the verifier | MIT OR Zlib OR Apache-2.0 |
 | `rsa` | 0.10.0 | RSA PKCS#1 v1.5 signature verification for timestamp signers (§12.2, X6) | MIT OR Apache-2.0 |
 | `p256` | 0.14.0 | ECDSA P-256 verification for timestamp signers (§12.2, X6) | Apache-2.0 OR MIT |
@@ -240,7 +240,6 @@ crates' metadata and every one is accepted by `deny.toml`.
 | `ecdsa` | 0.17.0 | ECDSA verification plumbing | Apache-2.0 OR MIT |
 | `elliptic-curve` | 0.14.3 | elliptic-curve arithmetic plumbing | Apache-2.0 OR MIT |
 | `ff` | 0.14.0 | finite-field trait layer | MIT/Apache-2.0 |
-| `fiat-crypto` | 0.2.9 | generated field arithmetic (`curve25519-dalek` fiat backend; not built on the host) | MIT OR Apache-2.0 OR BSD-1-Clause |
 | `fiat-crypto` | 0.3.0 | generated field arithmetic (`curve25519-dalek` fiat backend; not built on the host) | MIT OR Apache-2.0 OR BSD-1-Clause |
 | `generic-array` | 0.14.9 | fixed-size array types (`sha2` 0.10) | MIT |
 | `group` | 0.14.0 | group trait layer | MIT/Apache-2.0 |
