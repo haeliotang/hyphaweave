@@ -16,8 +16,9 @@ package only, which drops `fiat-crypto` 0.2.9 and moves dalek to `cpufeatures` 0
 affected by the advisory (see the investigation in the H1-FIX1 report: the vulnerable AVX-512
 backend needs a nightly toolchain and an avx512ifma/avx512vl CPU); the upgrade is for the gate
 (`cargo deny check` and `cargo audit` are clean again) and for downstream users. Verdicts are
-unchanged: the reports of the 4.1.3 and 5.1.0 release binaries are byte-identical on the main,
-frozen and gate-corpus inputs.
+unchanged: the exit codes, reports and stderr of the 4.1.3 and 5.1.0 release binaries are
+byte-identical on the 897 main vectors, the 202 frozen vectors and 4 000 containers of the S5
+review corpora (5 101 runs).
 
 ## S6: the three-valued ladder and the H1 families — 2026-11-28 — DRAFT, UNRELEASED
 
