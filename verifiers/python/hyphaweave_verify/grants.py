@@ -8,17 +8,21 @@ Revision-1 rules (decision #34):
 * a delegated sub-grant must be a **subset** of its parent: kinds, actions and
   scope are subsets, the validity window lies inside the parent's, and ``grant``
   itself must be among the parent's actions to be re-delegated;
-* the delegated-chain verdict order is fixed: unresolvable parent
+* the delegated-chain precedence is normative (spec §5.5.2, P5): steps 1 to 5
+  link by link from the cited grant towards the root -- unresolvable parent
   (``E_GRANT_UNRESOLVED``), parent is not an authorising grant
   (``E_GRANT_GRANTER``), non-transferable (``E_GRANT_NOT_TRANSFERABLE``), granter
   mismatch (``E_GRANT_GRANTER``), parent does not allow granting
-  (``E_GRANT_GRANTER``), authority exceeded (``E_GRANT_DELEGATION_EXCEEDS``),
-  parent revoked/expired (``E_GRANT_REVOKED``/``E_GRANT_EXPIRED``), chain depth /
-  cycles (``E_GRANT_UNRESOLVED``);
+  (``E_GRANT_GRANTER``), authority exceeded (``E_GRANT_DELEGATION_EXCEEDS``);
+  then step 6 over the whole chain -- every certain revocation, every undecided
+  revocation, every validity window (``E_GRANT_REVOKED``/``E_GRANT_EXPIRED``,
+  §5.3 step 5 *Order*); then step 7, chain depth / cycles
+  (``E_GRANT_UNRESOLVED``);
 * every stage of an agent record needs grant coverage (including ``propose``,
   ``reject``, ``withdraw``, ``supersede``);
 * a grant may list the keys allowed to revoke it (``revocation``); the default is
-  the granter's key plus its explicit rotation successors;
+  the granter's key plus its rotation successors, the keys reachable from it
+  through 1 to 8 valid explicit rotations (spec §5.5.4, P4);
 * revocation boundaries are inclusive: a grant revoked with
   ``effective_at <= recorded_at`` is revoked for that record.
 """

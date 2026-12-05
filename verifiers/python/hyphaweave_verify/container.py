@@ -36,6 +36,7 @@ from . import (
     verifier,
     zipread,
 )
+from . import __version__
 from . import errors as report_errors
 from . import operator_input
 from .errors import CheckSkipper, UsageError, WeaveError
@@ -1311,7 +1312,7 @@ def _finish_container(
         "summary": _summary(verdicts),
         "target": "container",
         "verdict": verdict,
-        "verifier": {"name": "hyphaweave-verify-python", "version": "0.1.0"},
+        "verifier": {"name": "hyphaweave-verify-python", "version": __version__},
     }
     return ContainerVerification(
         report=report,
@@ -1543,7 +1544,19 @@ class _RecordListing:
 
 
 def _load_container_records(container_input: ContainerInput) -> _RecordListing:
-    """Parse every ``records/`` file; digest re-computation happens later."""
+    """Parse every ``records/`` file; digest re-computation happens later.
+
+    §0.2 (V1/H, decision 2026-12-06 #1 ③): the container's part of the
+    verification context is every file ``records/<64 lowercase hex>.json`` of
+    at most ``MAX_RECORD_BYTES`` that parses as a JSON object in the canonical
+    file form, listed or not and whatever its name says about its digest. This
+    listing keeps every well-named file, and one that does not parse is kept
+    with ``value=None``; every use of the listing as context skips such an
+    entry (it has no envelope, so it supplies no key material, revocation or
+    other effect), so the context it gives is exactly that of §0.2. No separate
+    filter is applied: it could not change any report. The §11.6 consistency
+    checks still see every file of ``records/``.
+    """
     records: list[verifier.LoadedRecord] = []
     by_path: dict[str, verifier.LoadedRecord] = {}
     for relative_path in sorted(container_input.files):

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 # SPDX-License-Identifier: Apache-2.0
 
-"""Reference verifier for the ``weave-record/1`` exchange format (H0 draft).
+"""Reference verifier for the ``weave-record/1`` exchange format (version 1.0).
 
 This is the Python reference implementation. It is deliberately small,
 offline and deterministic: it never touches the network, never reads the wall
@@ -16,7 +16,7 @@ Reading order for a new maintainer is documented in ``README.md``.
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 #: Name reported in the ``verifier.name`` report field.
 VERIFIER_NAME = "hyphaweave-verify-python"

@@ -41,13 +41,13 @@ def test_vectors_report_shape_is_deterministic() -> None:
 
 
 @pytest.mark.skipif(not _suite_available(), reason="vector suite is not generated")
-def test_frozen_vectors_when_present() -> None:
-    frozen = VECTORS / "frozen" / "v0.1-candidate"
-    if not frozen.is_dir():
-        pytest.skip("candidate frozen vector set is not committed yet")
+def test_frozen_vectors_match() -> None:
+    # The frozen set is committed (V1/F); a missing directory is a failure, not
+    # a skip, so a wrong path cannot pass silently.
+    frozen = VECTORS / "frozen" / "v1.0"
+    assert frozen.is_dir(), "frozen vector set vectors/frozen/v1.0 is missing"
     revision_two_marker = frozen / "container" / "self-attested-root-untrusted"
-    if not revision_two_marker.is_dir():
-        pytest.skip("candidate frozen set predates revision 2 and will be regenerated")
+    assert revision_two_marker.is_dir(), "frozen set lacks a revision-2 case"
     report = vectors_runner.run_vectors(frozen)
     assert report["verdict"] == "valid", [
         case for case in report["cases"] if not case["ok"]
