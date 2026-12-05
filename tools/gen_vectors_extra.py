@@ -18076,10 +18076,10 @@ declare(
 # ---------------------------------------------------------------------------
 
 _S5F = "S5-FIX1 (decision 2026-11-19 #7 (10:20))"
-#: S5-FIX3 (decision 2026-11-21 #3, decided by principle, can be overturned): the third
+#: S5-FIX3 (decision 2026-11-21 #3, decided by principle, ratified by 2026-12-06 #1 ②): the third
 #: revision of the S5 round (§5.3 alternating fixed point). The expectations of seven
 #: S5-FIX1 / S5-FIX2 vectors change; each says so in its notes.
-_S5F3 = "S5-FIX3 (decision 2026-11-21 #3, can be overturned)"
+_S5F3 = "S5-FIX3 (decision 2026-11-21 #3)"
 _S5F_E5 = "2026-11-01T00:00:00.005Z"
 _S5F_E8 = "2026-11-01T00:00:00.008Z"
 
@@ -20089,7 +20089,7 @@ declare(
 # through the fixed reads of S5-FIX3/N; the review evidence of S5-FIX3 as vectors.
 # ---------------------------------------------------------------------------
 
-_S5F4 = "S5-FIX4 (decision 2026-11-23 #3, can be overturned)"
+_S5F4 = "S5-FIX4 (decision 2026-11-23 #3)"
 
 
 def _s5f4_window_gadget() -> list[dict[str, Any]]:
@@ -21537,6 +21537,937 @@ declare(
 )
 
 
+# ---------------------------------------------------------------------------
+# V1 round (decision 2026-12-06 #1, version 1.0): the container context (V1/H,
+# §0.2), the renewal chain (P6, §11.3, §12.2 check 14, §12.4) and the settled
+# PROVISIONAL items P4 (§5.5.4), P5 and P9 (§5.5.2) and P12 (§5.5, §5.5.2).
+# ---------------------------------------------------------------------------
+
+_V1 = "V1 round (decision 2026-12-06 #1)"
+_V1_TS_ARGS = ("--keys", "@keyset", "--tsa-trust", TSA_CERT_NAME)
+_V1_TS_PATH = "signatures/timestamp-%s.tsr"
+_V1_HUMAN_1 = {"id": "key-declared-human-1", "verdict": "valid", "errors": []}
+
+
+def _v1_record_path(record: dict[str, Any]) -> str:
+    return "records/%s.json" % recordlib.record_digest(record)[len("sha256:") :]
+
+
+def _v1_context_files(variant: str) -> dict[str, bytes]:
+    """V1/H: a container whose records/ directory holds one file the manifest does not list.
+
+    ``material``: human-2's declaration, the manifest signer's only material, is in
+    an unlisted file named by its digest; ``other-name``: the same file under a
+    well-formed name that is not its digest; ``misnamed``: the same file under an
+    upper-case hex name; ``revocation``: a revocation retiring the manifest key
+    human-1 at T2 is in an unlisted file and the container is created at T3;
+    ``listed-replaced``: the listed file of human-1's declaration holds human-2's.
+    """
+    human_1 = recordlib.key_declaration("human-1")
+    human_2 = recordlib.key_declaration("human-2")
+    if variant == "revocation":
+        revocation = recordlib.key_revocation(
+            "human-1",
+            reason="retired",
+            effective_at=recordlib.T2,
+            recorded_at=recordlib.T2,
+            signer_name="human-2",
+        )
+        return recordlib.build_container(
+            [human_1],
+            created_at=recordlib.T3,
+            extra_files={_v1_record_path(revocation): recordlib.canonical_file(revocation)},
+        )
+    if variant == "listed-replaced":
+        files = recordlib.build_container([human_1], manifest_signers=("human-2",))
+        files[_v1_record_path(human_1)] = recordlib.canonical_file(human_2)
+        return files
+    name = {
+        "material": _v1_record_path(human_2),
+        "other-name": "records/" + "a" * 64 + ".json",
+        "misnamed": "records/%s.json"
+        % recordlib.record_digest(human_2)[len("sha256:") :].upper(),
+    }[variant]
+    return recordlib.build_container(
+        [human_1],
+        manifest_signers=("human-2",),
+        extra_files={name: recordlib.canonical_file(human_2)},
+    )
+
+
+declare(
+    "container",
+    "context-unlisted-record-supplies-key-material",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_MANIFEST_RECORD_EXTRA",),
+    build=lambda case_dir: _v1_context_files("material"),
+    records=(),
+    notes=_V1
+    + ", V1/H (§0.2): the manifest is signed by human-2 and no keyset is supplied; "
+    "human-2's declaration is only in a records/ file that the manifest does not list, "
+    "named by its digest. The file parses as a JSON object in the canonical file form, "
+    "so it is a record of the verification context and supplies human-2's material: the "
+    "manifest signature verifies (no E_KEY_UNKNOWN) and the only failure is the "
+    "unlisted file, E_MANIFEST_RECORD_EXTRA.",
+)
+
+declare(
+    "container",
+    "context-unlisted-revocation-takes-effect",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KEY_REVOKED",),
+    build=lambda case_dir: _v1_context_files("revocation"),
+    args=("--keys", "@keyset"),
+    records=(),
+    notes=_V1
+    + ", V1/H (§0.2): a valid revocation retiring the manifest key human-1 at T2 is only "
+    "in an unlisted records/ file; the container is created and signed at T3. The "
+    "unlisted file is part of the verification context, so the revocation takes effect "
+    "and the manifest signature check stops with E_KEY_REVOKED before the records "
+    "listing is compared.",
+)
+
+declare(
+    "container",
+    "context-unlisted-record-under-other-digest-name",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_MANIFEST_RECORD_EXTRA",),
+    build=lambda case_dir: _v1_context_files("other-name"),
+    records=(),
+    notes=_V1
+    + ", V1/H (§0.2): as container/context-unlisted-record-supplies-key-material, but the "
+    "unlisted file is records/<64 times 'a'>.json, a well-formed name that is not the "
+    "digest of the record it holds. The context does not depend on the relation of a name "
+    "to its digest: human-2's material is supplied and only E_MANIFEST_RECORD_EXTRA is "
+    "reported.",
+)
+
+declare(
+    "container",
+    "context-listed-file-with-other-record",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_MANIFEST_RECORD_DIGEST",),
+    build=lambda case_dir: _v1_context_files("listed-replaced"),
+    records=(),
+    notes=_V1
+    + ", V1/H (§0.2): the manifest lists human-1's declaration and is signed by human-2; the "
+    "listed file holds human-2's declaration instead. A listed file is a record of the "
+    "context whatever its name, so human-2's material is supplied and the signature "
+    "verifies; the listed digest does not match the file, E_MANIFEST_RECORD_DIGEST.",
+)
+
+declare(
+    "container",
+    "context-misnamed-record-file-ignored",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KEY_UNKNOWN", "E_MANIFEST_RECORD_EXTRA"),
+    build=lambda case_dir: _v1_context_files("misnamed"),
+    records=(),
+    notes=_V1
+    + ", V1/H (§0.2): as container/context-unlisted-record-supplies-key-material, but the "
+    "unlisted file name is upper-case hex. A file of records/ that is not named "
+    "<64 lowercase hex>.json supplies nothing to the context, so the manifest signer "
+    "human-2 is unknown (E_KEY_UNKNOWN); the §11.6 listing check still sees the file "
+    "(E_MANIFEST_RECORD_EXTRA).",
+)
+
+
+def _v1_chain(
+    numbers: Sequence[str],
+    *,
+    links: dict[str, str | None] | None = None,
+    wrong_imprint: str | None = None,
+) -> Callable[[bytes], list[tuple[str, bytes, str | None]]]:
+    """Receipts timestamp-<n> for the decimal numerals *numbers*, chained in that order.
+
+    Each receipt stamps ``SHA-256(<bytes of the receipt before it in the given
+    order> || raw manifest digest)`` (the head stamps the raw manifest digest)
+    and renews it, unless *links* overrides the ``renews`` value of a numeral;
+    the receipt whose numeral is *wrong_imprint* stamps ``SHA-256(raw manifest
+    digest)`` instead (a wrong imprint with distinct bytes).
+    """
+
+    def builder(imprint: bytes) -> list[tuple[str, bytes, str | None]]:
+        entries: list[tuple[str, bytes, str | None]] = []
+        previous_bytes: bytes | None = None
+        previous_path: str | None = None
+        for number in numbers:
+            if number == wrong_imprint:
+                stamped = _sha256_bytes(imprint)
+            elif previous_bytes is None:
+                stamped = imprint
+            else:
+                stamped = _sha256_bytes(previous_bytes + imprint)
+            data = _crafted_tsr(stamped)
+            path = _V1_TS_PATH % number
+            renews = previous_path
+            if links is not None and number in links:
+                renews = links[number]
+            entries.append((path, data, renews))
+            previous_bytes, previous_path = data, path
+        return entries
+
+    return builder
+
+
+def _v1_duplicate_digest_builder(non_adjacent: bool) -> Callable[[bytes], list[tuple[str, bytes, str | None]]]:
+    """Receipts whose listed digests repeat (a byte copy of timestamp-1)."""
+
+    def builder(imprint: bytes) -> list[tuple[str, bytes, str | None]]:
+        first = _crafted_tsr(imprint)
+        if not non_adjacent:
+            return [
+                (_V1_TS_PATH % 1, first, None),
+                (_V1_TS_PATH % 2, first, _V1_TS_PATH % 1),
+            ]
+        second = _crafted_tsr(_sha256_bytes(first + imprint))
+        return [
+            (_V1_TS_PATH % 1, first, None),
+            (_V1_TS_PATH % 2, second, _V1_TS_PATH % 1),
+            (_V1_TS_PATH % 3, first, _V1_TS_PATH % 2),
+        ]
+
+    return builder
+
+
+def _v1_l2_files(
+    builder: Callable[[bytes], Sequence[tuple[str, bytes, str | None]]],
+    *,
+    zipped: bool = False,
+    alter: str | None = None,
+    duplicate_path: bool = False,
+) -> dict[str, bytes]:
+    """An L2 container of SIMPLE_RECORDS() with the given receipts and the test anchor.
+
+    *alter* flips the last bit of that receipt file after it was listed (an
+    attestation file check failure); *duplicate_path* lists the second entry
+    under the path of the first (both entries name the same file).
+    """
+    files = _build_timestamped_container(SIMPLE_RECORDS(), builder, level="L2")
+    if duplicate_path:
+        sigfile = parse(files["signatures/manifest.sig.json"])
+        entries = [dict(entry) for entry in sigfile["timestamps"]]
+        del files[entries[1]["path"]]
+        entries[1]["path"] = entries[0]["path"]
+        entries[1]["renews"] = entries[0]["path"]
+        files["signatures/manifest.sig.json"] = canonical({**sigfile, "timestamps": entries})
+    if alter is not None:
+        data = bytearray(files[alter])
+        data[-1] ^= 0x01
+        files[alter] = bytes(data)
+    if zipped:
+        return {"container.zip": as_zip(files), TSA_CERT_NAME: TSA_CERT()}
+    return {**wrap(files), TSA_CERT_NAME: TSA_CERT()}
+
+
+def _v1_ts(entries: Sequence[tuple[str, str]], *, gen_time_null: bool = False) -> list[dict[str, Any]]:
+    """Expected ``container.timestamps[]``: (numeral, state) in report order."""
+    result = []
+    for index, (number, state) in enumerate(entries):
+        item: dict[str, Any] = {"index": index, "path": _V1_TS_PATH % number, "state": state}
+        if gen_time_null:
+            item["gen_time"] = None
+        result.append(item)
+    return result
+
+
+def _v1_chain_broken(entries: Sequence[str]) -> dict[str, Any]:
+    return dict(
+        level_claimed="L2",
+        anchor_verified=False,
+        timestamps=_v1_ts([(number, "invalid") for number in entries], gen_time_null=True),
+    )
+
+
+_V1_BIG = "1" * 4301
+_V1_SCHEMA_CONTAINER = {"level_claimed": "L2", "timestamps": []}
+
+declare(
+    "integrity-levels",
+    "l2-renewal-numbers-cross-digit-count",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["2", "10"])),
+    args=_V1_TS_ARGS,
+    expected_container=dict(
+        L2_ANCHOR,
+        level_claimed="L2",
+        timestamps=_v1_ts([("2", "verified"), ("10", "verified")]),
+    ),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.4): timestamp-2 is the chain head and timestamp-10 renews it. The array "
+    "is sorted by path (timestamp-10 before timestamp-2), but only the renews links "
+    "define the chain order; the receipt number increases along the chain (2 then 10, "
+    "numbers need not be consecutive), so the chain is valid and the report lists the "
+    "receipts in chain order from the head, index 0 being timestamp-2.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-number-decreases",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_RENEWAL",),
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["10", "2"])),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["10", "2"]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 check 14, §12.4): timestamp-10 is the head and timestamp-2 renews it, so "
+    "the array order (10, 2) is the link order, but the receipt number decreases along the "
+    "chain: E_TS_RENEWAL. Check 14 fails, so the report lists the receipts in array "
+    "order, every one invalid with gen_time null.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-three-receipts-chain-order",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["1", "2", "10"])),
+    args=_V1_TS_ARGS,
+    expected_container=dict(
+        L2_ANCHOR,
+        level_claimed="L2",
+        timestamps=_v1_ts([("1", "verified"), ("2", "verified"), ("10", "verified")]),
+    ),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.4): the chain timestamp-1 -> timestamp-2 -> timestamp-10, listed in path "
+    "order (1, 10, 2). Each renewal stamps SHA-256(<bytes of the receipt that its renews "
+    "names> || raw manifest digest), which for timestamp-10 is timestamp-2, not the array "
+    "neighbour; the chain is valid and reported in chain order (1, 2, 10).",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-three-receipts-in-path-order",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_RENEWAL",),
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["1", "10", "2"])),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["1", "10", "2"]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 check 14, §12.4): the chain timestamp-1 -> timestamp-10 -> timestamp-2 "
+    "follows the path order of the array, but the receipt number decreases from 10 to 2 "
+    "along the chain: E_TS_RENEWAL, every receipt invalid, reported in array order.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-two-heads",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_RENEWAL",),
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["1", "2"], links={"2": None})),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["1", "2"]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 check 14): both receipts have renews null, two chain heads: "
+    "E_TS_RENEWAL, every receipt invalid, reported in array order.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-fork",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_RENEWAL",),
+    build=lambda case_dir: _v1_l2_files(
+        _v1_chain(["1", "2", "3"], links={"3": _V1_TS_PATH % 1})
+    ),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["1", "2", "3"]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 check 14): timestamp-2 and timestamp-3 both renew timestamp-1, a "
+    "receipt renewed by more than one receipt: E_TS_RENEWAL, every receipt invalid, "
+    "reported in array order.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-cycle-unreachable",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_RENEWAL",),
+    build=lambda case_dir: _v1_l2_files(
+        _v1_chain(["1", "2", "3"], links={"2": _V1_TS_PATH % 3, "3": _V1_TS_PATH % 2})
+    ),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["1", "2", "3"]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 check 14): timestamp-1 is the only head; timestamp-2 and timestamp-3 "
+    "renew each other, a cycle that the chain from the head does not reach: "
+    "E_TS_RENEWAL, every receipt invalid, reported in array order.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-renews-not-a-path",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_MANIFEST_SCHEMA",),
+    build=lambda case_dir: _v1_l2_files(
+        _v1_chain(["1", "2"], links={"2": "signatures/timestamp-01.tsr"})
+    ),
+    args=_V1_TS_ARGS,
+    expected_container=_V1_SCHEMA_CONTAINER,
+    records=(),
+    notes=_V1
+    + ", P6 (§11.3): timestamp-2's renews is the string signatures/timestamp-01.tsr, which "
+    "does not match the path grammar (leading zero). A renews value that is neither null "
+    "nor a receipt path is E_MANIFEST_SCHEMA, decided at the attestation file structure "
+    "before any record is processed.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-duplicate-digest-adjacent",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_MANIFEST_SCHEMA",),
+    build=lambda case_dir: _v1_l2_files(_v1_duplicate_digest_builder(False)),
+    args=_V1_TS_ARGS,
+    expected_container=_V1_SCHEMA_CONTAINER,
+    records=(),
+    notes=_V1
+    + ", P6 (§11.3): timestamp-2.tsr is a byte copy of timestamp-1.tsr, so the two "
+    "neighbouring timestamps[] entries carry the same digest: E_MANIFEST_SCHEMA, decided "
+    "at the attestation file structure before any receipt is read.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-duplicate-digest-non-adjacent",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_MANIFEST_SCHEMA",),
+    build=lambda case_dir: _v1_l2_files(_v1_duplicate_digest_builder(True)),
+    args=_V1_TS_ARGS,
+    expected_container=_V1_SCHEMA_CONTAINER,
+    records=(),
+    notes=_V1
+    + ", P6 (§11.3): three receipts; timestamp-3.tsr is a byte copy of timestamp-1.tsr, so "
+    "two entries that are not neighbours in the array carry the same digest: digests "
+    "are unique over the whole listing, E_MANIFEST_SCHEMA.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-duplicate-path",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_MANIFEST_SCHEMA",),
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["1", "2"]), duplicate_path=True),
+    args=_V1_TS_ARGS,
+    expected_container=_V1_SCHEMA_CONTAINER,
+    records=(),
+    notes=_V1
+    + ", P6 (§11.3): the second timestamps[] entry repeats the path "
+    "signatures/timestamp-1.tsr (with its own digest): a listing that repeats a path is "
+    "not sorted strictly by path, E_MANIFEST_SCHEMA.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-imprint-error-chain-order",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_IMPRINT",),
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["2", "10"], wrong_imprint="10")),
+    args=_V1_TS_ARGS,
+    expected_container=dict(
+        level_claimed="L2",
+        anchor_verified=False,
+        timestamps=_v1_ts([("2", "verified"), ("10", "invalid")]),
+    ),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2, §12.4): the chain timestamp-2 -> timestamp-10 passes check 14, but "
+    "timestamp-10 stamps SHA-256(raw manifest digest) instead of SHA-256(<timestamp-2 "
+    "bytes> || raw manifest digest): E_TS_IMPRINT. The file checks and check 14 passed, "
+    "so the report lists the receipts in chain order: timestamp-2 verified at index 0, "
+    "timestamp-10 invalid at index 1.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-file-error-array-order",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_FILE",),
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["2", "10"]), alter=_V1_TS_PATH % 2),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["10", "2"]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 complete check order step 1, §12.4): the chain timestamp-2 -> "
+    "timestamp-10 is well formed, but the bytes of timestamp-2.tsr no longer match their "
+    "listed digest: E_TS_FILE. The file checks fail, so check 14 does not run and the "
+    "report lists the receipts in array order (10, 2), every one invalid.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-number-beyond-4300-digits",
+    "container",
+    "container.zip",
+    "valid",
+    build=lambda case_dir: _v1_l2_files(_v1_chain(["1", _V1_BIG]), zipped=True),
+    args=_V1_TS_ARGS,
+    expected_container=dict(
+        L2_ANCHOR,
+        level_claimed="L2",
+        timestamps=_v1_ts([("1", "verified"), (_V1_BIG, "verified")]),
+    ),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.4): timestamp-1 is the head and is renewed by a receipt whose number has "
+    "4301 decimal digits. The receipt number is compared as a non-negative integer of any "
+    "size (more digits is the larger number), so it increases along the chain and the "
+    "chain is valid. Zip form only: a directory entry name of that length exceeds common "
+    "file-system limits.",
+)
+
+declare(
+    "integrity-levels",
+    "l2-renewal-number-beyond-4300-digits-decreasing",
+    "container",
+    "container.zip",
+    "invalid",
+    errors=("E_TS_RENEWAL",),
+    build=lambda case_dir: _v1_l2_files(_v1_chain([_V1_BIG, "1"]), zipped=True),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["1", _V1_BIG]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 check 14, §12.4): the receipt whose number has 4301 decimal digits is "
+    "the head and timestamp-1 renews it; the number decreases along the chain: "
+    "E_TS_RENEWAL, every receipt invalid, reported in array order (timestamp-1 first).",
+)
+
+
+class _V1Key:
+    """A synthetic human key that is not in vectors/keys/ (P4 rotation chains)."""
+
+    def __init__(self, name: str) -> None:
+        private, public, key_id = derived_key("v1-p4/" + name)
+        self.name = name
+        self.private_key = private
+        self.public_raw = public
+        self.key_id = key_id
+        self.key_type = "human"
+
+    def sign(self, message: bytes) -> bytes:
+        return keyutil.sign(self.private_key, message)
+
+    def public_b64url(self) -> str:
+        return keyutil.b64url_encode(self.public_raw)
+
+
+for _v1_name in ["v1-s%d" % _v1_index for _v1_index in range(1, 10)] + ["v1-t1"]:
+    recordlib._KEY_CACHE[_v1_name] = _V1Key(_v1_name)
+
+
+def _v1_p4_rotation(record_id: str, old: str, new: str, recorded_at: str = recordlib.T2) -> dict[str, Any]:
+    return key_rotation(
+        record_id=record_id,
+        old_name=old,
+        new_name=new,
+        signers=(old, new),
+        recorded_at=recorded_at,
+    )
+
+
+def _v1_p4_files(
+    steps: int, signer: str, *, shortcut: bool = False
+) -> dict[str, bytes]:
+    """P4: human-1 -> v1-s1 -> ... -> v1-s<steps>; the revocation is signed by *signer*."""
+    grant = root_grant(record_id="p4-grant")
+    names = ["human-1"] + ["v1-s%d" % index for index in range(1, steps + 1)]
+    records = [grant]
+    for step, (old, new) in enumerate(zip(names, names[1:]), start=1):
+        records.append(_v1_p4_rotation("p4-rotation-%d" % step, old, new))
+    if shortcut:
+        records.append(_v1_p4_rotation("p4-rotation-t1", "human-1", "v1-t1"))
+        records.append(_v1_p4_rotation("p4-rotation-t1-s9", "v1-t1", "v1-s9"))
+    records.append(grant_revocation(grant, record_id="p4-revocation", signer=signer))
+    return container(records)
+
+
+def _v1_p4_expected(revocation: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+    return ({"id": "p4-grant", "verdict": "valid", "errors": []}, revocation)
+
+
+_V1_P4_VALID = {"id": "p4-revocation", "verdict": "valid", "errors": []}
+
+declare(
+    "grant",
+    "revocation-successor-two-steps",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v1_p4_files(2, "v1-s2"),
+    args=GRANT_ARGS,
+    records=_v1_p4_expected(_V1_P4_VALID),
+    notes=_V1
+    + ", P4 (§5.5.4): rotations human-1 -> v1-s1 -> v1-s2; the grant has no revocation "
+    "list and the revocation is signed by v1-s2, reachable from the granter's key through "
+    "2 valid rotations: a rotation successor, so the revocation is valid.",
+)
+
+declare(
+    "grant",
+    "revocation-successor-eight-steps",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v1_p4_files(8, "v1-s8"),
+    args=GRANT_ARGS,
+    records=_v1_p4_expected(_V1_P4_VALID),
+    notes=_V1
+    + ", P4 (§5.5.4, S10): rotations human-1 -> v1-s1 -> ... -> v1-s8; v1-s8 is reachable "
+    "through 8 valid rotations, the bound, so it is a rotation successor and the "
+    "revocation it signs is valid.",
+)
+
+declare(
+    "grant",
+    "revocation-successor-nine-steps",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_REVOKE_SIGNER",),
+    build=lambda case_dir: _v1_p4_files(9, "v1-s9"),
+    args=GRANT_ARGS,
+    records=_v1_p4_expected(
+        {"id": "p4-revocation", "verdict": "invalid", "errors": ["E_GRANT_REVOKE_SIGNER"]}
+    ),
+    notes=_V1
+    + ", P4 (§5.5.4, S10): rotations human-1 -> v1-s1 -> ... -> v1-s9; v1-s9 is reachable "
+    "only through 9 rotations, beyond the bound of 8, so it is not a rotation successor "
+    "and the revocation it signs is E_GRANT_REVOKE_SIGNER.",
+)
+
+declare(
+    "grant",
+    "revocation-successor-nine-steps-two-step-shortcut",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v1_p4_files(9, "v1-s9", shortcut=True),
+    args=GRANT_ARGS,
+    records=_v1_p4_expected(_V1_P4_VALID),
+    notes=_V1
+    + ", P4 (§5.5.4): as grant/revocation-successor-nine-steps, plus the rotations "
+    "human-1 -> v1-t1 -> v1-s9. The successor set is defined by the shortest path in the "
+    "graph of valid rotations, whatever order an implementation explores it in: v1-s9 is "
+    "2 rotations away and the revocation is valid.",
+)
+
+declare(
+    "grant",
+    "revocation-successor-signer-in-cycle",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: container(
+        [
+            root_grant(record_id="p4-grant"),
+            _v1_p4_rotation("p4-rotation-a", "human-1", "key-old"),
+            _v1_p4_rotation("p4-rotation-b", "key-old", "human-1", recordlib.T3),
+            grant_revocation(
+                root_grant(record_id="p4-grant"), record_id="p4-revocation", signer="key-old"
+            ),
+        ]
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p4_expected(_V1_P4_VALID),
+    notes=_V1
+    + ", P4 (§5.5.4, §6.4): rotations human-1 -> key-old and key-old -> human-1 form a "
+    "cycle in the key-id graph; the revocation is signed by key-old, one valid rotation "
+    "away from the granter. A cycle does not prevent a match, so the revocation is valid.",
+)
+
+declare(
+    "grant",
+    "revocation-successor-rotation-recorded-later",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: container(
+        [
+            root_grant(record_id="p4-grant"),
+            _v1_p4_rotation("p4-rotation-late", "human-1", "key-new", recordlib.T5),
+            grant_revocation(
+                root_grant(record_id="p4-grant"), record_id="p4-revocation", signer="key-new"
+            ),
+        ]
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p4_expected(_V1_P4_VALID),
+    notes=_V1
+    + ", P4 (§5.5.4): the rotation human-1 -> key-new claims recorded_at T5, after the "
+    "revocation it authorises (effective and recorded at T3). The claimed times of the "
+    "rotations do not change the successor set, so key-new is a successor and the "
+    "revocation is valid.",
+)
+
+
+def _v1_p5_files(parent_kwargs: dict[str, Any], child_kwargs: dict[str, Any]) -> dict[str, bytes]:
+    parent = root_grant(record_id="p5-parent", **parent_kwargs)
+    return container([parent, delegated_grant(parent, record_id="p5-child", **child_kwargs)])
+
+
+def _v1_p5_records(code: str) -> tuple[dict[str, Any], ...]:
+    return (
+        {"id": "p5-parent", "verdict": "valid", "errors": []},
+        {"id": "p5-child", "verdict": "invalid", "errors": [code]},
+    )
+
+
+_V1_DELEGABLE = dict(kinds=("weave.grant", "example.note"), actions=("grant", "propose", "accept"))
+
+declare(
+    "grant",
+    "chain-precedence-steps-2-and-3",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_GRANTER",),
+    build=lambda case_dir: _v1_p5_files(
+        dict(kinds=("weave.grant", "example.note"), actions=("propose", "accept"), transferable=False),
+        {},
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p5_records("E_GRANT_GRANTER"),
+    notes=_V1
+    + ", P5 (§5.5.2): the parent's actions lack grant (step 2) and it is not transferable "
+    "(step 3). Steps 1 to 5 are applied in order at each link and the first failing check "
+    "decides: E_GRANT_GRANTER.",
+)
+
+declare(
+    "grant",
+    "chain-precedence-steps-3-and-4",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_NOT_TRANSFERABLE",),
+    build=lambda case_dir: _v1_p5_files(
+        dict(_V1_DELEGABLE, transferable=False, grantee="agent-2"), {}
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p5_records("E_GRANT_NOT_TRANSFERABLE"),
+    notes=_V1
+    + ", P5 (§5.5.2): the parent is not transferable (step 3) and its grantee is agent-2, "
+    "not the sub-granter agent-1 (step 4). Step 3 comes first: E_GRANT_NOT_TRANSFERABLE.",
+)
+
+declare(
+    "grant",
+    "chain-precedence-steps-3-and-5",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_NOT_TRANSFERABLE",),
+    build=lambda case_dir: _v1_p5_files(
+        dict(_V1_DELEGABLE, transferable=False), dict(kinds=("example.receipt",))
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p5_records("E_GRANT_NOT_TRANSFERABLE"),
+    notes=_V1
+    + ", P5 (§5.5.2): the parent is not transferable (step 3) and the child names a kind "
+    "the parent does not (step 5). Step 3 comes first: E_GRANT_NOT_TRANSFERABLE.",
+)
+
+declare(
+    "grant",
+    "chain-precedence-steps-4-and-5",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_GRANTER",),
+    build=lambda case_dir: _v1_p5_files(
+        dict(_V1_DELEGABLE, grantee="agent-2"), dict(kinds=("example.receipt",))
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p5_records("E_GRANT_GRANTER"),
+    notes=_V1
+    + ", P5 (§5.5.2): the parent's grantee is agent-2, not the sub-granter agent-1 (step "
+    "4), and the child names a kind the parent does not (step 5). Step 4 comes first: "
+    "E_GRANT_GRANTER.",
+)
+
+declare(
+    "grant",
+    "chain-precedence-steps-5-and-6",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_DELEGATION_EXCEEDS",),
+    build=lambda case_dir: _v1_p5_files(
+        dict(_V1_DELEGABLE, valid_until=recordlib.T3),
+        dict(valid_until=recordlib.T8, recorded_at=recordlib.T4),
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p5_records("E_GRANT_DELEGATION_EXCEEDS"),
+    notes=_V1
+    + ", P5 (§5.5.2): the child's window ends at T8, after the parent's T3 (step 5), and "
+    "the child is recorded at T4, when the parent is already outside its window (step 6). "
+    "Step 5 is decided over the chain before step 6: the invalid "
+    "E_GRANT_DELEGATION_EXCEEDS, not the unverifiable E_GRANT_EXPIRED.",
+)
+
+
+def _v1_p9_files(parent_scope: Sequence[str], child_scope: Sequence[str]) -> dict[str, bytes]:
+    parent = root_grant(record_id="p9-parent", scope=parent_scope, **_V1_DELEGABLE)
+    return container([parent, delegated_grant(parent, record_id="p9-child", scope=child_scope)])
+
+
+def _v1_p9_records(code: str | None) -> tuple[dict[str, Any], ...]:
+    child = (
+        {"id": "p9-child", "verdict": "valid", "errors": []}
+        if code is None
+        else {"id": "p9-child", "verdict": "invalid", "errors": [code]}
+    )
+    return ({"id": "p9-parent", "verdict": "valid", "errors": []}, child)
+
+
+declare(
+    "grant",
+    "sub-grant-scope-strict-subset",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v1_p9_files(("example", "other"), ("example",)),
+    args=GRANT_ARGS,
+    records=_v1_p9_records(None),
+    notes=_V1
+    + ", P9 (§5.5.2 step 5): the child's scope [example] is a strict subset of the "
+    "parent's [example, other]: the sub-grant is valid.",
+)
+
+declare(
+    "grant",
+    "sub-grant-scope-other-order",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v1_p9_files(("example", "other"), ("other", "example")),
+    args=GRANT_ARGS,
+    records=_v1_p9_records(None),
+    notes=_V1
+    + ", P9 (§5.5.2 step 5): the child lists the parent's two scope strings in the other "
+    "order. Scopes are compared as sets, the order is not significant: valid.",
+)
+
+declare(
+    "grant",
+    "sub-grant-scope-nfd-under-nfc",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_DELEGATION_EXCEEDS",),
+    build=lambda case_dir: _v1_p9_files(("caf\u00e9",), ("cafe\u0301",)),
+    args=GRANT_ARGS,
+    records=_v1_p9_records("E_GRANT_DELEGATION_EXCEEDS"),
+    notes=_V1
+    + ", P9 (§5.5.2 step 5, Q4): the parent's scope is 'café' with U+00E9 (NFC), the "
+    "child's is 'cafe' followed by U+0301 (NFD). Scope strings are compared as exact "
+    "sequences of Unicode scalar values with no normalization, so the child's string is "
+    "not in the parent's set: E_GRANT_DELEGATION_EXCEEDS.",
+)
+
+declare(
+    "grant",
+    "sub-grant-scope-case-differs",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_GRANT_DELEGATION_EXCEEDS",),
+    build=lambda case_dir: _v1_p9_files(("Example",), ("example",)),
+    args=GRANT_ARGS,
+    records=_v1_p9_records("E_GRANT_DELEGATION_EXCEEDS"),
+    notes=_V1
+    + ", P9 (§5.5.2 step 5, Q4): the parent's scope is 'Example', the child's 'example'. No "
+    "case folding is applied: E_GRANT_DELEGATION_EXCEEDS.",
+)
+
+
+def _v1_p12_files(granter: str) -> dict[str, bytes]:
+    grant = root_grant(record_id="p12-grant", granter=granter)
+    return container([grant, agent_action(grant, record_id="p12-note", recorded_at=recordlib.T2)])
+
+
+_V1_P12_RECORDS = (
+    {"id": "p12-grant", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+    {"id": "p12-note", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+)
+
+declare(
+    "grant",
+    "program-issued-grant",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED",),
+    build=lambda case_dir: _v1_p12_files("program-1"),
+    args=GRANT_ARGS,
+    records=_V1_P12_RECORDS,
+    notes=_V1
+    + ", P12 (§5.5, §5.5.2): a weave.grant issued by program-1 (actor.type program) is "
+    "neither a root grant (only a human or organization key issues one) nor a delegated "
+    "sub-grant (only an agent carries actor.grant): unverifiable E_GRANT_UNRESOLVED, and "
+    "the agent note citing it is E_GRANT_UNRESOLVED as well.",
+)
+
+declare(
+    "grant",
+    "device-issued-grant",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED",),
+    build=lambda case_dir: _v1_p12_files("device-1"),
+    args=GRANT_ARGS,
+    records=_V1_P12_RECORDS,
+    notes=_V1
+    + ", P12 (§5.5, §5.5.2): as grant/program-issued-grant with the grant issued by "
+    "device-1 (actor.type device): unverifiable E_GRANT_UNRESOLVED for the grant and for "
+    "the agent note citing it.",
+)
+
+
 def build_expected(case: Case, files: dict[str, bytes]) -> dict[str, Any]:
     expected: dict[str, Any] = {
         "id": case.id,
@@ -21689,7 +22620,7 @@ def write_all(*, check: bool, only: str | None = None) -> list[str]:
 # Frozen regression set (`vectors/README.md`, gate 7)
 # ---------------------------------------------------------------------------
 
-FREEZE_VERSION = "v0.1-candidate"
+FREEZE_VERSION = "v1.0"
 
 # S1-FIX1 T7: the revision-3 regeneration dropped these twelve representative
 # cases although their conclusions were unchanged (the selection rule had picked
@@ -21768,8 +22699,17 @@ def freeze_cases(
     of recomputing the selection rule over the whole corpus. ``selection_rule``
     overrides the selection-rule sentence written into ``FROZEN.md``.
     """
-    rows = _all_case_expected()
     destination = VECTORS_DIR / "frozen" / FREEZE_VERSION
+    # V1/F (decision 2026-12-06 #1 ④): a formally frozen set never changes. The
+    # guard comes before any read or copy: --preserve-existing re-copies the
+    # existing cases from the main corpus, which would rewrite frozen cases.
+    frozen_doc = destination / "FROZEN.md"
+    if frozen_doc.is_file() and "Status: FROZEN" in frozen_doc.read_text(encoding="utf-8"):
+        raise SystemExit(
+            "vectors/frozen/%s is formally frozen (FROZEN.md); --freeze never "
+            "writes into a frozen set" % FREEZE_VERSION
+        )
+    rows = _all_case_expected()
     if preserve_existing:
         existing_ids: set[str] = set()
         if destination.is_dir():
@@ -21823,14 +22763,16 @@ def freeze_cases(
         "# Candidate frozen conformance vectors, %s" % FREEZE_VERSION,
         "",
         "> **Status: CANDIDATE — not yet formally frozen.** The conclusions in this",
-        "> directory are the candidate v0.1 regression set. They become formally",
-        "> frozen (and must never change afterwards, K3) only when v0.1 is accepted",
-        "> by the J1 and J2 round trips (decision draft §10). Until then the set may",
-        "> be regenerated by the vector generators, but changes must be reviewed like",
+        "> directory are a candidate regression set. They become formally frozen",
+        "> (and must never change afterwards, K3) only when the format version is",
+        "> accepted by its acceptance round trips; FROZEN.md then declares",
+        "> `Status: FROZEN` (as `vectors/frozen/v1.0/FROZEN.md` does) and the",
+        "> generator no longer writes into the directory. Until then the set may be",
+        "> regenerated by the vector generators, but changes must be reviewed like",
         "> any other vector change. A later implementation or profile change adds new",
-        "> vectors; the frozen/candidate cases are copied verbatim from a gated state",
-        "> of the repository and keep their expected verdicts, error codes, notices,",
-        "> digests and container bytes.",
+        "> vectors; the candidate cases are copied verbatim from a gated state of the",
+        "> repository and keep their expected verdicts, error codes, notices, digests",
+        "> and container bytes.",
         "",
         "- Freeze date: %s" % freeze_date,
         "- Source repository state: commit `%s`" % source_commit,
@@ -21878,9 +22820,9 @@ def freeze_cases(
     lines.extend(
         [
             "",
-            "Formal-freeze condition: **J1 and J2 acceptance round trips** (decision",
-            "draft §10) must have passed; only then may this candidate be renamed to",
-            "the final frozen set and its conclusions become permanently stable.",
+            "Formal-freeze condition: the acceptance round trips of the format version",
+            "must have passed; only then may this candidate be declared frozen and its",
+            "conclusions become permanently stable.",
             "",
         ]
     )
@@ -21927,7 +22869,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--freeze",
         action="store_true",
-        help="copy the representative case set into vectors/frozen/v0.1 (gate 7)",
+        help="copy the representative case set into vectors/frozen/FREEZE_VERSION as a "
+        "candidate (gate 7); refused when that set is formally frozen",
     )
     parser.add_argument(
         "--frozen-source-commit",
@@ -21948,7 +22891,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--preserve-existing",
         action="store_true",
-        help="keep every case already in the frozen candidate and add the "
+        help="keep every case already in the candidate set and add the "
         "RESTORED_REPRESENTATIVES on top (candidate set only grows)",
     )
     parser.add_argument(

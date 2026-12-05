@@ -34,7 +34,7 @@ nuisance.
 | `make_keys.py` | core | Deterministic synthetic test-key inventory under `vectors/keys/`: named keys, the `weave.key.declared` keyset (strictly increasing `recorded_at`, `human-1` is the self-attested root, every other declaration carries `body.owner` plus the owner/previous-key counter-signature), the deterministic edge-point public-key material, and the RFC 3161 test TSA. Re-runnable; `--check` proves the files on disk match the derivation. |
 | `gen_vectors.py` | core | Generates the `jcs`, `digest`, `sig`, `ref`, `stage`, `actor` and `labels` cases from a hand-authored case table (including the Ed25519 boundary cases crafted with `edcraft.py`). `--check` proves the on-disk cases match the generator. |
 | `gen_vectors_extra.py` | vectors-extra | Generates `erasure`, `grant`, `key-lifecycle`, `container` and `integrity-levels` cases (including TSRs crafted with the committed test TSA key). |
-| `gen_index.py` | core | Scans every case directory and writes `vectors/index.json` (all twelve categories, excluding the frozen candidate set). `--check` proves the index is current. |
+| `gen_index.py` | core | Scans every case directory and writes `vectors/index.json` (all twelve categories, excluding the frozen set). `--check` proves the index is current. |
 | `check_spec_examples.py` | vectors-core | Gate: extracts the fenced JSON examples from `spec/` and validates them against the schemas / the verifier. |
 | `check_external.py` | vectors-extra | Gate 4: cross-checks WR-CJ/Ed25519 against the official RFC 8785, RFC 8032 and Wycheproof data under `vectors/external/`. This is the only gate tool that may import the verifier. |
 | `check_schemas.py` | schemas-writer | JSON Schema self-check gate over the vectors. |
@@ -47,7 +47,7 @@ to `--jobs min(8, cpu_count)`. Each worker runs one verifier at a time, but the
 three together with other work can saturate a developer machine; when they run
 alongside the other gates (or alongside anything else), pass **`--jobs 2`** to
 each. CI runs them one after another on its own runner.
-| `check_frozen.py` | QA | Gate 7: validates the frozen-candidate `SHA256SUMS` file set and count. |
+| `check_frozen.py` | QA | Gate 7: validates the frozen set's `SHA256SUMS` file set and count and its `Status: FROZEN` header. |
 
 ## Crash fuzz gate (`crash_fuzz.py`, `crash_corpus/`)
 

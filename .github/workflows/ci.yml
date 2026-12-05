@@ -50,15 +50,15 @@ jobs:
       - name: Conformance vectors
         run: hyphaweave-verify vectors vectors
 
-      - name: Frozen candidate SHA-256 manifest
-        working-directory: vectors/frozen/v0.1-candidate
+      - name: Frozen set SHA-256 manifest
+        working-directory: vectors/frozen/v1.0
         run: sha256sum -c --strict SHA256SUMS
 
-      - name: Frozen candidate file set and case count
+      - name: Frozen set file set and case count
         run: python tools/check_frozen.py
 
-      - name: Frozen candidate vectors
-        run: hyphaweave-verify vectors vectors/frozen/v0.1-candidate
+      - name: Frozen set vectors
+        run: hyphaweave-verify vectors vectors/frozen/v1.0
 
       - name: Schema self-check
         run: python tools/check_schemas.py
@@ -113,7 +113,7 @@ jobs:
       - name: Rust verifier over the conformance vectors
         run: |
           cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
-          cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v0.1-candidate
+          cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v1.0
 
       - name: Install supply-chain tools
         uses: taiki-e/install-action@v2
