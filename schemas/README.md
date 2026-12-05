@@ -10,8 +10,8 @@ reference resolution, container consistency, ...) is listed in
 [What JSON Schema does not enforce](#what-json-schema-does-not-enforce) and belongs
 to the reference verifier.
 
-Status: H0 draft (revision 1). `weave-record/1` v0.1 has not yet been accepted by the
-J1/J2 round-trip tests.
+Status: version 1.0 (revision 1). `weave-record/1` passed the J1 (2026-11-25) and J2
+(2026-12-05) round-trip acceptance tests.
 
 ## What is registered
 
@@ -181,7 +181,7 @@ vectors.
    `manifest.records[].id`/`kind` equal to the listed `records/<digest>.json`,
    `manifest.blobs` sorted by digest with unique digests, `weave.grant`'s
    `grant.revocation` with unique ed25519 key ids, and manifest `timestamps` sorted
-   by path with unique paths plus the single acyclic renewal chain (exactly one
+   by path with unique paths and unique digests plus the single acyclic renewal chain (exactly one
    `renews=null` head, every `renews` path listed, no receipt renewed twice).
    Everything else is verifier territory.
 5. **Cross-field equality, derivation and lifecycle.** `actor.key == body.key` and
@@ -254,4 +254,6 @@ vectors.
     list matches `manifest.level`, the RFC 3161 archive (status, imprint including
     the renewed-bytes construction, CMS/ESS/EKU/certificate checks) and trust-anchor
     handling are verifier rules; the schema only constrains each entry
-    (`digest`, `path`, `renews`) and the chain structure described above.
+    (`digest`, `path`, `renews`) and the chain structure described above; whether the
+    receipt number increases along the chain (§12.4) is a verifier rule
+    (`E_TS_RENEWAL`).
