@@ -58,9 +58,9 @@ python tools/gen_vectors_extra.py --check
 python tools/gen_index.py --check
 python -m pytest verifiers/python/tests -q
 hyphaweave-verify vectors vectors
-( cd vectors/frozen/v0.1-candidate && sha256sum -c --strict SHA256SUMS )
+( cd vectors/frozen/v1.0 && sha256sum -c --strict SHA256SUMS )
 python tools/check_frozen.py
-hyphaweave-verify vectors vectors/frozen/v0.1-candidate
+hyphaweave-verify vectors vectors/frozen/v1.0
 python tools/check_schemas.py
 python tools/check_external.py
 python tools/anti_verification.py
@@ -109,9 +109,9 @@ passed, so run the commands locally as well.
 - **Specification examples are tested.** Complete JSON examples in `spec/` are
   validated by `tools/check_spec_examples.py`; a change to an example must leave
   that gate green.
-- **Old versions are never abandoned.** `vectors/frozen/v0.1-candidate/` is the
-  candidate regression set: once v0.1 is accepted by J1/J2 it is frozen and its inputs
-  and expected conclusions must never change. New vectors go elsewhere.
+- **Old versions are never abandoned.** `vectors/frozen/v1.0/` is the frozen
+  regression set: `weave-record/1` was accepted by J1/J2, so its inputs and expected
+  conclusions must never change. New vectors go elsewhere.
 - **Do not name third-party products or AI services in repository text.** Keep
   user-visible text focused on the format and the project.
 

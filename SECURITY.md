@@ -5,12 +5,11 @@
 
 ## Status of this repository
 
-Hyphaweave is at milestone **H0 revision 3** (decisions 2026-11-10 #34,
-2026-11-10 #42 and 2026-11-11 #2): a draft specification
-(`weave-record/1` v0.1), JSON Schemas, conformance
-vectors and one Python reference verifier. The repository is **public**, but the
-format is **not stable** and the project is not yet accepted (J1/J2), and nothing
-here runs as a network service. There is no warranty (see `LICENSING.md`).
+Hyphaweave publishes `weave-record/1` **version 1.0** (decisions 2026-12-05 #2 and
+2026-12-06 #1): the specification, JSON Schemas, conformance vectors, the Python
+reference verifier and the independent Rust verifier. The format passed the J1/J2
+acceptance round trips; the repository is **public**, and nothing here runs as a
+network service. There is no warranty (see `LICENSING.md`).
 
 ## Reporting a vulnerability
 

@@ -6,6 +6,83 @@
 All notable changes to this repository are recorded here. The format is a
 draft and may be replaced before the first public release.
 
+## v1.0.0: `weave-record/1` version 1.0 — 2026-12-06
+
+Decisions 2026-12-05 #2 (version 1.0 is declared after the J1 and J2 acceptance round
+trips; not published on PyPI), 2026-12-06 #1 (the seven PROVISIONAL items settled as
+recommended, the rulings open to reversal ratified, the container context settled, the
+candidate frozen set made final) and 2026-12-06 #2 (the plan of this round). The V1 round
+adds no error code and is folded into registry revision 9 (§0.3); `report_version` stays
+`"1"`. No expectation of the 897 existing main vectors or of the 202 frozen vectors
+changes; 37 main vectors change only their informative `notes` (the words that invited a
+reversal are gone), and 38 main vectors are added (935 main vectors).
+
+### Status
+
+- `weave-record/1` is at **version 1.0 (stable)**: J1 passed on 2026-11-25 and J2 on
+  2026-12-05, and the reference Python verifier and the independent Rust verifier report
+  byte-identical results on every vector (the gate-3 allow list stays empty).
+- The candidate regression set `vectors/frozen/v0.1-candidate/` is renamed
+  `vectors/frozen/v1.0/` and is **frozen** (V1/F): its 202 cases are byte-identical to the
+  candidate; only the `FROZEN.md` header (status, formal freeze date 2026-12-06) and its
+  line in `SHA256SUMS` change.
+- Both verifier packages are version **1.0.0** (the Python classifier is
+  "Production/Stable"); the container report of the Python verifier now takes its
+  `verifier.version` from the package version. Both are installed from this repository.
+
+### Wire-visible changes and settled rules (Appendix A.2, V1/P)
+
+- **P6, renewal chain (§11.3, §12.2, §12.4, §14.6).** The `renews` links alone define the
+  chain order; the receipt number strictly increases along the chain, compared as an
+  integer of any size (`E_TS_RENEWAL` otherwise); a repeated `path` or `digest` and a
+  `renews` value outside the path grammar are `E_MANIFEST_SCHEMA`. The report lists
+  `container.timestamps[]` in chain order when the file checks and check 14 pass, and in
+  array order otherwise. The Rust verifier now verifies and reports in chain order (it
+  used the array order, which differs as soon as receipt numbers have different numbers
+  of digits); the reference verifier now rejects a repeated `digest` anywhere in the array
+  and compares receipt numbers without converting them to integers. 15 integrity-level
+  vectors are added.
+- **P4 (§5.5.4, §6.4).** A rotation successor that may revoke a grant is any key reachable
+  through 1 to 8 valid explicit rotations; exploration order, cycles and the claimed times
+  of the rotations do not change the set. **P5 (§5.5.2)** the chain-code precedence,
+  **P9 (§5.5.2)** the exact `scope` comparison and **P12 (§5.5, §5.5.2)** the actor classes
+  of delegated granters are normative as written; the text of §5.5 and the `weave.grant`
+  kind page that said otherwise is corrected. 17 grant vectors are added. **P7 (§11.4,
+  §14.6, §14.8)** the `vectors` target layout stays implementation-defined, and a run that
+  meets a case it cannot run, or an empty suite, never exits `0`; both verifiers stop with
+  exit `2`. **P11 (§14.10, Appendix E)** the example markers are an editorial tooling
+  convention.
+- **V1/H, the context of a container (§0.2).** The container's records of the
+  verification context are the files `records/<64 lowercase hex>.json` within
+  `MAX_RECORD_BYTES` that parse as a JSON object in the canonical file form, listed or not;
+  both verifiers already behaved so. 5 container vectors pin it.
+- **Ratification (V1/R).** Every ruling marked decided by principle, open to reversal or
+  one the founder could overturn is ratified as written; the markers that invited a
+  reversal are removed from the specification, the registry and `docs/open-questions.md`.
+
+### Verifiers and tooling
+
+- Reference verifier: a JSON number of more than 16 digits is now `E_JSON_NUMBER_RANGE`
+  before any integer conversion (a numeral of more than 4 300 digits used to end the run
+  with a traceback); `jcs/integer-beyond-4300-digits` pins it. The `vectors` target checks
+  each `expected.json` before it runs the case (`vectors/README.md`, "Runner checks").
+- Rust verifier: the renewal chain in chain order (`ChainEvidence.order`), the digest and
+  `renews` grammar checks of §11.3, and the `vectors` target refuses an empty suite, an
+  `args` member that is not an array and an empty required string.
+- `tools/check_schemas.py` checks that the `timestamps` digests are unique;
+  `tools/check_frozen.py` requires `Status: FROZEN`; `tools/byte_flip_gate.py` and the
+  Python smoke test fail when the frozen set is missing instead of skipping it;
+  `tools/gen_vectors_extra.py --freeze` refuses to write into a frozen directory; four
+  source ablations cover the new checks.
+
+### For adopters
+
+- A dependency that pins version `0.1.0` of either verifier package must move to `1.0.0`,
+  and a test that compares `verifier.version` sees `1.0.0`.
+- The main corpus grows from 897 to 935 cases (container targets from 685 to 722); a test
+  that pins a count of main vectors must be updated.
+- A copy of the frozen set should follow the new path `vectors/frozen/v1.0/`.
+
 ## B6: curve25519-dalek 4.1.3 to 5.1.0 — 2026-12-02 — DRAFT, UNRELEASED
 
 Decision 2026-11-30 #6 (RUSTSEC-2026-0620 gets its own upgrade slice; no advisory ignore is
