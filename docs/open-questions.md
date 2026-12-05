@@ -634,7 +634,7 @@ repository is public now), the CLA v1.0 review and signing channel (decisions
 2026-11-10 #27/#28, see `CLA.md` and `CONTRIBUTING.md`), and the licensing split
 (decision K2 plus 2026-11-10 #20, see `LICENSING.md`).
 
-## 3. Remaining PROVISIONAL implementation-shape choices
+## 3. Implementation-shape choices settled before version 1.0
 
 Decision **2026-11-10 #42** resolved P1 and P2. Root selection no longer uses
 claimed time, so there is no deterministic root ordering to choose and no
