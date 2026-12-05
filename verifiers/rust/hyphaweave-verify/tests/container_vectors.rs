@@ -17,7 +17,7 @@
 //! - `records` as per-id subset matches (`verdict`/`errors` when present).
 //!
 //! Paths are resolved relative to `env!("CARGO_MANIFEST_DIR")`. The frozen
-//! candidate corpus is a separate run (`frozen_container_corpus`) because the
+//! v1.0 corpus is a separate run (`frozen_container_corpus`) because the
 //! published vector corpus excludes `frozen/` from its own catalog.
 
 use std::collections::BTreeSet;
@@ -483,22 +483,22 @@ fn container_corpus() {
     run_corpus(&vectors_root(), false, "container vectors");
 }
 
-/// The frozen candidate regression set (`vectors/frozen/v0.1-candidate`).
+/// The frozen v1.0 regression set (`vectors/frozen/v1.0`).
 #[test]
 fn frozen_container_corpus() {
     run_corpus(
-        &vectors_root().join("frozen/v0.1-candidate"),
+        &vectors_root().join("frozen/v1.0"),
         true,
         "frozen container vectors",
     );
 }
 
-/// The candidate regression set copies the published corpus, so both must
+/// The frozen set copies the published corpus, so both must
 /// agree on every container-target case.
 #[test]
 fn frozen_matches_published() {
     let published = discover_corpus(&vectors_root(), false);
-    let frozen = discover_corpus(&vectors_root().join("frozen/v0.1-candidate"), true);
+    let frozen = discover_corpus(&vectors_root().join("frozen/v1.0"), true);
     let published_ids: BTreeSet<&str> = published
         .iter()
         .filter(|case| case.target == "container")

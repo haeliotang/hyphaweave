@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "hyphaweave-verify"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "curve25519-dalek",
  "hyphaweave-verify",
@@ -311,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "hyphaweave-verify-rs"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hyphaweave-verify",
 ]

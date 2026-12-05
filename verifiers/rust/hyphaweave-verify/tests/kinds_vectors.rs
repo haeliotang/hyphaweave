@@ -80,7 +80,7 @@ fn vectors_root() -> PathBuf {
 
 /// Collects every `<category>/<case>` directory that carries an
 /// `expected.json`, in sorted order. The `external/` cross-check data, the
-/// `keys/` keyset and the frozen-candidate copies are not case directories.
+/// `keys/` keyset and the frozen-set copies are not case directories.
 fn collect_cases() -> Vec<PathBuf> {
     let root = vectors_root();
     let mut categories: Vec<PathBuf> = fs::read_dir(&root)

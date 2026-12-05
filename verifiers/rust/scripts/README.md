@@ -37,7 +37,7 @@ Run the gate:
 # main vector set (default)
 ./.venv/bin/python verifiers/rust/scripts/compare_reports.py
 
-# main set plus the v0.1 candidate regression set
+# main set plus the v1.0 frozen regression set
 ./.venv/bin/python verifiers/rust/scripts/compare_reports.py --include-frozen
 
 # one case while triaging a difference
@@ -53,7 +53,7 @@ Useful options: `--vectors DIR` (repeatable; default `vectors/`), `--case ID`
 `expected.json` `id`. The main corpus uses that id unchanged
 (`sig/unknown-alg`); a different set whose ids repeat the main corpus (such as
 `--include-frozen`, which compares a copy of the same cases) is prefixed with the
-set name (`v0.1-candidate/sig/unknown-alg`) so allow-list entries and `--case`
+set name (`v1.0/sig/unknown-alg`) so allow-list entries and `--case`
 selections are unambiguous. `--case` accepts either spelling.
 
 Each difference is printed with the script's vector basis (which report
@@ -67,7 +67,7 @@ classifications an allow-list entry may carry are:
   (cited in the entry's `reason`) pins an answer outside the vector
   conclusions that the Rust report follows;
 - `spec-ambiguous` — the specification does not give one answer for the
-  differing fields (for example a PROVISIONAL report field shape).
+  differing fields (for example an implementation-defined report field shape).
 
 Exit code `0` means every report byte was identical after the identity
 normalization, or every difference is listed in

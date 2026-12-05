@@ -33,7 +33,7 @@
 //! Only the cryptographic primitives are rented: SHA-2 from `sha2`, RSA
 //! PKCS#1 v1.5 from `rsa`, ECDSA P-256/P-384 from `p256`/`p384`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256, Sha384, Sha512};
 
@@ -133,6 +133,10 @@ pub struct AttestationTimestamp {
 pub struct ChainEvidence {
     /// One outcome per `timestamps[]` entry, in attestation order.
     pub receipts: Vec<ReceiptOutcome>,
+    /// The report order of the receipts (§12.4): positions in the attestation
+    /// array, in chain order from the head when the file checks and check 14
+    /// passed, otherwise in array order.
+    pub order: Vec<usize>,
     /// `E_TS_RENEWAL` when the chain shape (check 14) failed.
     pub chain_error: Option<Code>,
     /// True only when every receipt is verified, trusted and usable.
@@ -162,6 +166,7 @@ impl ChainEvidence {
     pub fn none() -> Self {
         Self {
             receipts: Vec::new(),
+            order: Vec::new(),
             chain_error: None,
             anchor_verified: false,
             none_listed: false,
@@ -254,6 +259,7 @@ pub fn verify_chain(
         };
         file_errors.push(error);
     }
+    let array_order: Vec<usize> = (0..entries.len()).collect();
     if file_errors.iter().any(Option::is_some) {
         return ChainEvidence {
             receipts: file_errors
@@ -265,79 +271,129 @@ pub fn verify_chain(
                     error,
                 })
                 .collect(),
+            order: array_order,
             chain_error: None,
             anchor_verified: false,
             none_listed: false,
         };
     }
-    // (2) Chain shape (check 14), from the array alone.
-    if let Some(code) = renewal_chain_error(entries) {
-        return ChainEvidence {
-            receipts: entries
-                .iter()
-                .map(|_| ReceiptOutcome {
-                    state: ReceiptState::Invalid,
-                    gen_time: None,
-                    accuracy_us: None,
-                    error: None,
-                })
-                .collect(),
-            chain_error: Some(code),
-            anchor_verified: false,
-            none_listed: false,
-        };
-    }
-    // (3) Per receipt, in chain order (check 14 pinned the attestation order
-    // to the chain order).
-    let mut receipts = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().enumerate() {
+    // (2) Chain shape (check 14): the chain order comes from the `renews`
+    // links alone, never from the array order (§12.4).
+    let order = match renewal_chain_order(entries) {
+        Ok(order) => order,
+        Err(code) => {
+            return ChainEvidence {
+                receipts: entries
+                    .iter()
+                    .map(|_| ReceiptOutcome {
+                        state: ReceiptState::Invalid,
+                        gen_time: None,
+                        accuracy_us: None,
+                        error: None,
+                    })
+                    .collect(),
+                order: array_order,
+                chain_error: Some(code),
+                anchor_verified: false,
+                none_listed: false,
+            };
+        }
+    };
+    // (3) Per receipt, in chain order; each outcome is stored at the
+    // receipt's position in the attestation array.
+    let mut outcomes: Vec<Option<ReceiptOutcome>> = vec![None; entries.len()];
+    for (step, &position) in order.iter().enumerate() {
         let bytes = files
-            .get(&entry.path)
+            .get(&entries[position].path)
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let imprint = if index == 0 {
+        let imprint = if step == 0 {
             *manifest_digest
         } else {
             let previous = files
-                .get(&entries[index - 1].path)
+                .get(&entries[order[step - 1]].path)
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             digest::sha256_concat(&[previous, manifest_digest.as_slice()])
         };
-        receipts.push(verify_receipt(bytes, &imprint, trust_anchors));
+        outcomes[position] = Some(verify_receipt(bytes, &imprint, trust_anchors));
     }
+    let receipts: Vec<ReceiptOutcome> = outcomes
+        .into_iter()
+        .map(|outcome| {
+            outcome.unwrap_or(ReceiptOutcome {
+                state: ReceiptState::Invalid,
+                gen_time: None,
+                accuracy_us: None,
+                error: None,
+            })
+        })
+        .collect();
     let anchor_verified = receipts
         .iter()
         .all(|receipt| receipt.state == ReceiptState::Verified);
     ChainEvidence {
         receipts,
+        order,
         chain_error: None,
         anchor_verified,
         none_listed: false,
     }
 }
 
-/// Check 14: exactly one renewal chain, listed in chain order, one head, each
-/// later entry renewing the immediately preceding receipt, no duplicate paths
-/// or digests.
-fn renewal_chain_error(entries: &[AttestationTimestamp]) -> Option<Code> {
-    let mut paths = BTreeSet::new();
-    let mut digests = BTreeSet::new();
-    for entry in entries {
-        if !paths.insert(entry.path.as_str()) || !digests.insert(entry.digest.as_str()) {
-            return Some(e::TS_RENEWAL);
+/// Check 14 (§12.2, §12.4): the attestation positions in chain order, or
+/// `E_TS_RENEWAL`.
+///
+/// The walk starts at the first receipt whose `renews` is null and follows,
+/// from each receipt, the first receipt that renews it, for at most `n`
+/// steps. The chain is single and complete exactly when the walk visits every
+/// listed receipt once: a second head, a fork, a cycle, a `renews` that names
+/// an unlisted receipt or a head that renews itself all leave a receipt
+/// unvisited. Along the chain the receipt number strictly increases, compared
+/// as (number of digits, digits) since the number has no leading zero, so
+/// numbers of any size compare without conversion.
+fn renewal_chain_order(entries: &[AttestationTimestamp]) -> Result<Vec<usize>, Code> {
+    let count = entries.len();
+    let mut order = Vec::with_capacity(count);
+    let mut visited = vec![false; count];
+    let mut current = entries.iter().position(|entry| entry.renews.is_none());
+    while let Some(position) = current {
+        if visited[position] || order.len() == count {
+            break;
         }
+        visited[position] = true;
+        order.push(position);
+        let path = entries[position].path.as_str();
+        current = entries
+            .iter()
+            .position(|entry| entry.renews.as_deref() == Some(path));
     }
-    if entries.first().is_some_and(|first| first.renews.is_some()) {
-        return Some(e::TS_RENEWAL);
+    if order.len() != count || visited.iter().any(|seen| !seen) {
+        return Err(e::TS_RENEWAL);
     }
-    for index in 1..entries.len() {
-        match entries[index].renews.as_deref() {
-            Some(previous) if previous == entries[index - 1].path => {}
-            _ => return Some(e::TS_RENEWAL),
+    let increases = order.windows(2).all(|pair| {
+        receipt_number_key(&entries[pair[0]].path) < receipt_number_key(&entries[pair[1]].path)
+    });
+    if increases {
+        Ok(order)
+    } else {
+        Err(e::TS_RENEWAL)
+    }
+}
+
+/// Sort key of the receipt number `n` of `signatures/timestamp-<n>.tsr`:
+/// (number of digits, digits). A path outside the grammar (reachable only
+/// when a test hook skips `E_MANIFEST_SCHEMA`) sorts after every number.
+fn receipt_number_key(path: &str) -> (usize, &str) {
+    match path
+        .strip_prefix("signatures/timestamp-")
+        .and_then(|rest| rest.strip_suffix(".tsr"))
+    {
+        Some(number) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => {
+            (number.len(), number)
         }
+        _ => (usize::MAX, ""),
     }
-    None
 }
 
 // --------------------------------------------------------------------------
@@ -1874,6 +1930,49 @@ mod tests {
         );
     }
 
+    fn chain_entry(number: &str, renews: Option<&str>) -> AttestationTimestamp {
+        AttestationTimestamp {
+            digest: format!("sha256:{:0>64}", number.len()),
+            path: format!("signatures/timestamp-{number}.tsr"),
+            renews: renews.map(|other| format!("signatures/timestamp-{other}.tsr")),
+        }
+    }
+
+    /// §12.4 [P6]: the chain order comes from `renews`; the number strictly
+    /// increases along it, compared as (digit count, digits).
+    #[test]
+    fn renewal_chain_order_follows_renews() {
+        let array = [chain_entry("10", Some("2")), chain_entry("2", None)];
+        assert_eq!(renewal_chain_order(&array), Ok(vec![1, 0]));
+        let decreasing = [chain_entry("10", None), chain_entry("2", Some("10"))];
+        assert_eq!(renewal_chain_order(&decreasing), Err(e::TS_RENEWAL));
+        let three = [
+            chain_entry("1", None),
+            chain_entry("10", Some("2")),
+            chain_entry("2", Some("1")),
+        ];
+        assert_eq!(renewal_chain_order(&three), Ok(vec![0, 2, 1]));
+        let big = "1".repeat(4301);
+        let beyond = [chain_entry("1", None), chain_entry(&big, Some("1"))];
+        assert_eq!(renewal_chain_order(&beyond), Ok(vec![0, 1]));
+    }
+
+    /// The walk is bounded by the number of receipts, so the function stays
+    /// total when a test hook lets a repeated `path` through (§14.7).
+    #[test]
+    fn renewal_chain_order_is_total_on_repeated_paths() {
+        let repeated = [chain_entry("1", None), chain_entry("1", Some("1"))];
+        assert_eq!(renewal_chain_order(&repeated), Err(e::TS_RENEWAL));
+        let looping = [
+            chain_entry("1", None),
+            chain_entry("2", Some("1")),
+            chain_entry("2", Some("2")),
+        ];
+        assert_eq!(renewal_chain_order(&looping), Err(e::TS_RENEWAL));
+        let no_head = [chain_entry("1", Some("1")), chain_entry("1", Some("1"))];
+        assert_eq!(renewal_chain_order(&no_head), Err(e::TS_RENEWAL));
+    }
+
     #[test]
     fn rescue_rule_is_strict_and_checked() {
         let receipt = |state, gen_ms: i64, accuracy_us: Option<i64>| ReceiptOutcome {
@@ -1884,6 +1983,7 @@ mod tests {
         };
         let evidence = |receipts| ChainEvidence {
             receipts,
+            order: Vec::new(),
             chain_error: None,
             anchor_verified: false,
             none_listed: false,

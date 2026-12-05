@@ -36,8 +36,14 @@
 //!
 //! Discovery is `<category>/<case>/expected.json`, two directory levels below
 //! the given directory, in sorted relative-path order. That shape is the same
-//! for the main corpus and for `vectors/frozen/v0.1-candidate`, so the frozen
-//! set is a separate run, never a nested part of the main run.
+//! for the main corpus and for `vectors/frozen/v1.0`, so the frozen set is a
+//! separate run, never a nested part of the main run.
+//!
+//! A run never exits 0 when the suite holds no case or meets a case that it
+//! cannot run (§14.8 [P7], `vectors/README.md` Runner checks): an empty suite,
+//! an `expected.json` that cannot be read or parsed or fails the Runner
+//! checks, and an input or `args` path that cannot be read or is refused as an
+//! operator input are all usage errors (exit 2, no report).
 //!
 //! The returned report is path-free and deterministic. Its `input` identity
 //! (implementation-defined, §14.6/§14.10) is the SHA-256 and byte size of the sorted
@@ -67,6 +73,11 @@ use crate::{REPORT_VERSION, SPEC, VERIFIER_NAME, VERIFIER_VERSION};
 /// when a case's `expected.json` is malformed.
 pub fn verify_vectors(directory: &Path, options: &VerifyOptions) -> Result<Report, UsageError> {
     let cases = discover_cases(directory)?;
+    if cases.is_empty() {
+        return Err(UsageError(
+            "no expected.json files found in the vector suite".to_owned(),
+        ));
+    }
     let mut keyset_cache: Option<PathBuf> = None;
     let mut case_reports: Vec<VectorCaseReport> = Vec::with_capacity(cases.len());
     let mut case_ids: Vec<String> = Vec::with_capacity(cases.len());
@@ -272,8 +283,15 @@ fn case_options(
     keyset_cache: &mut Option<PathBuf>,
 ) -> Result<VerifyOptions, UsageError> {
     let mut options = base.clone();
-    let Some(args) = expected.get_array("args") else {
-        return Ok(options);
+    let args = match expected.get("args") {
+        None | Some(Value::Null) => return Ok(options),
+        Some(Value::Array(args)) => args,
+        Some(_) => {
+            return Err(expectation_error(
+                directory,
+                "expected.json: \"args\" must be an array of strings",
+            ));
+        }
     };
     let mut index = 0;
     while index < args.len() {
@@ -362,12 +380,15 @@ fn required_string<'a>(
     expected: &'a Object,
     name: &str,
 ) -> Result<&'a str, UsageError> {
-    expected.get_str(name).ok_or_else(|| {
-        expectation_error(
-            directory,
-            format!("expected.json: missing or non-string \"{name}\""),
-        )
-    })
+    expected
+        .get_str(name)
+        .filter(|text| !text.is_empty())
+        .ok_or_else(|| {
+            expectation_error(
+                directory,
+                format!("expected.json: missing, empty or non-string \"{name}\""),
+            )
+        })
 }
 
 fn optional_string(
@@ -859,8 +880,8 @@ mod tests {
     }
 
     /// The committed corpus discovers exactly the two documented sets, and
-    /// `@keyset` resolves for both (from inside the frozen candidate directory
-    /// it must find the enclosing corpus keyset).
+    /// `@keyset` resolves for both (from inside the frozen set directory it
+    /// must find the enclosing corpus keyset).
     #[test]
     fn discovers_the_committed_corpus_and_resolves_the_keyset() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vectors");
@@ -871,7 +892,7 @@ mod tests {
         let indexed = index.get_i64("case_count").expect("case_count");
         let cases = discover_cases(&root).expect("main corpus discovery");
         assert_eq!(cases.len() as i64, indexed);
-        let frozen = root.join("frozen/v0.1-candidate");
+        let frozen = root.join("frozen/v1.0");
         let frozen_count: usize = fs::read_to_string(frozen.join("FROZEN_CASE_COUNT"))
             .expect("FROZEN_CASE_COUNT")
             .trim()
@@ -943,5 +964,63 @@ mod tests {
         .expect("case options");
         assert!(options.keyset.is_empty());
         assert!(keyset_cache.is_none());
+    }
+
+    /// §14.8 [P7]: `args` that is neither absent, `null` nor an array is a
+    /// usage error, not an empty argument list.
+    #[test]
+    fn args_that_is_not_an_array_is_a_usage_error() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vectors");
+        let case = root.join("jcs/canonical-tricky");
+        for (args, accepted) in [
+            ("\"--json\"", false),
+            ("{}", false),
+            ("1", false),
+            ("null", true),
+            ("[]", true),
+        ] {
+            let text = format!("{{\"args\":{args}}}");
+            let expected = json::parse_object(text.as_bytes()).expect("args object parses");
+            let result = case_options(&case, &expected, &root, &VerifyOptions::new(), &mut None);
+            assert_eq!(result.is_ok(), accepted, "args {args}");
+        }
+    }
+
+    /// §14.8 [P7]: `id`, `target`, `input` and `verdict` must be non-empty.
+    #[test]
+    fn empty_required_strings_are_a_usage_error() {
+        let base = "{\"errors\":[],\"id\":\"a/b\",\"input\":\"record.json\",\"target\":\"record\",\"verdict\":\"valid\"}";
+        let directory = Path::new("a/b");
+        let parsed = json::parse_object(base.as_bytes()).expect("base parses");
+        assert!(CaseExpectation::parse(directory, &parsed).is_ok());
+        for member in ["id", "target", "input", "verdict"] {
+            let text = base.replacen(
+                &format!("\"{member}\":\""),
+                &format!("\"{member}\":\"\",\"x{member}\":\""),
+                1,
+            );
+            let expected = json::parse_object(text.as_bytes()).expect("variant parses");
+            assert!(
+                CaseExpectation::parse(directory, &expected).is_err(),
+                "empty {member} must be refused"
+            );
+        }
+    }
+
+    /// §14.8 [P7]: a suite with no case never exits 0.
+    #[test]
+    fn empty_suite_is_a_usage_error() {
+        let target =
+            std::env::temp_dir().join(format!("hyphaweave-empty-suite-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&target);
+        fs::create_dir_all(target.join("category")).expect("create the empty suite");
+        let error = verify_vectors(&target, &VerifyOptions::new())
+            .expect_err("an empty suite is a usage error");
+        assert!(
+            error.0.contains("no expected.json files found"),
+            "{}",
+            error.0
+        );
+        fs::remove_dir_all(&target).expect("remove the empty suite");
     }
 }
