@@ -14,7 +14,7 @@ candidate frozen set made final) and 2026-12-06 #2 (the plan of this round). The
 adds no error code and is folded into registry revision 9 (§0.3); `report_version` stays
 `"1"`. No expectation of the 897 existing main vectors or of the 202 frozen vectors
 changes; 37 main vectors change only their informative `notes` (the words that invited a
-reversal are gone), and 38 main vectors are added (935 main vectors).
+reversal are gone), and 42 main vectors are added (939 main vectors).
 
 ### Status
 
@@ -39,14 +39,14 @@ reversal are gone), and 38 main vectors are added (935 main vectors).
   array order otherwise. The Rust verifier now verifies and reports in chain order (it
   used the array order, which differs as soon as receipt numbers have different numbers
   of digits); the reference verifier now rejects a repeated `digest` anywhere in the array
-  and compares receipt numbers without converting them to integers. 15 integrity-level
+  and compares receipt numbers without converting them to integers. 16 integrity-level
   vectors are added.
 - **P4 (§5.5.4, §6.4).** A rotation successor that may revoke a grant is any key reachable
   through 1 to 8 valid explicit rotations; exploration order, cycles and the claimed times
   of the rotations do not change the set. **P5 (§5.5.2)** the chain-code precedence,
   **P9 (§5.5.2)** the exact `scope` comparison and **P12 (§5.5, §5.5.2)** the actor classes
   of delegated granters are normative as written; the text of §5.5 and the `weave.grant`
-  kind page that said otherwise is corrected. 17 grant vectors are added. **P7 (§11.4,
+  kind page that said otherwise is corrected. 18 grant vectors are added. **P7 (§11.4,
   §14.6, §14.8)** the `vectors` target layout stays implementation-defined, and a run that
   meets a case it cannot run, or an empty suite, never exits `0`; both verifiers stop with
   exit `2`. **P11 (§14.10, Appendix E)** the example markers are an editorial tooling
@@ -54,7 +54,7 @@ reversal are gone), and 38 main vectors are added (935 main vectors).
 - **V1/H, the context of a container (§0.2).** The container's records of the
   verification context are the files `records/<64 lowercase hex>.json` within
   `MAX_RECORD_BYTES` that parse as a JSON object in the canonical file form, listed or not;
-  both verifiers already behaved so. 5 container vectors pin it.
+  both verifiers already behaved so. 7 container vectors pin it.
 - **Ratification (V1/R).** Every ruling marked decided by principle, open to reversal or
   one the founder could overturn is ratified as written; the markers that invited a
   reversal are removed from the specification, the registry and `docs/open-questions.md`.
@@ -64,21 +64,24 @@ reversal are gone), and 38 main vectors are added (935 main vectors).
 - Reference verifier: a JSON number of more than 16 digits is now `E_JSON_NUMBER_RANGE`
   before any integer conversion (a numeral of more than 4 300 digits used to end the run
   with a traceback); `jcs/integer-beyond-4300-digits` pins it. The `vectors` target checks
-  each `expected.json` before it runs the case (`vectors/README.md`, "Runner checks").
+  each `expected.json` before it runs the case (`vectors/README.md`, "Runner checks"),
+  including that the `errors` member of a `records` entry is an array of strings (such a
+  member used to end the run with a traceback).
 - Rust verifier: the renewal chain in chain order (`ChainEvidence.order`), the digest and
   `renews` grammar checks of §11.3, and the `vectors` target refuses an empty suite, an
-  `args` member that is not an array and an empty required string.
+  `args` member that is not an array, an empty required string and a `records` entry
+  whose `errors` member is not an array of strings.
 - `tools/check_schemas.py` checks that the `timestamps` digests are unique;
   `tools/check_frozen.py` requires `Status: FROZEN`; `tools/byte_flip_gate.py` and the
   Python smoke test fail when the frozen set is missing instead of skipping it;
-  `tools/gen_vectors_extra.py --freeze` refuses to write into a frozen directory; four
+  `tools/gen_vectors_extra.py --freeze` refuses to write into a frozen directory; five
   source ablations cover the new checks.
 
 ### For adopters
 
 - A dependency that pins version `0.1.0` of either verifier package must move to `1.0.0`,
   and a test that compares `verifier.version` sees `1.0.0`.
-- The main corpus grows from 897 to 935 cases (container targets from 685 to 722); a test
+- The main corpus grows from 897 to 939 cases (container targets from 685 to 726); a test
   that pins a count of main vectors must be updated.
 - A copy of the frozen set should follow the new path `vectors/frozen/v1.0/`.
 
