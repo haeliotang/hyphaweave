@@ -107,6 +107,19 @@ def test_control_suite_exits_zero(tmp_path: pathlib.Path) -> None:
         pytest.param(_broken(args=["--keys"]), id="args-option-without-value"),
         pytest.param(_broken(args=["--verbose"]), id="args-unknown-option"),
         pytest.param(_broken(records=[1]), id="records-entry-not-an-object"),
+        pytest.param(
+            _broken(records=[{"id": "x", "errors": 5}]), id="records-entry-errors-a-number"
+        ),
+        pytest.param(
+            _broken(records=[{"id": "x", "errors": [["x"]]}]), id="records-entry-errors-nested"
+        ),
+        pytest.param(
+            _broken(records=[{"id": "x", "errors": "E_SIG_REQUIRED"}]),
+            id="records-entry-errors-a-string",
+        ),
+        pytest.param(
+            _broken(records=[{"id": "x", "errors": None}]), id="records-entry-errors-null"
+        ),
         pytest.param(_broken(notices="N_NO_HUMAN_SIGNATURE"), id="notices-a-string"),
         pytest.param(_broken(expected_digest=1), id="expected-digest-not-a-string"),
         pytest.param(_broken(verdict=1.5), id="verdict-a-number"),

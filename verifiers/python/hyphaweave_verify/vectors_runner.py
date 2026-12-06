@@ -34,8 +34,12 @@ order mark, the §1.9 syntax rules including duplicate member names), checks
 its members, and opens the operator inputs its ``args`` name and the case
 input. A case that fails there cannot be run: the run stops with a usage error
 (exit code 2, no report), as it does when the suite holds no case. The
-verification phase then verifies the input; an exception raised while doing so
-is a defect of this implementation and is recorded as a mismatch of that case.
+verification phase then verifies the input and compares the conclusion. A
+:class:`WeaveError` or :class:`ValueError` raised while doing so is a defect of
+this implementation and is recorded as a mismatch of that case. A
+:class:`UsageError` or :class:`OSError` raised there still ends the run with a
+usage error (exit code 2, no report), and an exception of any other type is not
+caught: it ends the run with a traceback on stderr, no report and exit code 1.
 
 The runner is deterministic: cases are executed in sorted order and the result
 objects never contain absolute paths, the clock or environment values.
@@ -142,6 +146,12 @@ def _parse_expected(expected_bytes: bytes, case_dir: Path) -> dict[str, Any]:
             raise UsageError(
                 '%s: expected.json: "records" must be an array of objects' % (case_dir,)
             )
+        for item in records:
+            if "errors" in item and not _is_string_list(item["errors"]):
+                raise UsageError(
+                    '%s: expected.json: "errors" of a "records" entry must be an array '
+                    "of strings" % (case_dir,)
+                )
     return expected
 
 
@@ -602,8 +612,10 @@ def run_vectors(
         definition = _define_case(
             case_dir, expected, _find_suite_root(case_dir), default_tsa_trust
         )
-        # Verification phase: an exception is a defect of this implementation,
-        # recorded as a mismatch that names the case.
+        # Verification phase: a WeaveError or ValueError is a defect of this
+        # implementation, recorded as a mismatch that names the case. A
+        # UsageError or OSError leaves the run (exit 2); any other exception is
+        # not caught and ends the run with a traceback (exit 1, no report).
         try:
             result = _run_case(definition, active_skipper)
         except (WeaveError, ValueError) as error:
