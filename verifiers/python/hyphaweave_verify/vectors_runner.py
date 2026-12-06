@@ -28,6 +28,19 @@ Argument tokens follow the contract: ``@keyset`` is the suite's
 ``keys/keyset`` directory, ``@case`` is the case directory, anything else is a
 path relative to the case directory.
 
+A run has two phases per case (spec §14.8 [P7], ``vectors/README.md`` Runner
+checks). The definition phase reads ``expected.json`` (strict UTF-8, no byte
+order mark, the §1.9 syntax rules including duplicate member names), checks
+its members, and opens the operator inputs its ``args`` name and the case
+input. A case that fails there cannot be run: the run stops with a usage error
+(exit code 2, no report), as it does when the suite holds no case. The
+verification phase then verifies the input and compares the conclusion. A
+:class:`WeaveError` or :class:`ValueError` raised while doing so is a defect of
+this implementation and is recorded as a mismatch of that case. A
+:class:`UsageError` or :class:`OSError` raised there still ends the run with a
+usage error (exit code 2, no report), and an exception of any other type is not
+caught: it ends the run with a traceback on stderr, no report and exit code 1.
+
 The runner is deterministic: cases are executed in sorted order and the result
 objects never contain absolute paths, the clock or environment values.
 """
@@ -35,11 +48,13 @@ objects never contain absolute paths, the clock or environment values.
 from __future__ import annotations
 
 import hashlib
-import json
+import os
 from pathlib import Path
 from typing import Any
 
+from . import canonical
 from . import container as container_module
+from . import operator_input
 from . import report as report_module
 from . import verifier
 from .errors import CheckSkipper, UsageError, WeaveError
@@ -62,7 +77,7 @@ def _discover_cases(root: Path) -> list[Path]:
     """Discover cases in the documented ``<category>/<case-id>`` layout.
 
     Exactly two levels below the given root, so a source suite and a frozen
-    suite rooted at ``vectors/frozen/v0.1`` never overlap:
+    suite rooted at ``vectors/frozen/v1.0`` never overlap:
     ``root/<category>/<case-id>/expected.json``.
     """
     cases = [path.parent for path in root.glob("*/*/expected.json") if path.is_file()]
@@ -77,11 +92,67 @@ def _find_suite_root(case_dir: Path) -> Path | None:
     return None
 
 
-def _case_id(expected: dict[str, Any], case_dir: Path) -> str:
-    identifier = expected.get("id")
-    if isinstance(identifier, str) and identifier:
-        return identifier
-    return case_dir.name
+_REQUIRED_STRINGS = ("id", "target", "input", "verdict")
+_OPTIONAL_STRING_LISTS = ("notices", "limitations", "notices_absent", "expected_resolution")
+
+
+def _is_string_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _parse_expected(expected_bytes: bytes, case_dir: Path) -> dict[str, Any]:
+    """Definition phase: parse one ``expected.json`` and apply the Runner checks.
+
+    Every failure is a :class:`UsageError`: the case cannot be run (§14.8).
+    """
+    if expected_bytes.startswith(b"\xef\xbb\xbf"):
+        raise UsageError("%s: expected.json starts with a byte order mark" % case_dir)
+    try:
+        text = expected_bytes.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise UsageError("%s: expected.json is not UTF-8" % case_dir) from error
+    try:
+        expected = canonical.parse_text(text, require_object=True)
+    except WeaveError as error:
+        raise UsageError(
+            "%s: expected.json is not a JSON object (%s)" % (case_dir, error.code)
+        ) from error
+    for name in _REQUIRED_STRINGS:
+        value = expected.get(name)
+        if not isinstance(value, str) or not value:
+            raise UsageError(
+                '%s: expected.json: "%s" must be a non-empty string' % (case_dir, name)
+            )
+    if expected["target"] not in TARGETS:
+        raise UsageError(
+            '%s: expected.json: unsupported target "%s"' % (case_dir, expected["target"])
+        )
+    if not _is_string_list(expected.get("errors")):
+        raise UsageError(
+            '%s: expected.json: "errors" must be an array of strings' % (case_dir,)
+        )
+    for name in _OPTIONAL_STRING_LISTS:
+        if name in expected and not _is_string_list(expected[name]):
+            raise UsageError(
+                '%s: expected.json: "%s" must be an array of strings' % (case_dir, name)
+            )
+    if "expected_digest" in expected and not isinstance(expected["expected_digest"], str):
+        raise UsageError(
+            '%s: expected.json: "expected_digest" must be a string' % (case_dir,)
+        )
+    if "records" in expected:
+        records = expected["records"]
+        if not isinstance(records, list) or not all(isinstance(item, dict) for item in records):
+            raise UsageError(
+                '%s: expected.json: "records" must be an array of objects' % (case_dir,)
+            )
+        for item in records:
+            if "errors" in item and not _is_string_list(item["errors"]):
+                raise UsageError(
+                    '%s: expected.json: "errors" of a "records" entry must be an array '
+                    "of strings" % (case_dir,)
+                )
+    return expected
 
 
 # ---------------------------------------------------------------------------
@@ -119,32 +190,26 @@ def _parse_case_arguments(
     resolved = _CaseArguments()
     if arguments is None:
         return resolved
-    if not isinstance(arguments, list):
-        raise UsageError("expected.json args must be an array")
+    if not _is_string_list(arguments):
+        raise UsageError('%s: expected.json: "args" must be an array of strings' % case_dir)
     index = 0
     while index < len(arguments):
         token = arguments[index]
-        if token == "--keys":
+        if token in ("--keys", "--tsa-trust", "--previous"):
             if index + 1 >= len(arguments):
-                raise UsageError("--keys requires a value")
-            resolved.keys = _resolve_token(str(arguments[index + 1]), case_dir, suite_root)
+                raise UsageError("%s: %s needs a value" % (case_dir, token))
+            path = _resolve_token(arguments[index + 1], case_dir, suite_root)
+            if token == "--keys":
+                resolved.keys = path
+            elif token == "--tsa-trust":
+                resolved.tsa_trust = path
+            else:
+                resolved.previous = path
             index += 2
-        elif token == "--tsa-trust":
-            if index + 1 >= len(arguments):
-                raise UsageError("--tsa-trust requires a value")
-            resolved.tsa_trust = _resolve_token(
-                str(arguments[index + 1]), case_dir, suite_root
-            )
-            index += 2
-        elif token == "--previous":
-            if index + 1 >= len(arguments):
-                raise UsageError("--previous requires a value")
-            resolved.previous = _resolve_token(str(arguments[index + 1]), case_dir, suite_root)
-            index += 2
-        elif token in ("--json",):
+        elif token == "--json":
             index += 1
         else:
-            raise UsageError("unsupported vector case argument %r" % token)
+            raise UsageError('%s: unsupported args token "%s"' % (case_dir, token))
     return resolved
 
 
@@ -165,45 +230,102 @@ def _load_keyset(case_arguments: _CaseArguments) -> tuple[list[verifier.LoadedRe
     return loaded, views
 
 
-def _case_input_path(case_dir: Path, expected: dict[str, Any]) -> Path:
-    input_name = expected.get("input")
-    if not isinstance(input_name, str) or not input_name:
-        raise UsageError("expected.json input must be a non-empty string")
-    return case_dir / input_name
+class _CaseDefinition:
+    """A case that passed the definition phase, with its operator inputs open."""
+
+    __slots__ = (
+        "case_id",
+        "target",
+        "expected",
+        "input_path",
+        "record_bytes",
+        "keyset_loaded",
+        "keyset_views",
+        "tsa_trust",
+        "previous",
+    )
+
+    def __init__(self) -> None:
+        self.case_id = ""
+        self.target = ""
+        self.expected: dict[str, Any] = {}
+        self.input_path = Path()
+        self.record_bytes = b""
+        self.keyset_loaded: list[verifier.LoadedRecord] = []
+        self.keyset_views: list[verifier.RecordView] = []
+        self.tsa_trust: bytes | None = None
+        self.previous: Path | None = None
 
 
-def _run_case(
+def _open_case_input(definition: _CaseDefinition) -> None:
+    """§14.1 W4: the case input is read or opened before the case runs."""
+    path = definition.input_path
+    if definition.target == "record":
+        operator_input.path_kind(path, "input", allowed=(operator_input.FILE,))
+        try:
+            definition.record_bytes = path.read_bytes()
+        except OSError as error:
+            raise UsageError(
+                "input %s cannot be read: %s" % (path, error.strerror or error)
+            ) from error
+        return
+    kind = operator_input.path_kind(
+        path, "input", allowed=(operator_input.DIRECTORY, operator_input.FILE)
+    )
+    try:
+        if kind == operator_input.DIRECTORY:
+            with os.scandir(path) as listing:
+                next(iter(listing), None)
+        else:
+            with path.open("rb"):
+                pass
+    except OSError as error:
+        raise UsageError(
+            "input %s cannot be opened: %s" % (path, error.strerror or error)
+        ) from error
+
+
+def _define_case(
     case_dir: Path,
     expected: dict[str, Any],
     suite_root: Path | None,
     default_tsa_trust: bytes | None,
-    skipper: CheckSkipper,
-) -> dict[str, Any]:
-    target = expected.get("target")
-    if target not in TARGETS:
-        raise UsageError("expected.json target must be record or container")
+) -> _CaseDefinition:
+    """Definition phase after the Runner checks: resolve and open every input."""
+    definition = _CaseDefinition()
+    definition.case_id = expected["id"]
+    definition.target = expected["target"]
+    definition.expected = expected
     case_arguments = _parse_case_arguments(expected.get("args"), case_dir, suite_root)
-    keyset_loaded, keyset_views = _load_keyset(case_arguments)
-    tsa_trust = default_tsa_trust
+    definition.keyset_loaded, definition.keyset_views = _load_keyset(case_arguments)
+    definition.tsa_trust = default_tsa_trust
     if case_arguments.tsa_trust is not None:
-        tsa_trust = load_trust_anchor_file(case_arguments.tsa_trust)
-    input_path = _case_input_path(case_dir, expected)
+        definition.tsa_trust = load_trust_anchor_file(case_arguments.tsa_trust)
+    if case_arguments.previous is not None:
+        container_module._check_previous_path(case_arguments.previous)
+        definition.previous = case_arguments.previous
+    definition.input_path = case_dir / expected["input"]
+    _open_case_input(definition)
+    return definition
 
-    if target == "record":
-        actual = _run_record_case(input_path, keyset_loaded, skipper)
+
+def _run_case(definition: _CaseDefinition, skipper: CheckSkipper) -> dict[str, Any]:
+    """Verification phase: verify the input and compare the conclusion."""
+    if definition.target == "record":
+        actual = _run_record_case(definition.record_bytes, definition.keyset_loaded, skipper)
     else:
         verification = container_module.verify_container(
-            input_path,
-            keyset_records=keyset_loaded,
-            keyset_views=keyset_views,
-            tsa_trust=tsa_trust,
-            previous_container=case_arguments.previous,
+            definition.input_path,
+            keyset_records=definition.keyset_loaded,
+            keyset_views=definition.keyset_views,
+            tsa_trust=definition.tsa_trust,
+            previous_container=definition.previous,
             skipper=skipper,
         )
         actual = _actual_from_container_report(verification.report)
-    mismatches = _compare(expected, actual, target)
+    mismatches = _compare(definition.expected, actual, definition.target)
     return {
-        "id": _case_id(expected, case_dir),
+        "id": definition.case_id,
         "mismatches": mismatches,
         "ok": not mismatches,
         "verdict": actual["verdict"],
@@ -211,11 +333,10 @@ def _run_case(
 
 
 def _run_record_case(
-    input_path: Path,
+    raw: bytes,
     keyset_loaded: list[verifier.LoadedRecord],
     skipper: CheckSkipper,
 ) -> dict[str, Any]:
-    raw = input_path.read_bytes()
     input_identity = {
         "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
         "size": len(raw),
@@ -486,15 +607,20 @@ def run_vectors(
         input_hasher.update(b"\0")
         input_hasher.update(hashlib.sha256(expected_bytes).digest())
         input_size += len(expected_bytes)
+        # Definition phase: a UsageError or OSError leaves the run (exit 2).
+        expected = _parse_expected(expected_bytes, case_dir)
+        definition = _define_case(
+            case_dir, expected, _find_suite_root(case_dir), default_tsa_trust
+        )
+        # Verification phase: a WeaveError or ValueError is a defect of this
+        # implementation, recorded as a mismatch that names the case. A
+        # UsageError or OSError leaves the run (exit 2); any other exception is
+        # not caught and ends the run with a traceback (exit 1, no report).
         try:
-            expected = json.loads(expected_bytes.decode("utf-8"))
-            if not isinstance(expected, dict):
-                raise UsageError("expected.json must be an object")
-            suite_root = _find_suite_root(case_dir)
-            result = _run_case(case_dir, expected, suite_root, default_tsa_trust, active_skipper)
-        except (UsageError, OSError, ValueError) as error:
+            result = _run_case(definition, active_skipper)
+        except (WeaveError, ValueError) as error:
             result = {
-                "id": case_dir.name,
+                "id": definition.case_id,
                 "mismatches": ["case error: %s" % error],
                 "ok": False,
                 "verdict": None,

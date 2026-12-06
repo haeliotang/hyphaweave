@@ -352,7 +352,7 @@
     },
     "manifest_timestamp": {
       "title": "manifest timestamp entry",
-      "description": "One RFC 3161 timestamp receipt listed by signatures/manifest.sig.json. renews is null for the single chain head and otherwise names the preceding receipt in the re-stamping chain (the chain structure is enforced by tools/check_schemas.py; imprint and CMS verification belong to the verifier). Entries are sorted by path ascending with unique paths.",
+      "description": "One RFC 3161 timestamp receipt listed by signatures/manifest.sig.json. renews is null for the single chain head and otherwise names the preceding receipt in the re-stamping chain (the chain structure is enforced by tools/check_schemas.py; imprint and CMS verification belong to the verifier). Entries are sorted by path ascending with unique paths and unique digests; the chain order is defined by renews alone (specification §12.4).",
       "type": "object",
       "additionalProperties": false,
       "required": ["digest", "path", "renews"],

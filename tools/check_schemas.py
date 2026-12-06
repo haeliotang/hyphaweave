@@ -43,9 +43,9 @@ supplementary structural predicates for rules Draft 2020-12 cannot express:
   ed25519 key id and a 64-byte value, other algorithm names with the generic key
   id and generic 1-2048-byte base64url value);
 - ``weave.grant`` ``grant.revocation`` key lists with unique ed25519 key ids;
-- manifest attestation ``timestamps`` sorted by path ascending with unique paths
-  and one acyclic renewal chain (exactly one ``renews=null`` head, every
-  ``renews`` path listed, no receipt renewed twice);
+- manifest attestation ``timestamps`` sorted by path ascending with unique paths,
+  unique digests over the whole array, and one acyclic renewal chain (exactly one
+  ``renews=null`` head, every ``renews`` path listed, no receipt renewed twice);
 - the calendar validity (spec §2.8) of the TS members at the top level of the
   key-lifecycle and consent bodies (S2; the TS pattern cannot express it).
 
@@ -693,6 +693,13 @@ def attestation_supplement(doc: Any) -> list[str]:
                 )
             )
             problems.extend(_renewal_chain_problems(timestamps))
+        # Unique digests over the whole array, in any order (spec §11.3, P6).
+        digests = [
+            entry.get("digest")
+            for entry in timestamps
+            if isinstance(entry, dict) and isinstance(entry.get("digest"), str)
+        ]
+        problems.extend(_unique_problems(digests, "manifest timestamps", "digest"))
     return problems
 
 

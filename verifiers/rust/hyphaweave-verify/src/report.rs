@@ -172,7 +172,7 @@ pub struct ContainerReport {
     pub errors: Vec<Code>,
     /// Sorted, unique container-level notices.
     pub notices: Vec<Code>,
-    /// Timestamp receipts in attestation order.
+    /// Timestamp receipts in the report order of §12.4.
     pub timestamps: Vec<TimestampReport>,
 }
 

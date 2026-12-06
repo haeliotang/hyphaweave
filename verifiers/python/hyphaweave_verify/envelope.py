@@ -205,7 +205,7 @@ def _validate_actor(value: Any, *, kind: str) -> tuple[str, str, Reference | Non
     if actor_type == "agent":
         # Key-lifecycle records describe a key class; they are not delegated
         # actions, so the four agent-only members are not required there
-        # (spec §4.2 exception, PROVISIONAL Q28).
+        # (spec §4.2 exception, Q28).
         exempt = kinds.is_key_lifecycle(kind)
         if "model" not in value:
             if not exempt:

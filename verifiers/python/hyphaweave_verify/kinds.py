@@ -55,7 +55,7 @@ MUST_SIGN_KINDS: frozenset[str] = REGISTERED_KINDS - {KIND_ERASED}
 ACCEPTED_REQUIRED_KINDS: frozenset[str] = MUST_SIGN_KINDS
 
 #: Key-lifecycle kinds: ``actor.type`` names a key class, not a delegated actor
-#: (spec §4.2 exception, PROVISIONAL Q28 / registry note). Their own signer-class
+#: (spec §4.2 exception, Q28 / registry note). Their own signer-class
 #: rules are authoritative instead of the generic human-key prohibition.
 KEY_LIFECYCLE_KINDS: frozenset[str] = frozenset(
     {KIND_DECLARED, KIND_ROTATED, KIND_REVOKED}

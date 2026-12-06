@@ -31,7 +31,7 @@ vectors/
   keys/                      synthetic test keys, keyset declarations, edge-points, test TSA
   external/                  unmodified official cross-check data + SOURCE.json / PROVENANCE.md
   <category>/<case-id>/      one case: expected.json + input file(s)
-  frozen/v0.1-candidate/     frozen-candidate regression copies (see below)
+  frozen/v1.0/               frozen regression copies (see below)
 ```
 
 Categories and their generators:
@@ -43,18 +43,18 @@ Categories and their generators:
 
 `vectors/index.json` is generated from all case directories by
 `tools/gen_index.py`, so it always reflects what is actually on disk (the
-frozen candidate set is validated separately and is not part of the index).
+frozen set is validated separately and is not part of the index).
 
 ## Current inventory
 
 Authoritative source is `vectors/index.json`; regenerate with
 `tools/gen_index.py` after adding cases. At the time of writing (revision 3
-with the S1 rounds, the S2 round, S2-FIX1, S2-FIX2, S2-FIX2b and S2-FIX3 to S2-FIX6, the S3 round with S3-FIX1 and S3-FIX2, and the S4 and S5 rounds with S5-FIX1 to S5-FIX4, and the S6 round, `weave-record/1` v0.1 draft, not
-yet accepted by J1/J2):
+with the S1 rounds, the S2 round, S2-FIX1, S2-FIX2, S2-FIX2b and S2-FIX3 to S2-FIX6, the S3 round with S3-FIX1 and S3-FIX2, and the S4 and S5 rounds with S5-FIX1 to S5-FIX4, the S6 round and the V1 round,
+`weave-record/1` version 1.0):
 
 | category | cases |
 |---|---|
-| `jcs` | 35 |
+| `jcs` | 36 |
 | `digest` | 5 |
 | `sig` | 49 |
 | `ref` | 18 |
@@ -62,13 +62,13 @@ yet accepted by J1/J2):
 | `actor` | 35 |
 | `labels` | 43 |
 | `erasure` | 35 |
-| `grant` | 56 |
+| `grant` | 74 |
 | `key-lifecycle` | 204 |
-| `container` | 216 |
-| `integrity-levels` | 183 |
-| **total** | **897** |
+| `container` | 223 |
+| `integrity-levels` | 199 |
+| **total** | **939** |
 
-Verdict distribution: `valid` 174, `erased` 1, `invalid` 619, `unverifiable` 103.
+Verdict distribution: `valid` 185, `erased` 1, `invalid` 648, `unverifiable` 105.
 All record-target positive cases carry a real signature by their `actor.key`
 except the documented exceptions in
 [`GATE-3-EXCEPTIONS.md`](GATE-3-EXCEPTIONS.md); container-target positives are
@@ -122,7 +122,8 @@ hyphaweave-verify vectors vectors
 ```
 
 Exit code `0` means every case matched its `expected.json`; `1` means at least
-one mismatch; `2` means usage/IO error. For the `vectors` target the report
+one mismatch; `2` means a usage or I/O error, which includes a case that cannot be
+run (specification §14.8). For the `vectors` target the report
 `summary` is `{"case_count", "matched", "mismatched"}`. A single case can be
 inspected with `hyphaweave-verify record <case>/record.json --keys
 vectors/keys/keyset` or `hyphaweave-verify container <case>/container --keys
@@ -156,6 +157,19 @@ Runner rules: `verdict` exact; `errors` as a set over the container's top-level
 and per-record errors; `notices` subset; `limitations` exact; everything else as
 described in the table. Everything besides `expected.json` inside a case
 directory is input material.
+
+Runner checks: before a case runs, a runner checks that `id`, `target`, `input` and
+`verdict` are non-empty strings and `target` is `record` or `container`; that `errors`
+is an array of strings; that `notices`, `limitations`, `notices_absent` and
+`expected_resolution`, when present, are arrays of strings, `expected_digest` a string
+and `records` an array of objects whose `errors` member, when present, is an array of
+strings; and that `args` is absent, `null`, or an array of strings whose options are
+`--json`, `--keys`, `--tsa-trust` and `--previous`. A case that fails these checks,
+or whose `expected.json` cannot be read or parsed, cannot be run (specification
+§14.8). `category` and `notes` are informative. That `id` and
+`category` equal the directory path, that `verdict` is one of the four verdicts, and
+that the bytes are canonical are authoring conventions: the generators write them and
+`tools/check_schemas.py` checks the first three; a runner does not.
 
 ## Test keys and key material
 
@@ -219,17 +233,19 @@ ignored unknown-algorithm signature entries (whose bytes are semantically inert)
 are documented in [`GATE-3-EXCEPTIONS.md`](GATE-3-EXCEPTIONS.md); everything
 else must be covered by a cryptographic binding.
 
-## Frozen candidate set
+## Frozen set (v1.0)
 
-`vectors/frozen/v0.1-candidate/` contains a deterministic selection of cases
-(all positives plus, for each error code, the lexicographically first case that
+`vectors/frozen/v1.0/` contains a deterministic selection of cases (all
+positives plus, for each error code, the lexicographically first case that
 expects it) copied verbatim from a gated state of the repository, together with
-`FROZEN.md` and a `SHA256SUMS` file covering every file. It is a **candidate**
-set: the formal freeze — and the promise that these conclusions never change —
-starts only when `weave-record/1` v0.1 is accepted by the J1 and J2 round-trip
-tests. Until then the candidate may be regenerated after a ruling. The CI gate
-validates the file set and checksums and runs the verifier over the candidate
-set; removing a case turns that gate red.
+`FROZEN.md` and a `SHA256SUMS` file covering every file. It was a candidate set
+(`vectors/frozen/v0.1-candidate/`) until `weave-record/1` passed the J1 and J2
+round-trip tests, and it is **frozen** since version 1.0 (decision 2026-12-06 #1):
+its 202 cases, their inputs and their expected conclusions never change, and
+`tools/gen_vectors_extra.py --freeze` refuses to write into it. The CI gate
+validates the file set, the checksums and the `Status: FROZEN` header and runs
+the verifier over the frozen set; removing or changing a case turns that gate
+red.
 
 ## Keyset usage errors and the vector format
 

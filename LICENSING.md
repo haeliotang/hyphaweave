@@ -17,7 +17,7 @@ any other copyleft license.
 | --- | --- | --- |
 | Code (`verifiers/`, `tools/`, CI workflow) | `Apache-2.0` | Patent grant; safe to embed in any implementation, including closed-source ones. |
 | JSON Schemas (`schemas/`) | `Apache-2.0` | Machine-readable part of the format; should be vendorable without friction. |
-| Conformance vectors and test data (`vectors/`, including the v0.1 candidate regression set and public test keys) | `Apache-2.0` | Test data that must be copyable into every implementation's test suite. |
+| Conformance vectors and test data (`vectors/`, including the v1.0 frozen regression set and public test keys) | `Apache-2.0` | Test data that must be copyable into every implementation's test suite. |
 | Specification and prose documentation (`spec/`, `docs/`, root Markdown files) | `CC-BY-4.0` | Prose should be quotable and translatable with attribution; a software license is a poor fit for text. |
 | Brand assets (`assets/`, project logo and icons) | `LicenseRef-Inceptless-Brand`, all rights reserved | The project logo is excluded from the licenses above. It may be used to refer to the project, but not in a way that suggests official status or endorsement. |
 | External data under `vectors/external/` | The upstream license recorded for each source | This repository redistributes unmodified official test data; each directory carries `SOURCE.json` / `PROVENANCE.md` with the source URL, commit, SHA-256 and license. Those terms continue to apply to those bytes. |
@@ -89,8 +89,9 @@ The semantic changes of H0 revision 1 (decision 2026-11-10 #34) and the new
 repository tooling (`verifiers/python/constraints.txt`, the ablation, byte-flip,
 specification-example and frozen-candidate checks, and the candidate regression
 set) do not change the split above: they are code or test material and are
-Apache-2.0, while documentation prose stays CC-BY-4.0. The candidate regression
-set is test material and is not frozen until J1/J2 acceptance.
+Apache-2.0, while documentation prose stays CC-BY-4.0. The regression set is test
+material; it was a candidate until J1/J2 acceptance and is frozen as
+`vectors/frozen/v1.0/` since version 1.0.
 
 ## Contributions and the CLA
 

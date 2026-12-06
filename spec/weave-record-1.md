@@ -3,11 +3,13 @@
 
 # weave-record/1 — exchange and reference format for records
 
-**Status:** draft v0.1 (milestone H0). Not yet stabilised: `weave-record/1` v0.1 has not
-passed the J1 and J2 round-trip acceptance cases, and only one independent verifier
-implementation exists. This document is the normative specification of the draft.
+**Status:** version 1.0 (stable). `weave-record/1` passed the J1 (2026-11-25) and J2
+(2026-12-05) acceptance round trips, and two independent verifier implementations report
+byte-identical results on the conformance vectors (Inceptless decision 2026-12-05 #2). This
+document is the normative specification of the format.
 **Version:** `weave-record/1`.
-**Revision:** draft v0.1, revision 3 (Inceptless decision 2026-11-11 #2). Revision 3
+**Revision:** version 1.0 (Inceptless decisions 2026-12-05 #2 and 2026-12-06 #1): revision 3
+(Inceptless decision 2026-11-11 #2) with its S1–S6 and V1 rounds. Revision 3
 implements rulings S1–S17 of decision 2026-11-11 #2 and the finding dispositions of
 H1/J1a: it closes the trust, revocation, resource-limit and report-shape gaps found by the
 second independent implementation. Revision 2 (Inceptless decision 2026-11-10 #42) made key
@@ -22,7 +24,10 @@ items of the S2 round, marked `[S2-FIX1]`); like the S1 rounds, it implements ru
 later decision inside revision 3 (§0.3). The **S3 round** (Inceptless decision 2026-11-16
 #44) settles the error codes of blob violations (§11.1, §11.2, §11.7), marked
 `[S3/B1]`–`[S3/B4]`, with its revision (Inceptless decision 2026-11-17 #5), marked
-`[S3-FIX1/…]`.
+`[S3-FIX1/…]`. The **V1 round** (Inceptless decision 2026-12-06 #1, version 1.0) settles
+the formerly PROVISIONAL items of Appendix A.2, ratifies the rulings that invited a
+reversal, settles the context of a container and makes the candidate frozen vector set
+final, marked `[V1/…]` and `[P4]`–`[P12]` (Appendix A.1, A.2).
 **Editors:** Inceptless.
 **Licence:** this specification text is licensed CC BY 4.0; code and test vectors for the
 format are licensed Apache-2.0.
@@ -86,7 +91,14 @@ sign-then-encrypt rule [I3].
 - **attestation file** — `signatures/manifest.sig.json` (§11.3).
 - **verification context** — the set of records against which a target is verified: the
   container's records (if the target is a container), plus records supplied externally (a
-  keyset). Continuous chains across *multiple* containers are outside H0 (§9.8).
+  keyset). The container's records are the files of `records/` named
+  `<64 lowercase hex>.json` that are at most `MAX_RECORD_BYTES` long and parse as a JSON
+  object in the canonical file form (§1.8), whether or not the manifest lists them and
+  whether or not the name is the digest of the record; any other file of `records/`
+  supplies nothing to the context. This only defines the context: the records consistency
+  checks of §11.6 and the per-record reports of §14.5 step (7) still see every file of
+  `records/` [V1/H] decided (Inceptless decision 2026-12-06 #1 ③). Continuous chains across *multiple* containers are
+  outside H0 (§9.8).
 - **verifier** — an implementation that implements §14. The H0 Python verifier's command is
   named `hyphaweave-verify`; its report identity (`verifier.name` of §14.6) is
   `hyphaweave-verify-python` [S16/F1] decided (Inceptless decision 2026-11-11 #2; S16/F1).
@@ -124,7 +136,9 @@ its later revision (Inceptless decision 2026-11-23 #3, S5-FIX4) is folded into i
 [S5-FIX4/T] decided by principle (Inceptless decision 2026-11-21 #3, 2026-11-23 #3). The
 S6 round (the three-valued ladder and H1 families 1, 2, 4 and 5, Inceptless decision
 2026-11-28 #5) adds no code either and is folded into registry revision 9 [S6/T] decided by
-principle (Inceptless decision 2026-11-28 #5).
+principle (Inceptless decision 2026-11-28 #5). The V1 round (version 1.0, Inceptless
+decision 2026-12-06 #1) adds no code either and is folded into registry revision 9 [V1/T]
+decided (Inceptless decision 2026-12-06 #1).
 
 ### 0.4 Normative references
 
@@ -1073,13 +1087,12 @@ computation. Its outcome is a function of the verification context alone — it 
 no iteration bound, on no starting point, on no parity and on no internal computation
 order — and where the windows are not decided it fails closed: nothing is accepted that a
 consistent state would reject [S5-FIX3/W] decided (Inceptless decision 2026-11-21 #3 ①,
-applying 2026-11-20 #19 ③; open to reversal; it replaces S5-FIX2/W). The guarantee holds
+applying 2026-11-20 #19 ③; it replaces S5-FIX2/W). The guarantee holds
 across the §9.5 ladder, not only within each of its worlds: a key revocation that this
 computation leaves undecided is *possibly valid*; it takes no certain effect, and a
 signature that only it would fail is undecided (*Possible revocations*, below) [S6/X2]
 decided (Inceptless decision 2026-11-28 #5 ①, applying 2026-11-18 #12 and 2026-11-21 #3 ②;
-open to reversal; it replaces the two-valued ladder of
-S5-FIX4/T).
+it replaces the two-valued ladder of S5-FIX4/T).
 
 1. *Taking part.* The declarations *taking part* are the structurally valid (§14.1)
    context declarations of the key ids that the keyset does not declare (a keyset key's
@@ -1161,7 +1174,7 @@ S5-FIX4/T).
    state); a label consent
    or derivation input that is not valid only adds a notice; material, trust and governing
    windows are steps 2 to 4 [S5-FIX4/P] decided by principle, completing S5-FIX3/N
-   (Inceptless decision 2026-11-23 #3 ①, applying 2026-11-21 #3 ②; open to reversal).
+   (Inceptless decision 2026-11-23 #3 ①, applying 2026-11-21 #3 ②).
    The signer class of a key revocation (§9.3) is a positive read as well: when the signer
    rule fails in the strict computation but a signer whose signature is verified is human
    or organization by a structurally valid (§14.1) declaration in Uv, the rule passes only
@@ -1322,8 +1335,9 @@ authorisation references, such as the erasure `basis` of `weave.erasure`).
 
 A `weave.grant` record authorises a grantee key for a set of kinds and actions within a
 validity window and a scope, and may be revoked. A grant is either a **root grant** (issued
-by a human or organization key) or a **delegated sub-grant** (issued by an agent, program or
-device key under a parent grant) [§8.2].
+by a human or organization key) or a **delegated sub-grant** (issued by an agent key under a
+parent grant, §5.5.2); a grant record issued by a `program` or `device` key is neither and
+is `unverifiable` (§5.5.2) [§8.2].
 
 #### 5.5.1 `action: "grant"` body
 
@@ -1365,11 +1379,13 @@ record's own act is granting, not accepting [Q10] decided (Inceptless decision 2
 #34; Q10). A grant record whose `actor.type` is `program` or
 `device` cannot be a delegated sub-grant: the envelope forbids `actor.grant` on those actor
 types (§4.2), so such a grant can never cite a parent and is `unverifiable` with
-`E_GRANT_UNRESOLVED`. This conservative reading of the envelope/delegation interaction is
-PROVISIONAL (Appendix A P12). The parent chain is evaluated in the following order, and the
-first failing check determines the error [S3][Q10] decided (Inceptless decision 2026-11-10
-#34; S3/Q10); the exact precedence between the chain codes is an implementation shape
-(PROVISIONAL, Appendix A P5):
+`E_GRANT_UNRESOLVED` [P12] decided (Inceptless decision 2026-12-06 #1 ①). The parent chain is evaluated in the
+following order, and the first failing check determines the error [S3][Q10] decided
+(Inceptless decision 2026-11-10 #34; S3/Q10). This order is the normative precedence among
+the chain codes: steps 1 to 5 are applied link by link, from the cited grant towards the
+root (at each link, step 1 and then steps 2, 3, 4 and 5); step 6 is then applied to the
+whole chain (every link's certain revocation, then every link's undecided revocation, then
+every link's validity window, as §5.3 step 5 *Order* states); step 7 comes last [P5] decided (Inceptless decision 2026-12-06 #1 ①):
 
 1. **Resolve.** Step 1 has two tiers. If the parent reference resolves to a record that is
    **present but whose own verdict is invalid**, the parent is not an authorising grant: the
@@ -1391,12 +1407,14 @@ first failing check determines the error [S3][Q10] decided (Inceptless decision 
    - `kinds` of the child are a subset of the parent's `kinds`;
    - `actions` of the child are a subset of the parent's `actions` (this closes the
      privilege-escalation hole where a sub-grant could add `accept` or `erase`);
-   - `scope` of the child is a subset of the parent's `scope`, compared as sets of strings;
+   - `scope` of the child is a subset of the parent's `scope`, compared as sets of strings:
+     every string of the child is equal, as a sequence of Unicode scalar values, to a string
+     of the parent; no normalization or case folding is applied (§1, Q4) and the order of
+     the strings is not significant;
    - the child's `valid_from` is greater than or equal to the parent's `valid_from`, and the
      child's `valid_until` is less than or equal to the parent's `valid_until` (`null` on
      the parent means unbounded; a `null` child under a bounded parent exceeds it).
-   Any violation is `E_GRANT_DELEGATION_EXCEEDS` (invalid). The `scope` set-comparison is an
-   implementation shape (PROVISIONAL, Appendix A P9).
+   Any violation is `E_GRANT_DELEGATION_EXCEEDS` (invalid) [P9] decided (Inceptless decision 2026-12-06 #1 ①).
 6. **Chain validity at the verification time.** The entire chain — the cited grant and
    every ancestor — is judged at the claimed `recorded_at` of the record currently being
    verified. When the record being verified is itself a `weave.grant`, the chain is judged
@@ -1471,30 +1489,34 @@ example another revocation record) is `E_GRANT_REVOKE_REF` (invalid). An authori
 target that §5.3 step 5 leaves undecided (the strict computation does not find it valid but
 it is in Uv) makes the revocation `unverifiable` with `E_GRANT_UNRESOLVED` instead of
 `E_GRANT_REVOKE_REF` [S5-FIX4/P] decided by principle (Inceptless decision 2026-11-23 #3 ①,
-applying 2026-11-21 #3 ②; open to reversal). `effective_at <= recorded_at` is not imposed
+applying 2026-11-21 #3 ②). `effective_at <= recorded_at` is not imposed
 on grant revocations; a future `effective_at` is a scheduled revocation.
 
 The revocation record MUST be signed by an authorised revoker:
 
 - if the target grant's `grant.revocation` list is present, by a key whose id is in that
   list;
-- otherwise by the original granter's `actor.key`, or by an explicit rotation successor of
-  that key (followed only through `weave.key.rotated` records that name the successor key
-  explicitly, never by automatic inference, at most 8 rotation steps). The key-id graph can
-  contain a cycle; a cycle means the signature cannot be proven to come from a rotation
-  successor, and the revocation is invalid with `E_GRANT_REVOKE_SIGNER`. The walk is bounded
-  and terminates; a successor reachable only through 9 or more rotation steps does not
-  match [S10] decided (Inceptless decision 2026-11-11 #2; S10).
+- otherwise by the original granter's `actor.key`, or by a **rotation successor** of that
+  key. A key id K is a rotation successor of key id A when the context holds a sequence of 1
+  to 8 valid `weave.key.rotated` records in which the first names A as `old_key`, each later
+  record names the `new_key` of the record before it as its `old_key`, and the last names K
+  as `new_key`; equivalently, when the shortest path from A to K in the graph of valid
+  rotations (one edge from each `old_key` to its `new_key`) has at most 8 edges. Successors
+  are followed only through rotation records that name them explicitly, never by inference
+  (§9.2 rule 5). The set of successors depends on that graph alone: the order in which an
+  implementation explores it, a cycle in it, and the claimed `recorded_at` of the rotation
+  records relative to the revocation do not change it. A key reachable only through 9 or
+  more rotation steps is not a successor [S10] decided (Inceptless decision 2026-11-11 #2;
+  S10) [P4] decided (Inceptless decision 2026-12-06 #1 ①).
 
 Otherwise `E_GRANT_REVOKE_SIGNER` (invalid). A signer that is an authorised revoker only as
 the granter's successor through a rotation that §5.3 step 5 leaves undecided (the rotation
 supplies its facts in the lenient computation but is not valid in the strict one) makes the
 revocation `unverifiable` with `E_GRANT_UNRESOLVED` instead of `E_GRANT_REVOKE_SIGNER`
 [S5-FIX4/P] decided by principle (Inceptless decision 2026-11-23 #3 ①, applying 2026-11-21
-#3 ②; open to reversal). A revoker key that is not declared in the context makes the
-revocation `unverifiable` with `E_KEY_UNKNOWN` rather than invalid. The
-rotation-successor walk order within the bound is an implementation shape (PROVISIONAL,
-Appendix A P4) [Q10][M-5][M-12] decided (Inceptless decision 2026-11-10 #34; Q10).
+#3 ②). A revoker key that is not declared in the context makes the
+revocation `unverifiable` with `E_KEY_UNKNOWN` rather than invalid [Q10][M-5][M-12]
+decided (Inceptless decision 2026-11-10 #34; Q10).
 
 A grant-revocation record takes effect only if the revocation record is **itself valid**
 (its verdict is `valid`): an invalid or unverifiable revocation record revokes nothing. This
@@ -1641,10 +1663,11 @@ verifier does not need cycle-breaking for digest references [Q26] decided (Incep
 decision 2026-11-10 #34; Q26).
 
 A verifier **MUST** evaluate record dependencies deterministically and in bounded time: a
-target that is individually invalid or unverifiable makes the reference `unverifiable`; for
-a non-digest identity dependency that cannot be decided (the only H0 case is the key-id
-graph of the revocation-successor rule, §5.5.4), the condition is `unverifiable` with
-`N_REF_UNVERIFIABLE` where the rule does not give a more specific verdict. The
+target that is individually invalid or unverifiable makes the reference `unverifiable`;
+the key-id graph of the revocation-successor rule (§5.5.4) is not a digest-reference graph
+and may contain cycles; §5.5.4 decides it as a bounded set of reachable keys, so it never
+leaves a condition undecided on its own, and a rotation whose validity §5.3 leaves
+undecided makes the revocation `unverifiable` with `E_GRANT_UNRESOLVED` (§5.5.4). The
 digest-reference graph is acyclic, but key material, trust, governing windows, revocations
 and the negative and positive reads of §5.3 are not references and can close a cycle through
 it, so their evaluation is not left to the implementation: §5.3 (S5-FIX3/W, S5-FIX3/N,
@@ -1833,7 +1856,7 @@ otherwise it is `E_CONSENT_REVOKE_REF` (invalid) [H3]. A `weave.consent.granted`
 that §5.3 step 5 leaves undecided (the strict computation does not find it valid but it is
 in Uv) makes the revocation `unverifiable` with `E_DEPENDENCY_UNDECIDED` instead of
 `E_CONSENT_REVOKE_REF` [S5-FIX4/P] decided by principle (Inceptless decision 2026-11-23
-#3 ①, applying 2026-11-21 #3 ②; open to reversal).
+#3 ①, applying 2026-11-21 #3 ②).
 
 Withdrawal is immediate [H3]: if the consent referred to by a record is revoked, then any
 record whose claimed `recorded_at` is greater than or equal to the revocation's
@@ -1916,7 +1939,7 @@ key-id derivation (rule 1, `E_KEY_ID_MISMATCH`) and that before the validity win
 `key-lifecycle/declaration-actor-key-before-key-id`,
 `key-lifecycle/declaration-actor-type-before-owner`,
 `key-lifecycle/declaration-owner-before-key-id`) [S6/F5] decided (Inceptless decision
-2026-11-28 #5 ⑦, the order of the Python verifier; open to reversal).
+2026-11-28 #5 ⑦, the order of the Python verifier).
 
 Semantic rules:
 
@@ -2111,7 +2134,7 @@ class", §9.2 rule 4), so a `key-compromise` revocation whose only valid signatu
 such keys, and a `retired` or `other` revocation whose only valid signatures are by such
 keys other than the revoked key, are `E_KEY_REVOKE_SIGNER` [S5-FIX1/R] decided by principle
 (Inceptless decision 2026-11-19 #7 (10:20) ⑤ for `key-compromise`; the `retired` / `other`
-half extends the principle of ⑤, decided by principle and open to reversal). This is stricter than the reading of §4.4
+half extends the principle of ⑤, decided by principle). This is stricter than the reading of §4.4
 (S4/H1), under which a key is declared `human` when its governing class is `human` whether
 or not the declaration giving that class supplies the material: here a structurally valid
 but untrusted `human` declaration does not make a signature verified against rotation
@@ -2154,7 +2177,7 @@ revocation record that is not valid — for example one signed by a key that an 
 revocation already revoked (§9.5), or one whose signature fails its equation — has no effect
 on any signature, the manifest signature included: for the manifest signature, which
 §14.5 judges at container step (5), the validity of the revocation records is established
-by evaluating the records present in the container first (the listed order governs
+by evaluating the container's records of the verification context (§0.2) first (the listed order governs
 reporting and stopping, not the internal computation order), so its §9.4 outcome is
 reported at step (5), before the level/chain and records-listing stages
 [S2-FIX3/F79] decided by principle (Inceptless decision 2026-11-16 #1). The
@@ -2645,10 +2668,15 @@ members:
   2026-11-10 #34; Q21). It is empty for L0/L1 (`E_MANIFEST_LEVEL` otherwise) and MUST
   contain at least one entry for L2 (`E_MANIFEST_L2_NO_TIMESTAMP`).
   Entries are closed objects, sorted ascending by `path`, with unique `path` values and
-  unique `digest` values. Each `path` matches `signatures/timestamp-<n>.tsr` with `n` a decimal integer >= 1 and no leading zero; each
-  `digest` is `sha256:<64 lowercase hex>` of the raw `.tsr` bytes. `renews` is `null` for
-  the first receipt of the timestamp chain and otherwise the `path` of the immediately
-  preceding receipt in the same chain (§12.4).
+  unique `digest` values; a listing that is not so sorted, or that repeats a `path` or a
+  `digest`, is `E_MANIFEST_SCHEMA`. Each `path` matches `signatures/timestamp-<n>.tsr`
+  with `n` a decimal integer >= 1 and no leading zero; each `digest` is
+  `sha256:<64 lowercase hex>` of the raw `.tsr` bytes. `renews` is `null` for the first
+  receipt of the timestamp chain and otherwise the `path` of the immediately preceding
+  receipt in the same chain; a `renews` value that is neither `null` nor a string matching
+  the `path` grammar is `E_MANIFEST_SCHEMA`. The array order is the `path` order and is
+  independent of the chain order, which only the `renews` links define (§12.4)
+  [P6] decided (Inceptless decision 2026-12-06 #1 ①).
 
 `signatures/manifest.sig.json` is not itself digested or signed, but follows the canonical
 file form (§1.8) and the manifest signature is what makes the manifest digest and the
@@ -2681,9 +2709,9 @@ have verified L1 or L2 — and a separate boolean `anchor_verified` is true only
 `level_claimed == "L2"` and the whole timestamp chain verified with at least one trusted
 anchor. `chain.status` is `"absent"` for L0 and `"unverified"` for L1/L2, with the notice
 `N_CHAIN_CLAIM_UNVERIFIED`; a verifier MUST NOT claim to have verified the internal chain.
-The record and container report field shapes are normative in §14.6; only the `vectors`
-target per-case layout remains implementation-defined (Appendix A P7)
-[S5][Q9] decided (Inceptless decision 2026-11-10 #34; S5/Q9).
+The record and container report field shapes are normative in §14.6; the `vectors` target
+per-case layout and `input` identity are implementation-defined (§14.6) [S5][Q9] decided
+(Inceptless decision 2026-11-10 #34; S5/Q9).
 
 ### 11.5 Manifest chain continuity
 
@@ -3129,7 +3157,7 @@ while re-encoding `signed_attrs` for signature verification — is reported as c
 | 1 | The file is **exactly one** strict-DER-encoded RFC 3161 `TimeStampResp` with no trailing data, decoded completely before any later check (sub-steps 1a–1e below): the whole file decodes as one `TimeStampResp`, the encoding uses canonical minimal length forms (no BER indefinite form) and **re-encoding the parsed object yields the input bytes exactly** — every SET OF at every level in DER order, no DEFAULT value encoded. `PKIStatusInfo.status` is `0` (`granted`); `grantedWithMods` (1) and every other status are rejected. The token is CMS `SignedData`; `SignedData.version` is 3, it carries **exactly one** `SignerInfo`, and its `SignerInfo.version` is 1 or 3; any other version is rejected. The signer certificate carried in `SignedData.certificates` decodes as an X.509 certificate. | `E_TS_SCHEMA` |
 | 2 | The `SignedData` content type is `id-ct-TSTInfo`, and the encapsulated TSTInfo parses as DER with `version == 1` (TSTInfo version is exactly 1; any other value is `E_TS_SCHEMA`). | `E_TS_SCHEMA` |
 | 3 | `messageImprint.hashAlgorithm` is `sha256`; any other algorithm is a schema failure. | `E_TS_SCHEMA` |
-| 4 | `messageImprint.hashedMessage` equals the expected imprint (§12.4): the raw 32 bytes of the manifest digest for the first receipt, or `SHA-256(<previous receipt bytes> ‖ <raw manifest digest>)` for a renewal receipt. | `E_TS_IMPRINT` |
+| 4 | `messageImprint.hashedMessage` equals the expected imprint (§12.4): the raw 32 bytes of the manifest digest for the first receipt, or `SHA-256(<bytes of the receipt that its renews names> ‖ <raw manifest digest>)` for a renewal receipt. | `E_TS_IMPRINT` |
 | 5 | `signerInfo.digestAlgorithm` is `sha256`. | `E_TS_SCHEMA` |
 | 6 | The signature algorithm is on the allowlist: RSA PKCS#1 v1.5 with SHA-256, SHA-384 or SHA-512, or ECDSA with SHA-256 or SHA-384. RSA-PSS and every other algorithm are rejected. | `E_TS_CERT` |
 | 7 | The signer certificate is included in the token's `SignedData.certificates` (a receipt whose token does not carry its signer certificate is rejected even if `--tsa-trust` contains that certificate). | `E_TS_CMS` |
@@ -3139,7 +3167,7 @@ while re-encoding `signed_attrs` for signature verification — is reported as c
 | 11 | The signer certificate has the `id-kp-timeStamping` extended key usage; if a KeyUsage extension is present it contains `digitalSignature`. | `E_TS_CERT` |
 | 12 | The signer certificate's validity window contains `genTime` (not the current wall clock). | `E_TS_CERT` |
 | 13 | `genTime` is a valid GeneralizedTime and is converted to an integer number of milliseconds since the Unix epoch by truncating (flooring) any sub-millisecond digits. If the TSTInfo carries an `accuracy` field: `seconds`, when present, is a non-negative integer; `milliseconds` and `microseconds`, when present and explicitly encoded, are integers in 1–999; an absent component counts as 0. Malformed DER, a present component outside 1–999 (an explicit `0` included), negative or non-integer components are **format errors** → `E_TS_SCHEMA`. The components are converted to integer microseconds (`seconds × 10⁶ + milliseconds × 10³ + microseconds`) with **checked fixed-width arithmetic**; an absent `accuracy` field means `accuracy_us = 0`. A total above `MAX_TS_ACCURACY` (§13) or an arithmetic overflow in the conversion is **not** a format error: the receipt is **unusable evidence** (see below). Both values are retained for the §9.4 compromise rule. | `E_TS_SCHEMA` (format errors) / `E_TS_UNTRUSTED` (unusable-accuracy sub-case, unverifiable) |
-| 14 | The `timestamps[]` array of the attestation file forms exactly one renewal chain (§12.4): exactly one receipt with `renews == null`; every other `renews` names a listed, earlier receipt; no duplicate paths, no gaps, no second chain. | `E_TS_RENEWAL` |
+| 14 | The `timestamps[]` array of the attestation file forms exactly one renewal chain (§12.4): exactly one receipt has `renews == null`; every other `renews` names a listed receipt; no receipt is named by more than one `renews`; following the links from the head reaches every listed receipt; and the number `n` of the receipt path strictly increases along the chain. | `E_TS_RENEWAL` |
 | 15 | The receipt is trusted under §12.3. | `E_TS_UNTRUSTED` (unverifiable) |
 
 **Check 1 in detail (W3).** Check 1 is evaluated as five sub-steps, all reporting
@@ -3370,7 +3398,8 @@ order:
    because the imprint of a renewal receipt (check 4) is defined by its place in the chain.
    If it fails, every listed receipt is `invalid` with `gen_time` `null`, only
    `E_TS_RENEWAL` is reported, and nothing below runs.
-3. **Per receipt, in chain order:** checks 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and
+3. **Per receipt, in chain order (the order of the `renews` links from the head, §12.4,
+   not the array order):** checks 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and
    then 15, in that numeric order. The **first** failing check is the only code reported for
    that receipt. Within checks 7–10 the sub-steps are: the token carries a `signerInfo`
    whose signer certificate is present in `SignedData.certificates` (7); the signed
@@ -3422,9 +3451,14 @@ Timestamps expire together with their certificates and algorithms. To keep evide
 verifiable over decades, a manifest may carry a **renewal chain**: the first receipt
 timestamps the manifest digest; each later receipt timestamps the previous receipt bytes
 together with the same manifest digest, in order. The attestation file represents this as a
-single `timestamps[]` array sorted by `path`, where each entry carries `renews`, the `path`
-of the previous receipt (or `null` for the first). The chain MUST be single and complete
-(§12.2 row 14).
+single `timestamps[]` array sorted by `path` (§11.3), where each entry carries `renews`, the
+`path` of the previous receipt (or `null` for the first). The chain order is defined by the
+`renews` links alone, never by the array order; the two differ as soon as receipt numbers
+have different numbers of digits (`signatures/timestamp-10.tsr` sorts before
+`signatures/timestamp-2.tsr`). Along the chain the receipt number `n` strictly increases,
+compared as a non-negative integer of any size (with no leading zero, a numeral with more
+digits is the larger number); the numbers need not be consecutive. The chain MUST be
+single and complete (§12.2 row 14).
 
 The imprint of a receipt with `renews == null` is the raw 32 bytes of the manifest digest.
 The imprint of a receipt whose `renews` names a receipt with bytes `B` is:
@@ -3433,10 +3467,13 @@ The imprint of a receipt whose `renews` names a receipt with bytes `B` is:
 expected_imprint = SHA-256( B ‖ <raw 32-byte manifest digest> )
 ```
 
-The whole chain is verified link by link. This representation and imprint formula are
-implementation shapes (PROVISIONAL, Appendix A P6) that the ruling fixes as the H0 answer
-to the decision draft's renewal requirement [D3][S5] decided (Inceptless decision
-2026-11-10 #34; S5).
+The whole chain is verified link by link, in chain order. When the file checks (step 1 of
+the complete check order, §12.2) and check 14 pass, the report lists
+`container.timestamps[]` in chain order from the head; otherwise it lists them in array
+order; `index` is the 0-based position in that list (§14.6). This representation and the
+imprint formula, which the ruling fixes as the H0 answer to the decision draft's renewal
+requirement, are normative [D3][S5] decided (Inceptless decision 2026-11-10 #34; S5)
+[P6] decided (Inceptless decision 2026-12-06 #1 ①).
 
 ### 12.5 Timestamp outcomes and the container verdict
 
@@ -3888,7 +3925,7 @@ randomness or environment values. The stable report version is `report_version: 
   },
   "summary": {"valid": 1, "invalid": 0, "unverifiable": 0, "erased": 0},
   "limitations": ["L_OFFLINE_CONTEXT"],
-  "verifier": {"name": "hyphaweave-verify-python", "version": "0.1.0"}
+  "verifier": {"name": "hyphaweave-verify-python", "version": "1.0.0"}
 }
 ```
 
@@ -3962,7 +3999,8 @@ Report rules:
 - `refs[]` reports the reference resolutions established so far when a later reference or
   kind check then fails; the resolved prefix is information, not a passed check
   [S8⑩][S16/F12] decided (Inceptless decision 2026-11-11 #2; S8/F12).
-- `container.timestamps[]` entries carry `index`, `path`, `state` and `gen_time`;
+- `container.timestamps[]` entries carry `index`, `path`, `state` and `gen_time`; they
+  are listed, and `index` is assigned, as §12.4 states;
   `gen_time` is filled whenever §12.2 checks 1–4 passed, even if a later check fails, and
   is `null` for `E_TS_FILE` or an unparseable token. A receipt whose DER or structure
   cannot be decoded anywhere in its processing reports `E_TS_SCHEMA` (reported in the
@@ -4026,7 +4064,9 @@ Report rules:
   "mismatched": m}` and conformance for this target is `mismatched == 0`. The per-case
   result array layout and the representation of the `input` identity are
   implementation-defined, deterministic and path-free; they are not compared across
-  implementations [S8⑬][S16/F5] decided (Inceptless decision 2026-11-11 #2; S8/F5).
+  implementations [S8⑬][S16/F5] decided (Inceptless decision 2026-11-11 #2; S8/F5). They
+  are not part of the compatibility promise of `weave-record/1`; how a run reports a case
+  that it cannot run is implementation-defined as well, within §14.8 [P7] decided (Inceptless decision 2026-12-06 #1 ①).
 - `limitations` is a sorted, unique array of closed limitation **identifiers** — never
   free prose — drawn from the registry list in `spec/error-codes.md`: `L_OFFLINE_CONTEXT`,
   `L_CHAIN_CLAIM_UNVERIFIED`, `L_KEY_TRUST_TOFU`, `L_PREVIOUS_CONTENT_UNVERIFIED`,
@@ -4073,6 +4113,16 @@ record format; it is required only for reproducing the H0 test-gate procedure
 structurally sound attestation of an erasure is a successful verification. Exit code `3`
 means the report is present and must be read together with `checks_disabled`; it is never
 the "all valid" code [S13] decided (Inceptless decision 2026-11-11 #2; S13).
+
+For the `vectors` target, a run never exits with code `0` when the suite directory holds no
+case or when the run meets a case that it cannot run. A case cannot be run when its
+`expected.json` cannot be read, is not UTF-8 or starts with a byte order mark, does not
+parse as a JSON object under the syntax rules of §1.9 (duplicate member names included; the
+canonical file form of §1.8 is not required), or breaks the runner checks of
+`vectors/README.md` (§14.10); or when its `input`, or a path that its `args` name, cannot be
+read or is refused as an operator input (§14.1, W4). Whether such a run reports a mismatch
+(exit code `1`) or stops with a usage error (exit code `2`, no report) is
+implementation-defined (§14.6) [P7] decided (Inceptless decision 2026-12-06 #1 ①).
 
 ### 14.9 Limitations reporting
 
@@ -4144,7 +4194,9 @@ Conformance is defined by the test vectors: every case declares its expected ver
 errors and (where applicable) reference resolution, and an implementation conforms when it
 matches all of them. Vector generation is independent of any verifier and expected outcomes
 are authored separately; negative cases name the expected code. A second independent
-implementation must pass the same vectors before version 1.0 [I4].
+implementation must pass the same vectors before version 1.0 [I4]; at version 1.0 the
+reference Python verifier and the independent Rust verifier report byte-identical results
+on every vector (Inceptless decision 2026-12-05 #2).
 
 The `vectors` target compares each case's report against `expected.json` with exactly these
 semantics (also stated in `vectors/README.md`):
@@ -4179,10 +4231,12 @@ layout itself is specified in `vectors/README.md` [S16/F5][S16/F17][S14] decided
 
 Specification examples are additionally checked: every complete standalone JSON record
 example in this specification and in the kind pages MUST pass `record <example> --keys
-vectors/keys/keyset`; context-dependent examples are marked as such and container examples
-are verified as containers; purely illustrative snippets are marked and skipped. The three
-example markers and their handling are a non-normative tooling convention (PROVISIONAL,
-Appendix A P11).
+vectors/keys/keyset`; manifest and reference examples are validated against their JSON
+Schemas; context-dependent and purely illustrative examples are marked and skipped. The
+example markers (`standalone-record`, `manifest`, `reference`, `container-context`,
+`illustrative`) and their handling by `tools/check_spec_examples.py` are an editorial
+tooling convention of this repository; they are not part of the format and not covered by
+the compatibility promise [P11] decided (Inceptless decision 2026-12-06 #1 ①).
 
 ## 15. Security considerations
 
@@ -4260,11 +4314,14 @@ This section is informative except where it states a MUST.
 - **Adapters live in project repositories**; this repository contains only the
   specification, schemas, test vectors and reference verifiers [A1a].
 - **Two independent implementations**: the H0 Python verifier and a second
-  independent verifier must both pass the same test vectors before version 1.0 [I4].
-- **Acceptance cases**: `weave-record/1` v0.1 is accepted only when the J1
+  independent verifier must both pass the same test vectors before version 1.0 [I4]. At
+  version 1.0 the reference Python verifier and the independent Rust verifier in
+  `verifiers/` pass every vector with byte-identical reports.
+- **Acceptance cases**: `weave-record/1` v0.1 was to be accepted only when the J1
   (Koinoweave → Traceweave) and J2 (Axioweave → Koinoweave) round trips pass with the
   receiving side verifying the container; adapters live in the projects' repositories
-  [J1][J2][A1a].
+  [J1][J2][A1a]. J1 passed on 2026-11-25 and J2 on 2026-12-05, and version 1.0 was
+  declared by Inceptless decision 2026-12-05 #2.
 - **Never abandon old versions**: a verifier MUST continue to verify older versions of the
   format and older registered kinds; frozen regression vectors encode this commitment [K3].
 - **Offline verification**: this repository also provides a manual verification procedure
@@ -4272,18 +4329,26 @@ This section is informative except where it states a MUST.
   L0 container [I4].
 - **Change control**: new algorithms, relations and kinds go through the written proposal
   and approval process of §0.3 and §7.6 [K4].
-- **Frozen regression set and conformance tooling**: the candidate frozen vector set is
-  `vectors/frozen/v0.1-candidate/` and becomes final only after the J1/J2 acceptance cases
-  pass; conformance gates use real source-level check ablation and per-byte bit flips
-  [S6][S7] decided (Inceptless decision 2026-11-10 #34; S6/S7). These obligations concern
+- **Frozen regression set and conformance tooling**: the candidate frozen vector set
+  `vectors/frozen/v0.1-candidate/` was to become final only after the J1/J2 acceptance
+  cases pass; conformance gates use real source-level check ablation and per-byte bit flips
+  [S6][S7] decided (Inceptless decision 2026-11-10 #34; S6/S7). Both cases passed, and the
+  set is final as `vectors/frozen/v1.0/`; its cases and their conclusions never change
+  [V1/F] decided (Inceptless decision 2026-12-06 #1 ④). These obligations concern
   the vector and tooling areas of the repository, not this document's normative rules.
 
-## Appendix A — Rulings and PROVISIONAL items
+## Appendix A — Rulings and formerly provisional items
 
 ### A.1 Rulings implemented by this specification
 
 Every entry below is normative and is tagged `decided (Inceptless decision 2026-11-10 #34)`
 at its location in the body of this document.
+
+Rulings marked below as **decided by principle**, as open to reversal, or as ones the
+founder could overturn were ratified, each as written, by Inceptless decision 2026-12-06
+#1 ② before version 1.0 (V1/R); the markers that invited a reversal have been removed from
+this document, and the decision dates and the words "decided by principle" are kept as the
+record of how each ruling was made.
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4489,7 +4554,7 @@ The following rows are fixed by Inceptless decision **2026-11-15 #22** (S2-FIX2,
 revision of the S2 round): the founder's ruling Q6 (**decided**) and the narrow review's
 items U1 and U3–U7, each **decided by principle** (U1 completes Q1; U5 applies the T2
 principle to the manifest signature; U4 and U7 correct S2-FIX1's T3 and T8 readings; U6
-changes wording only). The founder can overturn the items decided by principle.
+changes wording only).
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4503,7 +4568,7 @@ changes wording only). The founder can overturn the items decided by principle.
 The following rows are fixed by Inceptless decision **2026-11-16 #1** (S2-FIX3, the third
 revision of the S2 round): the differences the H1-S2 differential fuzzing found between the
 two verifiers (`docs/h1-findings.md` F70–F82), each **decided by principle** (invalid first,
-the specification's own text); the founder can overturn them.
+the specification's own text).
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4523,7 +4588,7 @@ the specification's own text); the founder can overturn them.
 The following rows are fixed by Inceptless decision **2026-11-16 #4** (S2-FIX4, the fourth
 revision of the S2 round): the two differences left by the Rust follow-up's differential
 fuzzing (`docs/h1-findings.md` F83, F84), **decided by principle** (the specification's own
-text); the founder can overturn them.
+text).
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4532,7 +4597,7 @@ text); the founder can overturn them.
 
 The following rows are fixed by Inceptless decision **2026-11-16 #9** (S2-FIX5, the fifth
 revision of the S2 round): the two specification ambiguities the S2-FIX4 differential
-fuzzing left, **decided by principle**; the founder can overturn them.
+fuzzing left, **decided by principle**.
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4540,8 +4605,7 @@ fuzzing left, **decided by principle**; the founder can overturn them.
 | S2-FIX5 (grant order) | a grant both revoked and outside its window at the evaluated time is `E_GRANT_REVOKED`; §5.4 lists the revocation rule first, as §5.5.2 step 6 does | §5.4 |
 
 The following rows are fixed by Inceptless decision **2026-11-16 #13** (S2-FIX6, the sixth
-revision of the S2 round): the pre-merge reviews of the S2 round, **decided by principle**;
-the founder can overturn them.
+revision of the S2 round): the pre-merge reviews of the S2 round, **decided by principle**.
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4553,8 +4617,7 @@ the founder can overturn them.
 
 The following rows are fixed by Inceptless decision **2026-11-16 #44** (the S3 round: the
 blob findings of the MW2 reviews, where the two reference verifiers reported different
-codes, and the contradiction between §11.2, §11.7 and §13), **decided by principle**; the
-founder can overturn them.
+codes, and the contradiction between §11.2, §11.7 and §13), **decided by principle**.
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4565,10 +4628,10 @@ founder can overturn them.
 
 The following rows are fixed by Inceptless decision **2026-11-17 #5** (the revision of the
 S3 round: the two reviews of the round, and the two older disagreements between the
-reference verifiers that the differential fuzz found), **decided by principle**; the
-founder can overturn them. S3-FIX1/R3 is not named by that decision: it applies the
-reading of R1 to the one other cross-record rule that read only fully parsed envelopes, and
-is marked here so that it can be overturned on its own.
+reference verifiers that the differential fuzz found), **decided by principle**.
+S3-FIX1/R3 is not named by that decision: it applies the reading of R1 to the one other
+cross-record rule that read only fully parsed envelopes, and is marked here as a ruling of
+its own.
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4580,10 +4643,10 @@ is marked here so that it can be overturned on its own.
 | S3-FIX1/D1 | every reader of a digest string applies the whole §2.7 grammar (algorithm-name pattern, 32-byte bound, 1–128 lowercase hexadecimal digits); the 64 digits of `sha256` are a requirement of that algorithm, not of the grammar | §2.7 |
 
 The following rows are fixed by Inceptless decisions **2026-11-18 #2 and #3** (the second
-revision of the S3 round, after the narrow review of the first), **decided by principle**; the
-founder can overturn them. S3-FIX2/N1d is not named by that decision: it settles the one
-remaining reading of the DOS directory attribute that the two reference verifiers did not
-share, and is marked here so that it can be overturned on its own.
+revision of the S3 round, after the narrow review of the first), **decided by principle**.
+S3-FIX2/N1d is not named by that decision: it settles the one remaining reading of the DOS
+directory attribute that the two reference verifiers did not share, and is marked here as a
+ruling of its own.
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4593,7 +4656,7 @@ share, and is marked here so that it can be overturned on its own.
 
 The following row is fixed under Inceptless decision **2026-11-18 #4** (the S4 round: two
 older disagreements between the reference verifiers in the signature layer that the
-differential fuzz found), **decided by principle**; the founder can overturn it. The other
+differential fuzz found), **decided by principle**. The other
 disagreement of the round needs no ruling: the text already decides it (§9.4, "not the
 internal computation order"; §5.3, the least fixed point), and only the Rust verifier
 changed.
@@ -4605,7 +4668,7 @@ changed.
 The following rows are fixed under Inceptless decision **2026-11-18 #20** (the S5 round:
 the older disagreements between the reference verifiers in the revocation layer that the
 directed differential of the S4 round found, and the reading of a zip symbolic link),
-**decided by principle**; the founder can overturn each on its own. Two more families of
+**decided by principle**. Two more families of
 the round need no ruling: §9.4 and §5.3 already decide that a container revocation
 reaches the signatures of keyset records (S5/X1, stated in §9.4; only the Python verifier
 changed), and §5.3 already says that a declaration that is not semantically valid
@@ -4618,8 +4681,8 @@ verifier changed).
 | S5/Z | a zip entry is a symbolic link when the file-type bits of the Unix mode in the high half of its external attributes are `S_IFLNK`, whatever host the "version made by" field names | §11.9 |
 
 The following rows are fixed under Inceptless decision **2026-11-19 #7 (10:20)** (the
-first revision of the S5 round, after its two reviews), **decided by principle**; the
-founder can overturn each on its own. Two more corrections of the revision need no ruling,
+first revision of the S5 round, after its two reviews), **decided by principle**. Two
+more corrections of the revision need no ruling,
 the text already deciding them: the manifest signature and a supplied previous container's
 manifest signature are judged with the governing windows of the last world, which only
 semantically valid declarations govern (S5-FIX1/M, the rule of S5/X3; only the Python
@@ -4632,11 +4695,11 @@ only the Rust verifier changed).
 | S5-FIX1/W | superseded by S5-FIX2/W (below). It decided governing windows and semantic validity by a sequence of window hypotheses H: starting from the empty H, the semantically valid context declarations of the outcome under H were the next H, until an H repeated; an H that its outcome confirmed was the result, and a cycle of hypotheses left the declarations in some but not all of its hypotheses undecided. That rule departed from decision 2026-11-19 #7 (10:20) ① in two ways, recorded here as they were. Where several states were consistent it took the one reached from the empty H, which starts with no context window and is therefore the widest of them, instead of failing closed (a container with two consistent states was all `valid` under it, `invalid` `E_KEY_EXPIRED` at e63ef40). Where the only consistent state was not reached from the empty H, it failed closed instead of giving that state; the first revision reported no such case, but the directed corpora have them (scc_13 s00119 and s00233, scc_5151 s00067 and s00174, rot_5153 r00090; vector `key-lifecycle/window-unique-state-not-reached-from-no-window`). Its fixed point under a fixed H stopped at the first repeated state of a sequence that is not monotone, so on an oscillating sequence the phase it stopped in, and with it the result, depended on the parity of the round count (H1 only; the Python verifier's passes happened not to oscillate on the same input) | §5.3 (replaced) |
 | S5-FIX1/K | a structurally valid keyset declaration governs its key id's class and window whatever its own outcome, also when a revocation in the container takes its material; a context declaration of that key id never takes the window over | §5.3, §9.4 |
 | S5-FIX1/X | a keyset record is judged in the whole verification context: container declarations supply material for its signatures, and a trusted receipt over the container's manifest rescues its signatures under §9.4 exactly as it rescues a container record's. The receipt does not cover the keyset record itself (a keyset record is in no manifest), so for a keyset record it extends case 1 of §9.4 by principle, on the permissive side; this keeps the two verifiers' conclusions before the revision (decision ③④), and the keyset is supplied by the operator, not by the container | §9.4 |
-| S5-FIX1/R | a key is "declared `human` or `organization`" for both signer rules of §9.3 (`key-compromise`, and `retired` / `other` signers other than the revoked key) only through a declaration that supplies the material its signature is verified against; a key with rotation material alone has no class there (decision ⑤ for `key-compromise`; the `retired` / `other` half extends its principle, decided by principle and open to reversal). This is stricter than the governing-class reading of §4.4 (S4/H1), under which an untrusted but structurally valid `human` declaration gives the class: the stricter reading is taken so that a class no material-supplying declaration vouches for cannot remove the use of a key. Only the Rust verifier changed. The same rule ("a rotation publishes no class", §9.2 rule 4 and 5) has two more call sites in H1 that this revision did not touch: the §5.1 `actor.type` comparison and the consent signer still take the rotation record's `actor.type` as the new key's class, so H1 was not consistent with itself on this point (directed-corpus family 1). S5-FIX3 takes the class from the governing declaration at both call sites, as the monotonicity of S5-FIX3/W requires (a signature checked against rotation material is checked against its key id's windows and class like any other) | §9.3, §9.2 rule 5 |
+| S5-FIX1/R | a key is "declared `human` or `organization`" for both signer rules of §9.3 (`key-compromise`, and `retired` / `other` signers other than the revoked key) only through a declaration that supplies the material its signature is verified against; a key with rotation material alone has no class there (decision ⑤ for `key-compromise`; the `retired` / `other` half extends its principle, decided by principle). This is stricter than the governing-class reading of §4.4 (S4/H1), under which an untrusted but structurally valid `human` declaration gives the class: the stricter reading is taken so that a class no material-supplying declaration vouches for cannot remove the use of a key. Only the Rust verifier changed. The same rule ("a rotation publishes no class", §9.2 rule 4 and 5) has two more call sites in H1 that this revision did not touch: the §5.1 `actor.type` comparison and the consent signer still take the rotation record's `actor.type` as the new key's class, so H1 was not consistent with itself on this point (directed-corpus family 1). S5-FIX3 takes the class from the governing declaration at both call sites, as the monotonicity of S5-FIX3/W requires (a signature checked against rotation material is checked against its key id's windows and class like any other) | §9.3, §9.2 rule 5 |
 
 The following row is fixed under Inceptless decision **2026-11-20 #10** (the second revision
-of the S5 round, after the narrow reviews of the first), **decided by principle**; the
-founder can overturn it. It applies decision 2026-11-19 #7 (10:20) ① as written.
+of the S5 round, after the narrow reviews of the first), **decided by principle**. It
+applies decision 2026-11-19 #7 (10:20) ① as written.
 
 | ruling | topic | normative location |
 |---|---|---|
@@ -4648,20 +4711,19 @@ of the S5 round, after the narrow reviews of the second). The alternating fixed 
 **decided** (the founder chose them); the codes (`E_KEY_UNKNOWN` for an undecided
 signature, `E_DEPENDENCY_UNDECIDED`, `E_GRANT_UNRESOLVED` for an undecided grant
 revocation, ③) and the H1 corrections (family 1 and the material of a declaration failing
-steps (9) and (10), ④) are **decided by principle**; the founder can overturn each on its
-own. The ladder of §9.5 is unchanged in this revision: a revocation that is not valid in
+steps (9) and (10), ④) are **decided by principle**. The ladder of §9.5 is unchanged in this revision: a revocation that is not valid in
 the outcome of its world revokes nothing, also when §5.3 leaves its validity undecided
 (the three-valued ladder was left to a later ruling), so the guarantees below held within
 each ladder world; S6/X2 makes the ladder three-valued and carries them across it.
 
 | ruling | topic | normative location |
 |---|---|---|
-| S5-FIX3/W | governing windows and semantic validity are decided together, in every ladder world, by an alternating fixed point instead of by trying window choices: a certain set L and a possible set U of declarations taking part start at none and all; the windows a key id may take are those of its declarations in U up to its first one in L, and no window when none is in L; one computation with every window check strict (inside every window the key may take) gives the next L, one with every window check lenient (inside one of them) gives the next U, until L and U repeat; the outcome is the last strict computation. A signature outside every window its key may take is `E_KEY_EXPIRED`; inside some but not all, it is `unverified` with `E_KEY_UNKNOWN` after the revocation effects (a manifest signature entry likewise: an invalid entry decides first, otherwise `E_KEY_UNKNOWN` and the record pipeline runs). The window check, and the class read where it can fail a record, apply to the key id whatever supplies its material, a rotation's included (directed-corpus family 1 of S5-FIX1/R), so every computation only adds facts and ends at its least fixed point in any order: nothing settles or oscillates, and no choice is enumerated, so there is no `WINDOW_CHOICE_LIMIT`. The outcome is never wider than any consistent state of the same ladder world, signature by signature (it is the well-founded state of the window–validity interaction; at S5-FIX3 the ladder stayed two-valued, so a key revocation the computation left undecided revoked nothing, which S6/X2 replaces); when L and U end equal it is the one consistent state. Where the only consistent state can be found only by trying choices — no polynomial way to decide that exactly one is consistent is known, and the S5-FIX2/W enumeration was exponential — it fails closed (vectors `key-lifecycle/window-hypothesis-consistent-state`, `key-lifecycle/window-unique-state-not-reached-from-no-window`, `key-lifecycle/window-unique-state-by-case-analysis-only`). Whether a declaration that can never be semantically valid takes part does not change the outcome. A declaration that fails any check other than the §14.1 structural group, steps (9) and (10) of §14.5 included, is not semantically valid: it governs no window, establishes no trust and supplies no material for the signatures on records of another kind or on rotations; it still supplies the material of "Material for a signature check" (§5.3) — a cosignature on another declaration, the manifest signature, the previous manifest signature, an owner — when its signatures other than its subject key's pass (vectors `key-lifecycle/step9-failed-declaration-signs-manifest`, `key-lifecycle/step10-failed-declaration-signs-manifest`, `key-lifecycle/step9-failed-declaration-cosigns`; the sentence of S5-FIX3 that it supplies no material at all is corrected by S5-FIX4). Seven main vectors change their expectation under this row, each decision 2026-11-21 #3 ①, open to reversal: `key-lifecycle/window-hypothesis-consistent-state` (`valid` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-unique-state-not-reached-from-no-window` (decl-f1-0 and decl-f2-0 `valid`, decl-f1-1 `invalid` `E_KEY_EXPIRED` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-two-consistent-states-fail-closed` (every record `invalid` → `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/undecided-declaration-with-trusted-cosigner` (the trusted declaration `valid` and decl-f4 `E_KEY_UNTRUSTED` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-oscillation-fails-closed` and `key-lifecycle/window-oscillation-key-without-choice-kept` (decl-f1-1 `E_KEY_UNTRUSTED` → `E_KEY_UNKNOWN`); `key-lifecycle/window-many-keys-decided-without-limit`, formerly `window-choice-limit-fails-closed` (fourteen declarations `unverifiable` `E_KEY_UNTRUSTED` → `valid`, as at e63ef40) | §5.3, §9.4, registry |
+| S5-FIX3/W | governing windows and semantic validity are decided together, in every ladder world, by an alternating fixed point instead of by trying window choices: a certain set L and a possible set U of declarations taking part start at none and all; the windows a key id may take are those of its declarations in U up to its first one in L, and no window when none is in L; one computation with every window check strict (inside every window the key may take) gives the next L, one with every window check lenient (inside one of them) gives the next U, until L and U repeat; the outcome is the last strict computation. A signature outside every window its key may take is `E_KEY_EXPIRED`; inside some but not all, it is `unverified` with `E_KEY_UNKNOWN` after the revocation effects (a manifest signature entry likewise: an invalid entry decides first, otherwise `E_KEY_UNKNOWN` and the record pipeline runs). The window check, and the class read where it can fail a record, apply to the key id whatever supplies its material, a rotation's included (directed-corpus family 1 of S5-FIX1/R), so every computation only adds facts and ends at its least fixed point in any order: nothing settles or oscillates, and no choice is enumerated, so there is no `WINDOW_CHOICE_LIMIT`. The outcome is never wider than any consistent state of the same ladder world, signature by signature (it is the well-founded state of the window–validity interaction; at S5-FIX3 the ladder stayed two-valued, so a key revocation the computation left undecided revoked nothing, which S6/X2 replaces); when L and U end equal it is the one consistent state. Where the only consistent state can be found only by trying choices — no polynomial way to decide that exactly one is consistent is known, and the S5-FIX2/W enumeration was exponential — it fails closed (vectors `key-lifecycle/window-hypothesis-consistent-state`, `key-lifecycle/window-unique-state-not-reached-from-no-window`, `key-lifecycle/window-unique-state-by-case-analysis-only`). Whether a declaration that can never be semantically valid takes part does not change the outcome. A declaration that fails any check other than the §14.1 structural group, steps (9) and (10) of §14.5 included, is not semantically valid: it governs no window, establishes no trust and supplies no material for the signatures on records of another kind or on rotations; it still supplies the material of "Material for a signature check" (§5.3) — a cosignature on another declaration, the manifest signature, the previous manifest signature, an owner — when its signatures other than its subject key's pass (vectors `key-lifecycle/step9-failed-declaration-signs-manifest`, `key-lifecycle/step10-failed-declaration-signs-manifest`, `key-lifecycle/step9-failed-declaration-cosigns`; the sentence of S5-FIX3 that it supplies no material at all is corrected by S5-FIX4). Seven main vectors change their expectation under this row, each decision 2026-11-21 #3 ①: `key-lifecycle/window-hypothesis-consistent-state` (`valid` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-unique-state-not-reached-from-no-window` (decl-f1-0 and decl-f2-0 `valid`, decl-f1-1 `invalid` `E_KEY_EXPIRED` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-two-consistent-states-fail-closed` (every record `invalid` → `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/undecided-declaration-with-trusted-cosigner` (the trusted declaration `valid` and decl-f4 `E_KEY_UNTRUSTED` → every record `unverifiable` `E_KEY_UNKNOWN`); `key-lifecycle/window-oscillation-fails-closed` and `key-lifecycle/window-oscillation-key-without-choice-kept` (decl-f1-1 `E_KEY_UNTRUSTED` → `E_KEY_UNKNOWN`); `key-lifecycle/window-many-keys-decided-without-limit`, formerly `window-choice-limit-fails-closed` (fourteen declarations `unverifiable` `E_KEY_UNTRUSTED` → `valid`, as at e63ef40) | §5.3, §9.4, registry |
 | S5-FIX3/N | a check that fails a record because another record of the context is valid — a consent revocation (§8.6) or a grant revocation (§9.6), which takes effect only when valid, and a check a reference makes only when its target is `found` (`E_REF_KIND_MISMATCH`, `E_LABEL_DOWNGRADE`, the cited consent) — reads validity that is computed in the same passes. S5-FIX3/W holds these negative reads fixed within each computation, as it does the windows: a certain and a possible set of records start at none and at the records valid when no negative read finds any record valid; the strict computation reads the possible ones (a record that only a possible, not certain, one fails is unverifiable: `E_GRANT_UNRESOLVED` for a grant, `E_DEPENDENCY_UNDECIDED` otherwise, in the order §5.3 step 5 states), the lenient computation the certain ones only, and the records valid in the two computations are the next sets. Before, every pass read them from the pass before, which can cycle without any window, through key material, though the digest-reference graph itself is acyclic (§6.4): a declaration that cites a consent withdrawn by a revocation signed by the declared key, or that claims a wrong kind for a record signed by the declared key (vectors `key-lifecycle/negative-read-consent-cycle-undecided`, `key-lifecycle/negative-read-kind-claim-cycle-undecided`), ended in a phase of the cycle: at e63ef40 x was `E_CONSENT_REVOKED` in both verifiers, and on the kind-claim cycle the two verifiers stopped in different phases (H1 x `E_REF_KIND_MISMATCH`, the Python verifier x `valid`); at e972c76 H1 still stopped in a phase, and only the Python verifier failed both closed, through the "oscillates whatever the windows" alternative of S5-FIX2/W, which S5-FIX3/W removes. §6.4 no longer leaves the evaluation strategy of such cycles to the implementation | §5.3, §6.4, registry |
 
 The following rows are fixed under Inceptless decision **2026-11-23 #3** (the fourth
 revision of the S5 round, after the narrow reviews of the third), **decided by
-principle**; the founder can overturn each on its own. S5-FIX4/P is not a new rule: it is
+principle**. S5-FIX4/P is not a new rule: it is
 the part of S5-FIX3/N (decision 2026-11-21 #3 ②) that S5-FIX3 left out.
 
 | ruling | topic | normative location |
@@ -4669,13 +4731,13 @@ the part of S5-FIX3/N (decision 2026-11-21 #3 ②) that S5-FIX3 left out.
 | S5-FIX4/P | a check that passes only when another record is valid — the `revokes` target of a consent revocation and of a grant revocation, and the rotation through which a grant revocation's signer is an authorised successor of the granter — reads that record in the computation itself; when the strict computation does not find it valid but it is in Uv (for a rotation: it supplies its facts in the lenient computation), the record judged is `unverifiable`, `E_DEPENDENCY_UNDECIDED` for a consent revocation and `E_GRANT_UNRESOLVED` for a grant revocation, instead of `invalid` (`E_CONSENT_REVOKE_REF`, `E_GRANT_REVOKE_REF`, `E_GRANT_REVOKE_SIGNER`), which both verifiers reported at S5-FIX3 although a consistent state had the record valid (vectors `key-lifecycle/positive-read-consent-revocation-target-undecided`, `key-lifecycle/positive-read-grant-revocation-target-undecided`, `key-lifecycle/positive-read-grant-revocation-successor-undecided`). A target that is not the kind the check requires, or that the kind claim contradicts, or, for a grant revocation, that is not an authorising grant (`action` other than `grant`), fails for certain. A `revokes` target in Uv whose strict verdict is `invalid` still gives `unverifiable` here, while a parent grant, a cited authorisation or an erasure's authorising grant with that verdict gives `E_GRANT_GRANTER` or `E_ERASE_ACTOR`; the difference is more conservative only and is stated, not changed, by S5-FIX6 (review A low 2 of S5-FIX4, decision 2026-11-25 #1, by principle). The other checks that pass only when another record is valid were already unverifiable when it is undecided (a parent grant, a cited authorisation, an erasure's authorising grant), only add a notice (a label consent, a derivation input) or are decided by S5-FIX3/W (material, trust, windows); the signer class of a key revocation stayed with the two-valued ladder (it is read three-valued since S6/X2) | §5.3 step 5, registry |
 | S5-FIX4/O | the order in which an undecided read is reported: in step (7) at the check that makes it, before the later checks that read the same record; in steps (9) and (10) after every other check of the step; in a grant chain a certainly revoked link, then an undecided revocation, then the windows, then the depth bound. It replaces S5-FIX3's "every check that fails for certain is made before an undecided one", which the grant-chain order contradicted (`E_GRANT_EXPIRED` holds whatever the undecided records are, yet comes after an undecided revocation). No outcome changes | §5.3 step 5 |
 | S5-FIX4/T | text: the §5.3 guarantee (nothing accepted that a consistent state rejects) was stated per world of the §9.5 ladder, which stayed two-valued (S6/X2 states it across the ladder), in §5.3, §9.5 and the S5-FIX3/W row; the S5-FIX3/W row says what a declaration failing steps (9) or (10) still supplies, as §5.3 "Material for a signature check" and both verifiers do, and lists the seven vectors whose expectation S5-FIX3 changed; the complexity remark no longer claims a hardness result that this document does not prove; §11.3 names the undecided window as a cause of `E_KEY_UNKNOWN`; §0.3 records why the third revision of S5 opened registry revision 9; the S5-FIX2/W row gives the choice count of `window-many-keys-decided-without-limit` (2^14, above the limit of 4096) | §0.3, §5.3, §9.5, §11.3, A.1 |
-| S5-FIX4/H | H1 scope: the H1 changes of S5-FIX3 outside its rulings are reverted to the e63ef40 behaviour of H1, as decision 2026-11-23 #3 ② asks: the comparison of a declaration's or rotation's `actor.key` with its body key (`E_ENV_ACTOR_KEY`; H1 reports `E_ENV_ACTOR` for a declaration, as before), the split of the kind body check into a schema check (6) and the kind's context-free rules (7) (H1 reports those rules at (6) again), the reading of a `null` or non-string `old_public_key`, the context of a container (record files of `records/` that the manifest does not list are part of it only when they parse), the cross-class rotation of §9.2 rule 4 (H1 reports `E_ACTOR_KEY_TYPE_MISMATCH` again, the class being the governing one, S5-FIX3 M2) and the scope of the §5.1 class comparison for a signing key other than `actor.key` (kinds without signer rules of their own only). These stay divergences of the reference verifier and H1 that a later round settles (families 2, 4 and 5 of decision 2026-11-20 #1 ③ and their neighbours); the S6 round settles them (S6/F1a, S6/F1b, S6/F5, S6/N; families 2 and 4, S6/F2 and S6/F4, had already converged), except the context of a container, which stays open. One change is kept, only so that the step-by-step probe lines of the two verifiers match: H1 computes the outcome of the `--keys` records by themselves before the target, as the reference verifier does, and discards it; no report depends on it, and without it the step-by-step comparison of the two verifiers (`HYPHAWEAVE_PROBE`) differs on most vectors (711 of the 862 of S5-FIX3). Keeping it for probe alignment is accepted by principle (decision 2026-11-25 #1 ③) | none (H1 only) |
+| S5-FIX4/H | H1 scope: the H1 changes of S5-FIX3 outside its rulings are reverted to the e63ef40 behaviour of H1, as decision 2026-11-23 #3 ② asks: the comparison of a declaration's or rotation's `actor.key` with its body key (`E_ENV_ACTOR_KEY`; H1 reports `E_ENV_ACTOR` for a declaration, as before), the split of the kind body check into a schema check (6) and the kind's context-free rules (7) (H1 reports those rules at (6) again), the reading of a `null` or non-string `old_public_key`, the context of a container (record files of `records/` that the manifest does not list are part of it only when they parse), the cross-class rotation of §9.2 rule 4 (H1 reports `E_ACTOR_KEY_TYPE_MISMATCH` again, the class being the governing one, S5-FIX3 M2) and the scope of the §5.1 class comparison for a signing key other than `actor.key` (kinds without signer rules of their own only). These stay divergences of the reference verifier and H1 that a later round settles (families 2, 4 and 5 of decision 2026-11-20 #1 ③ and their neighbours); the S6 round settles them (S6/F1a, S6/F1b, S6/F5, S6/N; families 2 and 4, S6/F2 and S6/F4, had already converged); the context of a container is settled by V1/H (§0.2). One change is kept, only so that the step-by-step probe lines of the two verifiers match: H1 computes the outcome of the `--keys` records by themselves before the target, as the reference verifier does, and discards it; no report depends on it, and without it the step-by-step comparison of the two verifiers (`HYPHAWEAVE_PROBE`) differs on most vectors (711 of the 862 of S5-FIX3). Keeping it for probe alignment is accepted by principle (decision 2026-11-25 #1 ③) | none (H1 only) |
 
 The following rows are fixed under Inceptless decision **2026-11-28 #5** (the S6 round: the
 three-valued ladder that S5-FIX3/X2 and S5-FIX4/T left open, decision 2026-11-21 #3 ②, and
 the families of H1 that decision 2026-11-20 #1 ③ left to another round). The eight points of
 the decision are **decided** (the founder took each recommendation); the rest is **decided
-by principle**; the founder can overturn each on its own. No main vector and no frozen
+by principle**. No main vector and no frozen
 vector changes its expectation; the round adds 25 main vectors, named in the rows below
 (21 with the round, 4 with its revision after the two reviews).
 
@@ -4690,33 +4752,39 @@ vector changes its expectation; the round adds 25 main vectors, named in the row
 | S6/N | a present `old_public_key` of a rotation is key material whatever its value: `null` or a non-string is `E_KEY_ROTATION_KEYS` before the signatures, not an absent member (⑧, the H1 reading; the Python verifier changed) (vectors `key-lifecycle/rotation-old-public-key-null`, `key-lifecycle/rotation-old-public-key-number`) | §9.2 rule 2, rotation kind page, registry |
 | S6/T | text: §0.3 records that the S6 round adds no code and is folded into registry revision 9; the S5-FIX3/W, S5-FIX4/P, S5-FIX4/T and S5-FIX4/H rows and the S5-FIX3 paragraph above say where S6 replaces them | §0.3, A.1 |
 
-### A.2 PROVISIONAL implementation shapes
+The following rows are fixed by Inceptless decision **2026-12-06 #1** (the V1 round,
+version 1.0): the seven PROVISIONAL items of Appendix A.2 settled as recommended (①), the
+rulings of this appendix that invited a reversal ratified (②), the container context
+settled (③), and the candidate frozen set made final (④).
 
-The following are implementation shapes rather than wire-format rulings. The rule text is
-normative in this document, but the shape itself was not decided by the ruling document and
-is recorded as PROVISIONAL in `docs/open-questions.md`. A verifier MUST follow the shape
-stated here; a later ruling may change it.
-
-P1 and P2 (time-ordered root selection and its tie-break) are **resolved by decision
-2026-11-10 #42 (R2)** and are no longer provisional: roots come only from the local keyset
-and no time-ordered root selection exists. P8 (the "earliest verified `genTime`" rescue
-comparison) is **resolved by decision 2026-11-10 #42 (R3)**: the rescue rule is now the
-strict `genTime + accuracy < T` comparison of §9.4. P3 (delegation-chain depth) is
-**resolved by decision 2026-11-11 #2 (S10)** — the bound of 8 links is now fixed in §5.5.2
-and §13, not provisional. P10 (the human-signature notice precedence) is **resolved by
-decision 2026-11-11 #2 (S16/F6)** — §4.4 and §14.5 state the rule. P7 is narrowed: the
-record/container report field shapes are now normative in §14.6, while the `vectors` target
-per-case layout and input identity are explicitly implementation-defined (S8⑬/F5).
-
-| id | item | normative location |
+| ruling | topic | normative location |
 |---|---|---|
-| P4 | revocation-authority walk over explicit rotation successors: the walk order within the fixed bound of 8 rotation steps (§5.5.4) | §5.5.4 |
-| P5 | exact precedence order among the delegation-chain error codes | §5.5.2 |
-| P6 | renewal-chain representation (`timestamps[].renews`, the `SHA-256(previous receipt ‖ manifest digest)` imprint formula, single chain) | §11.3, §12.4 |
-| P7 | `vectors`-target per-case layout and input-identity representation (implementation-defined, deterministic, path-free; not compared across implementations) | §14.6, §14.10 |
-| P9 | `scope` compared as a set of strings for delegation subsetting | §5.5.2 |
-| P11 | example-classification annotations used by the specification-example checker (non-normative tooling convention) | §14.10 |
-| P12 | delegation is reachable only for `agent` granters: a `program`/`device` grant record is `unverifiable` because the envelope forbids `actor.grant` on those actor types | §5.4, §5.5.2 |
+| V1/H | the context of a container: every file `records/<64 lowercase hex>.json` within `MAX_RECORD_BYTES` that parses as a JSON object in the canonical file form, listed or not and whatever the relation of its name to its digest; any other file of `records/` supplies nothing; the §11.6 checks still see every file. The reference verifier and H1 already report the same bytes for both of their readings; new container vectors pin it | §0.2 |
+| V1/R | ratification: every ruling of this document marked **decided by principle**, open to reversal, or one that the founder can overturn is ratified as written by decision 2026-12-06 #1 ②; the markers that invited a reversal are removed | Appendix A.1, registry |
+| V1/F | the candidate frozen set `vectors/frozen/v0.1-candidate/` becomes the formal frozen set `vectors/frozen/v1.0/` after the J1 (2026-11-25) and J2 (2026-12-05) acceptance round trips; its 202 cases are unchanged and their conclusions never change | outside this document (vectors) |
+| V1/P | P4, P5, P6, P7, P9, P11 and P12 are settled as Appendix A.2 states | Appendix A.2 |
+| V1/T | text: §0.3 records that the V1 round adds no code and is folded into registry revision 9 | §0.3, registry |
+
+### A.2 Formerly PROVISIONAL implementation shapes
+
+No PROVISIONAL implementation shape remains in this document. P1 and P2 (time-ordered
+root selection and its tie-break) are **resolved by decision 2026-11-10 #42 (R2)**: roots
+come only from the local keyset and no time-ordered root selection exists. P8 (the
+"earliest verified `genTime`" rescue comparison) is **resolved by decision 2026-11-10 #42
+(R3)**: the rescue rule is the strict `genTime + accuracy < T` comparison of §9.4. P3
+(delegation-chain depth) is **resolved by decision 2026-11-11 #2 (S10)**. P10 (the
+human-signature notice precedence) is **resolved by decision 2026-11-11 #2 (S16/F6)**. The
+remaining items were settled by decision **2026-12-06 #1 ①** before version 1.0:
+
+| id | item | outcome | normative location |
+|---|---|---|---|
+| P4 | rotation successors that may revoke a grant | normative: the keys reachable from the granter's key through 1 to 8 valid explicit rotations; exploration order, cycles in the key-id graph and the claimed times of the rotations do not change the set | §5.5.4, §6.4 |
+| P5 | precedence among the delegation-chain codes | normative: steps 1 to 5 link by link from the cited grant towards the root, then step 6 over the whole chain (certain revocations, undecided revocations, windows), then step 7 | §5.5.2, §5.3 step 5 |
+| P6 | renewal-chain representation | normative: the `renews` links alone define the chain order and the receipt number strictly increases along it; the array is sorted by `path`; a repeated `path` or `digest` and a malformed `renews` are `E_MANIFEST_SCHEMA`; the imprint formula is unchanged | §11.3, §12.2, §12.4 |
+| P7 | `vectors` target per-case layout and `input` identity | implementation-defined and outside the compatibility promise; `summary` and `mismatched == 0` are normative; a run that meets a case it cannot run, or an empty suite, never exits with code `0` | §14.6, §14.8, §14.10 |
+| P9 | `scope` comparison for delegation subsetting | normative: set inclusion over exact sequences of Unicode scalar values, with no normalization or case folding; order is not significant | §5.5.2 |
+| P11 | specification-example markers | an editorial tooling convention of this repository, outside the format and the compatibility promise | §14.10, Appendix E |
+| P12 | delegated granters | normative: only an `agent` grant record can be a delegated sub-grant; a `program` or `device` grant record is `unverifiable` with `E_GRANT_UNRESOLVED` | §4.2, §5.4, §5.5, §5.5.2 |
 
 ## Appendix B — Decision-draft coverage map
 
@@ -4837,7 +4905,8 @@ identifiers of §14.9, sorted and unique, and never free prose. A report whose
 ## Appendix E — Canonical examples
 
 These examples are checked by the specification-example tooling as described in §14.10.
-Each block is annotated with its example class: `standalone-record` examples are complete
+Each block is annotated with its example class (an editorial tooling convention, §14.10):
+`standalone-record` examples are complete
 records that MUST pass `record <file> --keys vectors/keys/keyset`; `container-context`
 examples need a surrounding container; `illustrative` examples are shape sketches and are
 not executable. All key ids are 32-hex; all example public keys are valid curve points.

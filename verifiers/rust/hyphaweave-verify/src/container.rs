@@ -1003,6 +1003,8 @@ fn apply_receipt_inventory(
     }
     *evidence = ChainEvidence {
         receipts,
+        // A file check failed (step 1 of §12.2): the report keeps array order.
+        order: (0..listed.len()).collect(),
         chain_error: None,
         anchor_verified: false,
         none_listed: listed.is_empty(),
@@ -1164,6 +1166,13 @@ fn is_timestamp_file_name(name: &str) -> bool {
         Some(number) => is_positive_decimal(number),
         None => false,
     }
+}
+
+/// True for a receipt path `signatures/timestamp-<n>.tsr` (§11.3): the grammar
+/// of a `timestamps[]` `path` and of a non-null `renews`.
+fn is_timestamp_path(path: &str) -> bool {
+    path.strip_prefix("signatures/")
+        .is_some_and(|name| !name.contains('/') && is_timestamp_file_name(name))
 }
 
 /// True for `tsa-cert-<n>.pem` with the same `<n>` form (§11.1).
@@ -1710,8 +1719,8 @@ fn parse_attestation(
     })
 }
 
-/// Parses `timestamps[]` (§11.3): closed entries sorted by path, unique paths
-/// and digests, valid path/digest grammars.
+/// Parses `timestamps[]` (§11.3): closed entries sorted by path, unique paths,
+/// digests unique over the whole array, valid path/digest/`renews` grammars.
 fn parse_timestamp_entries(
     value: &Value,
     options: &VerifyOptions,
@@ -1731,10 +1740,15 @@ fn parse_timestamp_entries(
         }
     }
     for window in entries.windows(2) {
-        if (json::utf16_cmp(&window[0].path, &window[1].path) != std::cmp::Ordering::Less
-            || window[0].digest == window[1].digest)
+        if json::utf16_cmp(&window[0].path, &window[1].path) != std::cmp::Ordering::Less
             && !options.skipped(e::MANIFEST_SCHEMA)
         {
+            return Err(e::MANIFEST_SCHEMA);
+        }
+    }
+    let mut digests = BTreeSet::new();
+    for entry in &entries {
+        if !digests.insert(entry.digest.as_str()) && !options.skipped(e::MANIFEST_SCHEMA) {
             return Err(e::MANIFEST_SCHEMA);
         }
     }
@@ -1755,13 +1769,12 @@ fn parse_timestamp_entry(value: &Value) -> Option<AttestationTimestamp> {
         return None;
     }
     let path = object.get_str("path")?;
-    let name = path.strip_prefix("signatures/")?;
-    if name.contains('/') || !is_timestamp_file_name(name) {
+    if !is_timestamp_path(path) {
         return None;
     }
     let renews = match object.get("renews")? {
         Value::Null => None,
-        Value::Str(text) => Some(text.clone()),
+        Value::Str(text) if is_timestamp_path(text) => Some(text.clone()),
         _ => return None,
     };
     Some(AttestationTimestamp {
@@ -1981,16 +1994,25 @@ fn check_blobs(
 // Timestamps (§12) — report entries
 // ---------------------------------------------------------------------------
 
-/// One `container.timestamps[]` report entry per attestation entry (§14.6).
+/// One `container.timestamps[]` report entry per attestation entry (§14.6),
+/// listed in the order of §12.4: chain order when the file checks and check 14
+/// passed, otherwise array order; `index` is the position in that list.
 fn timestamp_reports(
     entries: &[AttestationTimestamp],
     evidence: &ChainEvidence,
 ) -> Vec<TimestampReport> {
-    entries
+    let order: Vec<usize> = if evidence.order.len() == entries.len() {
+        evidence.order.clone()
+    } else {
+        // Only under a test hook can the two disagree; keep array order.
+        (0..entries.len()).collect()
+    };
+    order
         .iter()
+        .filter_map(|&position| entries.get(position).map(|entry| (position, entry)))
         .enumerate()
-        .map(|(index, entry)| {
-            let receipt = evidence.receipts.get(index);
+        .map(|(index, (position, entry))| {
+            let receipt = evidence.receipts.get(position);
             let (state, gen_time) = if evidence.chain_error.is_some() {
                 ("invalid", None)
             } else {

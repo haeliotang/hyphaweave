@@ -347,7 +347,7 @@ Rules to get exactly right:
      `target: Target::Vectors`, top-level verdict `Valid` iff mismatched == 0,
      `input` = `sha256`/`size` of a deterministic representation — the sorted
      case-id list joined with `\n` (document this in the module docs; the
-     layout is PROVISIONAL per P7).
+     layout is implementation-defined per P7, specification §14.6).
 3. CLI binary `hyphaweave-verify-rs`, argument surface exactly as §14.1:
    ```
    hyphaweave-verify-rs record <file> [--keys <dir>] [--json]

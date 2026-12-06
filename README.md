@@ -19,17 +19,19 @@ format, accepted verbatim, and cross-project references are always
 repository holds the specification, JSON Schemas, conformance vectors and the
 Python reference verifier for format version `weave-record/1`.
 
-## Status: draft, not stable, not accepted
+## Status: version 1.0 (stable)
 
 Read this before using anything in this repository:
 
-- **Draft, not stable.** `weave-record/1` is at draft v0.1. The format can still
-  change, and no compatibility promise is made before v1.0.
-- **Not accepted yet.** `weave-record/1` v0.1 has **not** passed the J1/J2
-  round-trip acceptance cases yet. Until those round trips between independent
-  projects are actually performed, v0.1 is not valid. H0 produces the
-  specification, schemas, vectors and the Python verifier; it does not perform
-  the round trips.
+- **Version 1.0, stable.** `weave-record/1` is at version 1.0 (Inceptless
+  decisions 2026-12-05 #2 and 2026-12-06 #1). The compatibility promise of the
+  specification (§0.3) applies from this version on, and the frozen regression set
+  `vectors/frozen/v1.0/` never changes its cases or their conclusions.
+- **Accepted.** `weave-record/1` passed the J1 (Koinoweave → Traceweave,
+  2026-11-25) and J2 (Axioweave → Koinoweave, 2026-12-05) round-trip acceptance
+  cases between independent projects, with the receiving side verifying the
+  container. The round trips and their adapters live in those projects'
+  repositories, not here.
 - **Two implementations: the Python reference verifier and the Rust verifier;
   both have followed revision 3, including the S2 round, its revisions S2-FIX1 to
   S2-FIX6 and the supplement S2-FIX2b.** The Python
@@ -49,16 +51,14 @@ Read this before using anything in this repository:
   symbolic link (decision 2026-11-18 #20) with its revisions S5-FIX1 (decision 2026-11-19
   #7 (10:20)), S5-FIX2 (decision 2026-11-20 #10), S5-FIX3 (decision 2026-11-21 #3) and
   S5-FIX4 (decision 2026-11-23 #3), and the S6 round on the three-valued revocation
-  ladder and the remaining H1 families (decision 2026-11-28 #5): each passes all 897 main
-  vectors and
-  the 202 candidate regression vectors, and their reports are byte-identical on every case (the
+  ladder and the remaining H1 families (decision 2026-11-28 #5), and the V1 round for
+  version 1.0 (decision 2026-12-06 #1): each passes all 939 main vectors and the 202
+  frozen regression vectors, and their reports are byte-identical on every case (the
   gate-3 allow list is empty). Passing the same vectors is necessary but not sufficient
   evidence that the format is implementable from the text alone.
-- **Public, still draft.** The repository is public now, but that does not make
-  `weave-record/1` stable: it remains a draft, and v1.0 still depends on the
-  J1/J2 acceptance cases and on a second implementation that conforms to the
-  current revision. The verifier has not been released to PyPI and is installed
-  from this repository. The workflow in `.github/workflows/ci.yml` runs the
+- **Public; installed from this repository.** The repository is public. The
+  verifiers have not been released to PyPI and are installed from this
+  repository. The workflow in `.github/workflows/ci.yml` runs the
   same commands as the local gates below; this README does not claim that a
   particular GitHub Actions run passed.
 - **H0 scope only.** There is no offline transport package, no project export or
@@ -71,7 +71,9 @@ Read this before using anything in this repository:
   S2-FIX2b (decisions 2026-11-15 #18, #22 and #32, and 2026-11-16 #1, #4, #9 and #13),
   and the S3 round on blob error codes with its revisions S3-FIX1 and S3-FIX2 (decisions
   2026-11-16 #44, 2026-11-17 #5 and 2026-11-18 #2 and #3), the S4 round (decision
-  2026-11-18 #4) and the S5 round (decision 2026-11-18 #20). Independent reviews found
+  2026-11-18 #4), the S5 round (decision 2026-11-18 #20), the S6 round (decision
+  2026-11-28 #5) and the V1 round for version 1.0 (decision 2026-12-06 #1). Independent
+  reviews found
   wire-semantics
   defects, and the revisions changed the format rules, the error-code registry,
   the trust-root model, the resource limits, the verifier and the vectors.
@@ -99,13 +101,17 @@ Read this before using anything in this repository:
   `(recorded_at, record digest)` order, each against the key state of the revocations
   before it, and builds trust and windows only from declarations that pass §9.4, and both
   verifiers read a zip entry whose Unix mode is a symbolic link as one whatever host made
-  it. The regression set is a **candidate**
-  (`vectors/frozen/v0.1-candidate/`); official freeze begins only after J1/J2
-  acceptance. See [`CHANGELOG.md`](CHANGELOG.md).
+  it. The V1 round settled the implementation shapes that were still PROVISIONAL,
+  ratified the rulings that had been left open to reversal, settled which files of a
+  container's `records/` belong to its verification context, aligned the two verifiers
+  on the renewal-chain order of timestamps and on cases the `vectors` target cannot
+  run, and made the regression set final as `vectors/frozen/v1.0/`. See
+  [`CHANGELOG.md`](CHANGELOG.md).
 
 The Python verifier is a reference implementation, not a product: it is written
 to make the specification testable and to give a second implementer something
-to compare against, not to imply that the format is final.
+to compare against; the specification and the vectors, not this package, define
+the format.
 
 ## What is in this repository
 
@@ -116,11 +122,11 @@ to compare against, not to imply that the format is final.
 | [`spec/error-codes.md`](spec/error-codes.md) | Closed registry of verifier error codes and notices. |
 | [`spec/offline-verification.md`](spec/offline-verification.md) | Step-by-step manual verification of an L0 container with common tools only (`sha256sum`, `openssl`, a JSON viewer). |
 | [`schemas/`](schemas/) | JSON Schema 2020-12 for the envelope, references, manifests and registered kinds. |
-| [`vectors/`](vectors/) | Positive and negative conformance vectors, the v0.1 candidate regression set (freeze follows J1/J2 acceptance), deliberately public test keys, and provenance for official external test data. |
-| [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 0.1.0 and the `hyphaweave-verify` command line. |
+| [`vectors/`](vectors/) | Positive and negative conformance vectors, the v1.0 frozen regression set, deliberately public test keys, and provenance for official external test data. |
+| [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 1.0.0 and the `hyphaweave-verify` command line. |
 | [`tools/`](tools/) | Independent vector generators (they do not import the verifier) and the gate scripts. |
 | [`docs/positioning.md`](docs/positioning.md) | Non-normative positioning: scope, non-goals, responsibilities, risks. |
-| [`docs/open-questions.md`](docs/open-questions.md) | The questions decided by decision 2026-11-10 #34 (Q1–Q33) and the implementation-shape choices that remain PROVISIONAL. |
+| [`docs/open-questions.md`](docs/open-questions.md) | The questions decided by decision 2026-11-10 #34 (Q1–Q33) and the implementation-shape choices that were PROVISIONAL until version 1.0. |
 
 ## Using the verifier
 
@@ -160,9 +166,9 @@ hyphaweave-verify record path/to/record.json --keys vectors/keys/keyset
 # a container directory or zip; no timestamp trust anchor is supplied here
 hyphaweave-verify container path/to/container
 
-# the conformance vectors; the candidate regression set is a directory argument too
+# the conformance vectors; the frozen regression set is a directory argument too
 hyphaweave-verify vectors vectors
-hyphaweave-verify vectors vectors/frozen/v0.1-candidate
+hyphaweave-verify vectors vectors/frozen/v1.0
 ```
 
 `--keys` points at a directory of key-lifecycle records (every top-level entry
@@ -212,9 +218,9 @@ python tools/gen_vectors_extra.py --check
 python tools/gen_index.py --check
 python -m pytest verifiers/python/tests -q
 hyphaweave-verify vectors vectors
-( cd vectors/frozen/v0.1-candidate && sha256sum -c --strict SHA256SUMS )
+( cd vectors/frozen/v1.0 && sha256sum -c --strict SHA256SUMS )
 python tools/check_frozen.py
-hyphaweave-verify vectors vectors/frozen/v0.1-candidate
+hyphaweave-verify vectors vectors/frozen/v1.0
 python tools/check_schemas.py
 python tools/check_external.py
 python tools/anti_verification.py

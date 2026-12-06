@@ -31,8 +31,9 @@ and the first failing check of a token decides that token's state:
     signer leaf certificate; otherwise the timestamp is ``present-unverified``
     with ``E_TS_UNTRUSTED`` (the container may not be valid);
 14. ``genTime`` normalised to integer milliseconds (fraction beyond ms floored);
-15. renewal chain structure is a single chain rooted at ``renews = null``,
-    ordered by path index — ``E_TS_RENEWAL``.
+15. renewal chain structure is a single chain rooted at ``renews = null``; the
+    chain order is defined by the ``renews`` links alone and the receipt number
+    strictly increases along it (§12.2 check 14, §12.4) — ``E_TS_RENEWAL``.
 
 No network access, no wall clock, no trust-store discovery: anchors are supplied
 by the caller (``--tsa-trust``).
@@ -400,17 +401,22 @@ def _build_renewal_chain(entries: dict[str, dict]) -> tuple[list[str], str | Non
         return [], "renewal chain does not cover every listed timestamp"
     order = [_timestamp_path_index(path) for path in chain]
     if order != sorted(order):
-        return [], "renewal chain order does not follow the path index"
+        return [], "receipt number does not increase along the renewal chain"
     return chain, None
 
 
-def _timestamp_path_index(path: str) -> int:
+def _timestamp_path_index(path: str) -> tuple[int, str]:
+    """Sort key of the receipt number ``n`` of ``signatures/timestamp-<n>.tsr``.
+
+    ``n`` has no leading zero (§11.3), so comparing (number of digits, digits)
+    compares the integers of any size without converting them (§12.4).
+    """
     prefix = "signatures/timestamp-"
     if path.startswith(prefix) and path.endswith(".tsr"):
         value = path[len(prefix):-4]
         if value.isdigit():
-            return int(value)
-    return 1 << 30
+            return (len(value), value)
+    return (1 << 30, "")
 
 
 def _aggregate_archive(archive: TimestampArchive) -> None:

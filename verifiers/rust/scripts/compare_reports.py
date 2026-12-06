@@ -67,7 +67,7 @@ from pathlib import Path
 SCRIPT_PATH = Path(__file__).resolve()
 REPO_ROOT = SCRIPT_PATH.parents[3]
 ALLOW_LIST_PATH = SCRIPT_PATH.parent / "gate3_known_differences.json"
-FROZEN_SET = "vectors/frozen/v0.1-candidate"
+FROZEN_SET = "vectors/frozen/v1.0"
 CLASSIFICATIONS = (
     "spec-unique-answer-Rust-bug",
     "spec-unique-answer-Python-bug",
@@ -520,7 +520,7 @@ class Case:
         self.expected = expected
         self.case_id = str(expected.get("id", case_dir.parent.name + "/" + case_dir.name))
         # Gate bookkeeping id: the main corpus uses the case id from
-        # expected.json; any other set (for example the frozen candidate set,
+        # expected.json; any other set (for example the frozen set,
         # whose cases repeat the main corpus ids) is prefixed with the set name
         # so allow-list entries stay unambiguous.
         self.gate_id = (
@@ -813,7 +813,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--include-frozen",
         action="store_true",
-        help=f"also compare the candidate regression set {FROZEN_SET}/",
+        help=f"also compare the frozen regression set {FROZEN_SET}/",
     )
     parser.add_argument(
         "--case",

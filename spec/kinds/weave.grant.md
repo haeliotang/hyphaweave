@@ -14,8 +14,9 @@ A grant authorises a grantee key for a set of record kinds and actions within a 
 validity window, says whether it may be delegated, and names who may revoke it. It is the
 machine-readable answer to "who did it, on behalf of whom, under what authority" that makes
 an agent's default output a proposal (§8.1). A grant is either a **root grant**, issued by a
-human or organization key, or a **delegated sub-grant**, issued by an agent/program/device
-key under a transferable parent grant [§8.2].
+human or organization key, or a **delegated sub-grant**, issued by an agent key under a
+transferable parent grant [§8.2]; a grant record issued by a program or device key is
+`unverifiable` (`E_GRANT_UNRESOLVED`, below).
 
 Grant revocation is part of this kind (`action: "revoke"`) rather than a separate kind; the
 H0 registry has exactly eight kinds.
@@ -32,8 +33,7 @@ H0 registry has exactly eight kinds.
   - delegated sub-grant — `actor.type` is `agent`; the normal agent envelope obligations
     apply and `actor.grant` references the parent grant. `program`/`device` actors cannot
     carry `actor.grant` (parent specification §4.2), so a grant record signed by such an
-    actor can never cite a parent and is `unverifiable` with `E_GRANT_UNRESOLVED`
-    (PROVISIONAL, parent specification Appendix A P12).
+    actor can never cite a parent and is `unverifiable` with `E_GRANT_UNRESOLVED`.
 - `salt` is optional; `refs`/`labels` follow the parent specification.
 
 ## Body
@@ -91,8 +91,8 @@ The granter signer rule (`E_GRANT_GRANTER` when `sigs` has a verified signature 
 before every check below, whose outcomes can be `unverifiable`; a §4.4 step-5 outcome waits
 until all of them have passed (parent specification §14.5) [S2-FIX1/Q3] decided (Inceptless
 decision 2026-11-15 #18; Q3). Checks on a delegated sub-grant, in fixed order (the first
-failure is the record's single error; the exact code precedence is PROVISIONAL, see the
-parent specification Appendix A):
+failure is the record's single error; this precedence is normative, parent specification
+§5.5.2):
 
 1. **Resolve.** Two tiers: a parent record that is present but whose own verdict is
    invalid → `E_GRANT_GRANTER` (invalid); a parent reference that is unresolvable, or a
@@ -154,10 +154,10 @@ For `action == "revoke"`, `revokes` MUST resolve to a `weave.grant` record with 
 digest (`E_GRANT_REVOKE_REF`). The revocation MUST be signed by:
 
 - a key in the target grant's `grant.revocation` list when that list is present; or
-- otherwise the original granter's `actor.key`, or an explicit rotation successor of that
-  key (walking only `weave.key.rotated` records that name the successor, never by inference;
-  depth at most 8; a cycle in the key-id graph means no successor can be proven and the
-  revocation is invalid).
+- otherwise the original granter's `actor.key`, or a rotation successor of that key: a key
+  reachable from it through 1 to 8 valid `weave.key.rotated` records that name the
+  successor explicitly, never by inference, whatever the order of exploration, cycles in
+  the key-id graph or the claimed times of the rotations (parent specification §5.5.4).
 
 Otherwise `E_GRANT_REVOKE_SIGNER` (invalid). A revoker key with no declaration in context
 makes the revocation `unverifiable` (`E_KEY_UNKNOWN`), not invalid. A `revokes` target that

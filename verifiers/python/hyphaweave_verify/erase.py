@@ -47,7 +47,7 @@ def validate_placeholder(record: Any) -> Placeholder:
     """Validate the special placeholder shape (spec §4.5).
 
     A malformed ``digest``/``attestation`` member maps to ``E_KIND_BODY_SCHEMA``
-    per the placeholder kind page's PROVISIONAL gap-filling choice.
+    per spec §4.5 and the placeholder kind page.
     """
     if not isinstance(record, dict):
         raise WeaveError("E_JSON_INVALID", "record must be a JSON object")

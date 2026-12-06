@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 # SPDX-License-Identifier: Apache-2.0
-"""H0 revision-1 gate: verify a frozen-vector candidate directory.
+"""Gate: verify the frozen conformance-vector directory.
 
-The frozen candidate (``vectors/frozen/v0.1-candidate/``) is *not* formally frozen
-until the v0.1 acceptance cases J1/J2 pass; it is a copied, pinned regression set.
-This gate makes the candidate's integrity checkable in CI:
+The frozen set (``vectors/frozen/v1.0/``) is the formally frozen regression set of
+``weave-record/1`` version 1.0: a candidate until the J1/J2 acceptance round trips
+passed, made final unchanged by decision 2026-12-06 #1 (V1/F). Its cases never
+change. This gate makes the set's integrity checkable in CI:
 
 1. ``SHA256SUMS`` lists exactly the files in the directory (no missing file, no
    extra file, no absolute/traversing path, no duplicate entry) and every listed
    file hashes to its recorded SHA-256 (``sha256sum -c --strict`` equivalent);
-2. ``FROZEN.md`` declares the directory as a **candidate**, states the formal
+2. ``FROZEN.md`` declares the directory **formally frozen** (``Status: FROZEN``)
+   and does not call it a candidate (``Status: CANDIDATE``), states the formal
    freeze condition (J1/J2 acceptance), pins a source commit, states the
    selection rule, and its declared case/verdict/category counts match the cases
    actually present;
@@ -27,10 +29,10 @@ Usage:
     python tools/check_frozen.py [--json] [--quiet]
 
 Run from the repository root; the tool locates the repository itself. CI runs it
-with no arguments and only on the final revision state. If the candidate
-directory does not exist yet (revision in progress), the tool exits 2 with an
-explanation. ``--directory`` is a QA-only override used to exercise the checker
-against temporary copies; CI never passes it.
+with no arguments. A missing frozen directory is an error (exit 2): the set is
+committed, so a missing directory means a wrong path, never a check to skip.
+``--directory`` is a QA-only override used to exercise the checker against
+temporary copies; CI never passes it.
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_CANDIDATE = REPO / "vectors" / "frozen" / "v0.1-candidate"
+DEFAULT_SET = REPO / "vectors" / "frozen" / "v1.0"
 SUMS_NAME = "SHA256SUMS"
 DOC_NAME = "FROZEN.md"
 COUNT_NAME = "FROZEN_CASE_COUNT"
@@ -230,8 +232,10 @@ def verify(root: Path) -> dict:
 
     doc_problems: list[str] = []
     informational: list[str] = []
-    if not re.search(r"candidate", doc_text, re.I):
-        doc_problems.append("FROZEN.md does not declare the directory as a candidate")
+    if not re.search(r"Status: FROZEN", doc_text):
+        doc_problems.append("FROZEN.md does not declare the directory formally frozen")
+    if re.search(r"Status: CANDIDATE", doc_text):
+        doc_problems.append("FROZEN.md still declares the directory a candidate")
     for token in ("J1", "J2"):
         if token not in doc_text:
             doc_problems.append(
@@ -293,12 +297,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    root = Path(args.directory) if args.directory else DEFAULT_CANDIDATE
+    root = Path(args.directory) if args.directory else DEFAULT_SET
     if not root.is_dir():
+        shown = root.relative_to(REPO) if root.is_relative_to(REPO) else root
         print(
-            "check_frozen: SKIP: candidate directory %s does not exist "
-            "(revision in progress; CI runs this check only on the final state)"
-            % root.relative_to(REPO) if root.is_relative_to(REPO) else str(root),
+            "check_frozen: ERROR: frozen directory %s does not exist" % shown,
             file=sys.stderr,
         )
         return 2
@@ -314,10 +317,10 @@ def main(argv: list[str] | None = None) -> int:
 
     ok = not result["problems"]
     if args.json:
-        report = {"ok": ok, "gate": "frozen-candidate", **result}
+        report = {"ok": ok, "gate": "frozen-set", **result}
         sys.stdout.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
     elif not args.quiet:
-        print("frozen candidate: %s" % result["directory"])
+        print("frozen set: %s" % result["directory"])
         print("  listed files: %d, on-disk files: %d, hashes OK: %d" % (
             result["listed_files"], result["disk_files"], result["hashes_ok"]))
         print("  cases: %d across %d categories; verdicts: %s" % (

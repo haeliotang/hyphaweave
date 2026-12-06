@@ -4221,6 +4221,26 @@ declare(
     "not an object decides: E_JSON_INVALID.",
 )
 
+declare(
+    "jcs",
+    "integer-beyond-4300-digits",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_JSON_NUMBER_RANGE",),
+    build=lambda: raw(
+        replace_once(
+            recordlib.canonical_file(recordlib.note("jcs-25", body={"n": 1})),
+            b'"n":1',
+            b'"n":' + b"1" * 4301,
+        )
+    ),
+    notes="V1 round (decision 2026-12-06 #2): an integer of 4301 decimal digits is far "
+    "above 2^53-1 and is rejected by the range check (§1.6) like any other; a verifier "
+    "must not need to convert the whole numeral to decide it (some integer conversions "
+    "refuse numerals of more than 4300 digits).",
+)
+
 
 def _fix3_ref_pair(first_edit, second_edit) -> list[dict[str, Any]]:
     first = json.loads(json.dumps(_missing_ref()))

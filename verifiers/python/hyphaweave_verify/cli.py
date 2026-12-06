@@ -44,7 +44,7 @@ EXIT_HOOK_DISABLED = 3
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
-        description="Reference verifier for the weave-record/1 exchange format (H0 draft).",
+        description="Reference verifier for the weave-record/1 exchange format (version 1.0).",
     )
     parser.add_argument(
         "--version",

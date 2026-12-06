@@ -411,6 +411,10 @@ def validate_attestation(value: Any) -> ManifestAttestation:
     for previous, current in zip(timestamps, timestamps[1:]):
         if previous.path >= current.path:
             _fail("E_MANIFEST_SCHEMA", "timestamp listings must be sorted by path")
+    # §11.3: digests are unique over the whole listing, not only between
+    # neighbours (P6, decision 2026-12-06 #1).
+    if len({entry.digest for entry in timestamps}) != len(timestamps):
+        _fail("E_MANIFEST_SCHEMA", "timestamp listings must have unique digests")
 
     return ManifestAttestation(
         raw=value,

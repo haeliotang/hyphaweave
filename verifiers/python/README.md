@@ -4,14 +4,15 @@
 # hyphaweave-verify-python — reference verifier
 
 A complete, offline, deterministic verifier for the `weave-record/1` exchange format
-(H0 draft, milestone H0). It implements the record envelope, the container layout,
+(version 1.0). It implements the record envelope, the container layout,
 manifest and manifest signatures, key lifecycle and authorisation, labels and
 consent, erasure, the five-state reference resolution, and L2 RFC 3161 timestamps.
 
-**Status: draft (decisions 2026-11-10 #34, 2026-11-10 #42 and 2026-11-11 #2, with the S1 rounds of decisions 2026-11-11 #5, #12, #14 and #16 and 2026-11-12 #1).**
-`weave-record/1` v0.1 has not
-passed its J1/J2 round-trip acceptance cases yet, and this is currently the only
-implementation, so it is not yet an independent implementation. The specification
+**Status: version 1.0 (Inceptless decisions 2026-12-05 #2 and 2026-12-06 #1).**
+`weave-record/1` passed its J1 (2026-11-25) and J2 (2026-12-05) round-trip
+acceptance cases, and the independent Rust verifier in `verifiers/rust/` reports
+byte-identical results on every vector. The package is installed from this
+repository; it is not published on PyPI. The specification
 and the vector set are the authority: this package is the reference implementation
 of the rules, it does not define them.
 
@@ -36,7 +37,7 @@ of the rules, it does not define them.
 
 # Run the conformance vectors (gate 2 oracle) and the frozen regression set:
 ./.venv/bin/hyphaweave-verify vectors vectors
-./.venv/bin/hyphaweave-verify vectors vectors/frozen/v0.1-candidate
+./.venv/bin/hyphaweave-verify vectors vectors/frozen/v1.0
 
 # `python -m` is equivalent:
 ./.venv/bin/python -m hyphaweave_verify.cli --version

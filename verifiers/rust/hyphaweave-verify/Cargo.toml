@@ -5,7 +5,7 @@
 
 [package]
 name = "hyphaweave-verify"
-version = "0.1.0"
+version = "1.0.0"
 description = "weave-record/1 verifier (H1, independent implementation)"
 edition.workspace = true
 rust-version.workspace = true

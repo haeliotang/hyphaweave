@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# Decided questions and remaining provisional choices
+# Decided questions and formerly provisional choices
 
 > **Status: DRAFT (revision 3).** This file records the questions that the
 > `weave-record/1` decision draft v0.1 (with correction v0.1.1) left open and how
@@ -18,8 +18,9 @@
 > entry in §1 carries its decision status; its normative form is in
 > [`../spec/`](../spec/), and this page only records the question, the decision
 > and the reasoning. A small number of *implementation-shape* details were not
-> decided by #34, #42 or #2; they are listed as `PROVISIONAL` in §3. P1 and P2
-> were resolved by #42, and P3/P10 by #2, and are no longer listed.
+> decided by #34, #42 or #2; §3 lists them, and decision 2026-12-06 #1 settled
+> them before version 1.0. P1 and P2 were resolved by #42, and P3/P10 by #2, and are
+> no longer listed.
 >
 > Nothing in this file overrides the specification. Where this page and
 > [`../spec/weave-record-1.md`](../spec/weave-record-1.md) disagree, the
@@ -623,62 +624,58 @@ timing was originally listed here and is now resolved: the repository is public.
    recorded in the decision log (K4); an interim written charter may be needed
    once external contributors arrive.
 4. **Formal v0.1 freeze**: the candidate regression set becomes a frozen set only
-   after J1 and J2 acceptance. Until then, conclusions in
-   `vectors/frozen/v0.1-candidate/` may still change with a new decision.
+   after J1 and J2 acceptance. *Resolved: J1 and J2 passed (2026-11-25 and
+   2026-12-05), and decision 2026-12-06 #1 ④ made the candidate set the formal
+   frozen set `vectors/frozen/v1.0/` for version 1.0; its conclusions no longer
+   change.*
 
 Already resolved and therefore not open questions: publication timing (the
 repository is public now), the CLA v1.0 review and signing channel (decisions
 2026-11-10 #27/#28, see `CLA.md` and `CONTRIBUTING.md`), and the licensing split
 (decision K2 plus 2026-11-10 #20, see `LICENSING.md`).
 
-## 3. Remaining PROVISIONAL implementation-shape choices
+## 3. Implementation-shape choices settled before version 1.0
 
 Decision **2026-11-10 #42** resolved P1 and P2. Root selection no longer uses
 claimed time, so there is no deterministic root ordering to choose and no
 root tie-break; those entries were removed from the specification's Appendix A
 and are not listed below. Decision **2026-11-11 #2** resolved P3 (delegation-chain
 depth, now fixed by S10) and P10 (`N_NO_HUMAN_SIGNATURE` precedence, now fixed by
-F6/S8⑭), and narrowed P7. The remaining implementation-shape choices keep the
-specification's identifiers **P4–P6, P9, P11, P12**; they are marked
-`PROVISIONAL` and may change additively without changing the decided behaviours
-above.
+F6/S8⑭), and narrowed P7. The remaining implementation-shape choices, with the
+specification's identifiers **P4–P7, P9, P11, P12**, were **settled by decision
+2026-12-06 #1 ①** before version 1.0; none remains PROVISIONAL. The specification's
+Appendix A.2 records each outcome and its normative location, and the specification
+text is authoritative; the summaries below only record what was settled.
 
-- **P4 — Revocation-authority walk order.** Walking `weave.key.rotated` records
-  to find a grant granter's successor for revocation authority is bounded at 8
-  rotation steps (fixed by S10); the walk order within that bound is
-  implementation shape.
-- **P5 — Grant-chain error-code precedence.** The delegation checks and the code
-  each step reports are fixed, in this order:
-  `E_GRANT_UNRESOLVED` → `E_GRANT_GRANTER` (parent not a grant) →
-  `E_GRANT_NOT_TRANSFERABLE` → `E_GRANT_GRANTER` (granter identity mismatch) →
-  `E_GRANT_DELEGATION_EXCEEDS` → `E_GRANT_REVOKED`/`E_GRANT_EXPIRED`. The
-  precedence among several simultaneously failing steps is an implementation-shape
-  choice pending J1/J2 experience. `E_GRANT_GRANTEE_MISMATCH` is not a
-  delegation-chain step code: it reports a record whose `actor.key` differs from
-  the grantee of the grant it references.
-- **P6 — Timestamp renewal-chain representation.** The renewal chain is the
-  `timestamps[]` array of `signatures/manifest.sig.json`: each entry has `path`,
-  `digest` and `renews`; entries are sorted by path; the first entry's imprint is
-  the raw manifest digest, and each later entry's imprint is
-  `SHA-256(previous .tsr file bytes || manifest digest raw bytes)`.
-- **P7 — `vectors`-target report layout.** The record/container report field
-  shapes are now normative in specification §14.6. What remains implementation
-  shape is only the `vectors` target: its per-case result array layout and the
-  representation of the `input` identity are implementation-defined, deterministic
-  and path-free, and are not compared across implementations (F5/S8⑬).
-- **P9 — Scope subset comparison.** Delegation subset checks compare `scope` as
-  sets of strings; `scope` does not participate in record-level machine checks
-  beyond the subset relation.
-- **P11 — Specification-example classification markers.** The examples that
-  `tools/check_spec_examples.py` validates are annotated as
-  `standalone-record`, `container-context` or `illustrative`; the marking
-  convention is a non-normative tooling convention.
-- **P12 — Delegated-granter actor classes.** Delegation is reachable only for
-  `agent` granters: a `program`/`device` grant record that would be a delegated
-  sub-grant is `unverifiable` (`E_GRANT_UNRESOLVED`) because the envelope forbids
-  `actor.grant` on those actor types, so the parent grant cannot be expressed. The
-  handling of that unreachable shape is an implementation-shape choice; the
-  restriction itself follows from the envelope rules.
+- **P4 — Revocation-authority rotation successors.** Normative: a key that may revoke
+  a grant as the granter's successor is one reachable from the granter's key through
+  1 to 8 valid `weave.key.rotated` records that name the successor explicitly; the
+  order of exploration, cycles in the key-id graph and the claimed times of the
+  rotations do not change that set (specification §5.5.4, §6.4).
+- **P5 — Grant-chain error-code precedence.** Normative: the delegation steps are
+  applied link by link from the cited grant towards the root, then the revocation and
+  window step over the whole chain, then the last step (specification §5.5.2).
+  `E_GRANT_GRANTEE_MISMATCH` is not a delegation-chain step code: it reports a record
+  whose `actor.key` differs from the grantee of the grant it references.
+- **P6 — Timestamp renewal-chain representation.** Normative: the `renews` links
+  alone define the chain order, and the receipt number strictly increases along it;
+  the array is sorted by `path`; a repeated `path` or `digest` and a malformed
+  `renews` are `E_MANIFEST_SCHEMA`; the imprint formula is unchanged
+  (specification §11.3, §12.2, §12.4).
+- **P7 — `vectors`-target report layout.** Implementation-defined and outside the
+  compatibility promise: the per-case result array layout and the representation of
+  the `input` identity; `summary` and `mismatched == 0` are normative, and a run
+  that meets a case it cannot run, or an empty suite, never exits with code `0`
+  (specification §14.6, §14.8, §14.10).
+- **P9 — Scope subset comparison.** Normative: set inclusion over exact sequences of
+  Unicode scalar values, with no normalization or case folding; the order of the
+  strings is not significant (specification §5.5.2).
+- **P11 — Specification-example classification markers.** An editorial tooling
+  convention of this repository, outside the format and the compatibility promise
+  (specification §14.10, Appendix E).
+- **P12 — Delegated-granter actor classes.** Normative: only an `agent` grant record
+  can be a delegated sub-grant; a `program` or `device` grant record is
+  `unverifiable` with `E_GRANT_UNRESOLVED` (specification §4.2, §5.4, §5.5, §5.5.2).
 
 Q27's report-shape part is updated by revision 3: the `vectors` target's
 `summary` is normative and conformance is `mismatched == 0`, while the per-case
@@ -690,6 +687,26 @@ One further candidate implementation shape was resolved by decision #34 rather
 than left provisional: structural errors of the special `weave.erased` shape are
 reported with `E_KIND_BODY_SCHEMA`, while
 `E_ENV_MISSING_FIELD`/`E_ENV_UNKNOWN_FIELD` apply only to normal envelopes.
+
+### 3.1 Candidates for a 1.x revision (decision 2026-12-05 #2 ⑤)
+
+A review of an adopting project's grant-revocation support found three points that
+the specification does not settle. Decision 2026-12-05 #2 ⑤ leaves them to a 1.x
+revision; version 1.0 does not change them, and each entry below describes what the
+current text says about it.
+
+1. **Several revocations of the same grant.** Specification §5.5.4 neither limits a grant to one
+   revocation nor says which of several valid revocations takes effect. Candidate
+   readings: the earliest `effective_at` governs, or at most one revocation per
+   grant.
+2. **Personal data in `revoke.reason`.** `reason` is free text (a string or
+   `null`), and a revocation record stays in every later cumulative export. Candidate:
+   a note in specification §5.5.4 that `reason` should not carry personal data and should be a
+   code, or a registered code set.
+3. **A revocation earlier than its grant.** A revocation's `recorded_at` and
+   `effective_at` may precede the target grant's `recorded_at`, or even its
+   `valid_from`; the current text does not address this and such a revocation is
+   valid. Candidate: state whether it is allowed.
 
 ## 4. What changed in revision 2 of this file
 
@@ -1267,7 +1284,7 @@ not (review A high-1 item 3), only the cosignature half was shared.
 
 Besides the founder's rulings, decision 2026-11-15 #18 settled the review items of the S2
 round. The main session decided T2 by the founder's Q3 principle ("invalid beats
-unverifiable"); the founder can overturn it.
+unverifiable").
 
 1. **Signature entries (T2).** Reading A (S2): an unresolved key anywhere makes the record
    `E_KEY_UNKNOWN`. Reading B: an invalid outcome of any entry decides first. **Chosen B**,
@@ -1335,7 +1352,9 @@ From the S2 next-batch list (decision 2026-11-15 #18, T8: registered only):
 - §11.11 directory-form granularity: whether empty directories must be kept and whether
   `readable/` may be dropped on import.
 - report fields: `verifier.version` stays 0.1.0 across revisions; the report does not
-  carry the manifest `origin`.
+  carry the manifest `origin`. *The version part is addressed by version 1.0: both
+  verifiers report `verifier.version` 1.0.0 (decision 2026-12-06 #2); `report_version`
+  stays 1.*
 - §11.3: changing a signature entry's `key` or `alg` gives `unverifiable`, not `invalid`
   (optional; the J1b recipient narrowed it on its side).
 - §11.3 manifest signature entries: the entries are judged in array order and the first
@@ -1347,7 +1366,7 @@ From the S2 next-batch list (decision 2026-11-15 #18, T8: registered only):
 ### 7.5 S2-FIX2 (decision 2026-11-15 #22)
 
 A narrow review of S2-FIX1 led to one more founder ruling and six items decided by
-principle. The founder can overturn the items decided by principle.
+principle.
 
 1. **Step 1 of the grant chain in two tiers (Q6, ruled by the founder).** S2-FIX1's Q5 walk
    could not show "invalid first": step 1 required each resolved parent to be a valid
@@ -1398,8 +1417,7 @@ principle. The founder can overturn the items decided by principle.
 
 The Rust follow-up of the S2 round (`r2/rust-s2`) found the differences F70–F82 between the
 two verifiers by differential fuzzing (`docs/h1-findings.md` on that branch). The main
-session ruled them by principle ("invalid first", the specification's own text); the
-founder can overturn every item. No conclusion of the frozen candidate set changes.
+session ruled them by principle ("invalid first", the specification's own text). No conclusion of the frozen candidate set changes.
 
 1. **F72, trust handed on (§5.3, Q2).** A declaration with another signature that does not
    pass — an unresolved key, a failed equation or a failed §9.4 — supplies no material of
@@ -1453,7 +1471,7 @@ founder can overturn every item. No conclusion of the frozen candidate set chang
 
 The Rust follow-up's differential fuzzing against S2-FIX3 left two differences (F83, F84 in
 `docs/h1-findings.md` on that branch). The main session ruled F83 by §5.3 and left F84 to
-the specification's own text; the founder can overturn both. No conclusion of the frozen
+the specification's own text. No conclusion of the frozen
 candidate set changes.
 
 1. **F83, manifest material (§5.3, §11.3).** §5.3 already said "no material of any kind",
@@ -1487,7 +1505,7 @@ candidate set changes.
 ### 7.8 S2-FIX5 (decision 2026-11-16 #9)
 
 The differential fuzzing of S2-FIX4 left two specification ambiguities, both **decided by
-principle**; the founder can overturn them. Item 1's wording "on another record" was too
+principle**. Item 1's wording "on another record" was too
 wide and is narrowed by S2-FIX6 (§7.9 item 1).
 
 1. **Verification material (§5.3).** §5.3 asked for semantic validity of a declaration that
@@ -1508,8 +1526,8 @@ wide and is narrowed by S2-FIX6 (§7.9 item 1).
 ### 7.9 S2-FIX6 (decision 2026-11-16 #13)
 
 The two pre-merge reviews of the S2 round (one run against the implementations, one against
-the specification text) left the items below, all **decided by principle**; the founder can
-overturn them. No error code is added and no frozen conclusion changes.
+the specification text) left the items below, all **decided by principle**.
+No error code is added and no frozen conclusion changes.
 
 1. **Where the S2-FIX5 material rule applies (§5.3, §9.4).** §5.3 asked for semantic
    validity "for the key material a declaration supplies", the S2-FIX5 paragraph let a

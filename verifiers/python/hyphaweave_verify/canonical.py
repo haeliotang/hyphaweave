@@ -459,6 +459,12 @@ class _Parser:
         if token == "-0":
             # Canonical form of zero is "0" (E_JSON_NOT_CANONICAL).
             self._fail("E_JSON_NOT_CANONICAL", "negative zero is not canonical")
+        # MAX_SAFE_INTEGER has 16 decimal digits and the grammar admits no
+        # leading zero, so a numeral of 17 or more digits is out of range. This is
+        # decided on the digit count before int() runs, which refuses numerals of
+        # more than 4300 digits (V1 round, decision 2026-12-06 #2).
+        if len(token) - (1 if token.startswith("-") else 0) > 16:
+            self._fail("E_JSON_NUMBER_RANGE", "integer outside the safe range")
         value = int(token)
         if value < -MAX_SAFE_INTEGER or value > MAX_SAFE_INTEGER:
             self._fail("E_JSON_NUMBER_RANGE", "integer outside the safe range")

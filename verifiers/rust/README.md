@@ -27,9 +27,9 @@ S2-FIX5 (decisions 2026-11-16 #4 and #9), and H1-S4 (decision 2026-11-16 #13) fi
 what the pre-merge reviews of H1-S2 and H1-S3 found; H1-S5 (decision 2026-11-16 #14)
 follows S2-FIX6 (decision 2026-11-16 #13). H1-S4 and H1-S5 have not themselves been
 reviewed yet. The format
-`weave-record/1` v0.1 is still a draft and has not passed J1/J2 acceptance, so
-the candidate regression set in `vectors/frozen/v0.1-candidate/` is not frozen
-yet. Nothing in this file claims that a CI run or a gate has passed; run the
+`weave-record/1` is at version 1.0: it passed the J1 (2026-11-25) and J2
+(2026-12-05) acceptance round trips, and the regression set in
+`vectors/frozen/v1.0/` is frozen. Nothing in this file claims that a CI run or a gate has passed; run the
 commands below on your checkout.
 
 ## Workspace layout
@@ -140,7 +140,7 @@ cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
     vectors vectors
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    vectors vectors/frozen/v0.1-candidate
+    vectors vectors/frozen/v1.0
 ```
 
 All key material under `vectors/keys/` is synthetic, deliberately public test
@@ -300,7 +300,7 @@ cargo test --manifest-path verifiers/rust/Cargo.toml --workspace
 # conformance vectors (exit 0 = every case matched)
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    vectors vectors/frozen/v0.1-candidate
+    vectors vectors/frozen/v1.0
 
 # supply chain (run from verifiers/rust/)
 ( cd verifiers/rust && cargo deny check )
@@ -332,7 +332,7 @@ The test suite has three layers:
    corpus-wide ablation and byte-flip gates in `tests/gates.rs` are `#[ignore]`d
    and run with `--release --include-ignored`.
 3. **The conformance runner** (`vectors <dir>`) over every case in `vectors/`
-   and the candidate regression set, which is also what CI runs.
+   and the frozen regression set, which is also what CI runs.
 
 The full gate list, including the Python job, is in
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) and

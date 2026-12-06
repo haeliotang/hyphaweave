@@ -4,7 +4,7 @@
 """Byte-flip gate: exhaustive byte-level bit-flip anti-verification.
 
 For **every positive vector case** (expected verdict ``valid`` or ``erased``, and
-also the frozen candidate when present) this gate flips one bit in **every byte**
+also the frozen v1.0 set) this gate flips one bit in **every byte**
 of every input file:
 
 * record target: every byte of the record file;
@@ -99,7 +99,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_SUITE = REPO / "vectors"
-FROZEN_CANDIDATE = REPO / "vectors" / "frozen" / "v0.1-candidate"
+FROZEN_SET = REPO / "vectors" / "frozen" / "v1.0"
 TMP_ROOT = REPO / ".tmp-work" / "byte-flip"
 KEYSET = REPO / "vectors" / "keys" / "keyset"
 
@@ -988,9 +988,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-cache", action="store_true", help="do not cache the verified key set")
     parser.add_argument("--list", action="store_true", help="list positive cases and exit")
     parser.add_argument(
-        "--frozen-candidate",
-        default=str(FROZEN_CANDIDATE),
-        help="frozen candidate directory to include (default: vectors/frozen/v0.1-candidate)",
+        "--frozen-set",
+        default=str(FROZEN_SET),
+        help="frozen set directory to include (default: vectors/frozen/v1.0)",
     )
     args = parser.parse_args(argv)
 
@@ -999,8 +999,13 @@ def main(argv: list[str] | None = None) -> int:
         print("byte_flip_gate: suite directory not found: %s" % suite, file=sys.stderr)
         return 2
     cases = discover_cases(suite)
-    frozen_root = Path(args.frozen_candidate)
-    frozen_cases = discover_frozen(frozen_root) if frozen_root.is_dir() else []
+    frozen_root = Path(args.frozen_set)
+    if not frozen_root.is_dir():
+        # The frozen set is committed (V1/F): a missing directory is a wrong
+        # path, never a reason to run without it.
+        print("byte_flip_gate: frozen set directory not found: %s" % frozen_root, file=sys.stderr)
+        return 2
+    frozen_cases = discover_frozen(frozen_root)
     if args.case:
         wanted = set(args.case)
         cases = [case for case in cases if case[0] in wanted]
@@ -1020,7 +1025,7 @@ def main(argv: list[str] | None = None) -> int:
     if runner.cache is False:
         pass
 
-    all_cases = [("source", case) for case in cases] + [("frozen-candidate", case) for case in frozen_cases]
+    all_cases = [("source", case) for case in cases] + [("frozen", case) for case in frozen_cases]
     results: list[dict] = []
     executor: Any
     if args.executor == "process" and args.jobs > 1:
@@ -1116,7 +1121,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         Path(args.json).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(
-        "byte-flip: %d cases (%d frozen candidate), %d files, %d bytes, %d mutants, "
+        "byte-flip: %d cases (%d frozen), %d files, %d bytes, %d mutants, "
         "%d invalid, %d other-rejection, %d exempt, %d survivors"
         % (
             totals["cases"],
