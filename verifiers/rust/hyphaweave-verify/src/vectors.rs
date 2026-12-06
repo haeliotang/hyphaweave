@@ -187,6 +187,15 @@ impl CaseExpectation {
                     let object = item.as_object().ok_or_else(|| {
                         expectation_error(directory, "\"records\" entries must be objects")
                     })?;
+                    if object
+                        .get("errors")
+                        .is_some_and(|value| string_list(value).is_none())
+                    {
+                        return Err(expectation_error(
+                            directory,
+                            "\"errors\" of a \"records\" entry must be an array of strings",
+                        ));
+                    }
                     records.push(object.clone());
                 }
                 Some(records)
@@ -1003,6 +1012,31 @@ mod tests {
             assert!(
                 CaseExpectation::parse(directory, &expected).is_err(),
                 "empty {member} must be refused"
+            );
+        }
+    }
+
+    /// §14.8 [P7], `vectors/README.md` Runner checks: the `errors` member of
+    /// a `records` entry, when present, must be an array of strings.
+    #[test]
+    fn records_entry_errors_that_is_not_a_string_array_is_a_usage_error() {
+        let base = "{\"errors\":[],\"id\":\"a/b\",\"input\":\"record.json\",\"records\":RECORDS,\"target\":\"record\",\"verdict\":\"valid\"}";
+        let directory = Path::new("a/b");
+        for (records, accepted) in [
+            ("[{\"id\":\"x\",\"errors\":5}]", false),
+            ("[{\"id\":\"x\",\"errors\":[[\"x\"]]}]", false),
+            ("[{\"id\":\"x\",\"errors\":\"E_SIG_REQUIRED\"}]", false),
+            ("[{\"id\":\"x\",\"errors\":null}]", false),
+            ("[{\"id\":\"x\",\"errors\":[\"E_SIG_REQUIRED\"]}]", true),
+            ("[{\"id\":\"x\",\"errors\":[]}]", true),
+            ("[{\"id\":\"x\"}]", true),
+        ] {
+            let text = base.replacen("RECORDS", records, 1);
+            let expected = json::parse_object(text.as_bytes()).expect("variant parses");
+            assert_eq!(
+                CaseExpectation::parse(directory, &expected).is_ok(),
+                accepted,
+                "records {records}"
             );
         }
     }
