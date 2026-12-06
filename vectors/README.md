@@ -62,13 +62,13 @@ with the S1 rounds, the S2 round, S2-FIX1, S2-FIX2, S2-FIX2b and S2-FIX3 to S2-F
 | `actor` | 35 |
 | `labels` | 43 |
 | `erasure` | 35 |
-| `grant` | 73 |
+| `grant` | 74 |
 | `key-lifecycle` | 204 |
-| `container` | 221 |
-| `integrity-levels` | 198 |
-| **total** | **935** |
+| `container` | 223 |
+| `integrity-levels` | 199 |
+| **total** | **939** |
 
-Verdict distribution: `valid` 184, `erased` 1, `invalid` 645, `unverifiable` 105.
+Verdict distribution: `valid` 185, `erased` 1, `invalid` 648, `unverifiable` 105.
 All record-target positive cases carry a real signature by their `actor.key`
 except the documented exceptions in
 [`GATE-3-EXCEPTIONS.md`](GATE-3-EXCEPTIONS.md); container-target positives are
@@ -162,10 +162,11 @@ Runner checks: before a case runs, a runner checks that `id`, `target`, `input` 
 `verdict` are non-empty strings and `target` is `record` or `container`; that `errors`
 is an array of strings; that `notices`, `limitations`, `notices_absent` and
 `expected_resolution`, when present, are arrays of strings, `expected_digest` a string
-and `records` an array of objects; and that `args` is absent, `null`, or an array of
-strings whose options are `--json`, `--keys`, `--tsa-trust` and `--previous`. A case
-that fails these checks, or whose `expected.json` cannot be read or parsed, cannot be
-run (specification §14.8). `category` and `notes` are informative. That `id` and
+and `records` an array of objects whose `errors` member, when present, is an array of
+strings; and that `args` is absent, `null`, or an array of strings whose options are
+`--json`, `--keys`, `--tsa-trust` and `--previous`. A case that fails these checks,
+or whose `expected.json` cannot be read or parsed, cannot be run (specification
+§14.8). `category` and `notes` are informative. That `id` and
 `category` equal the directory path, that `verdict` is one of the four verdicts, and
 that the bytes are canonical are authoring conventions: the generators write them and
 `tools/check_schemas.py` checks the first three; a runner does not.
