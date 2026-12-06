@@ -3,8 +3,7 @@
 
 # Changelog
 
-All notable changes to this repository are recorded here. The format is a
-draft and may be replaced before the first public release.
+All notable changes to this repository are recorded here, newest first.
 
 ## v1.0.0: `weave-record/1` version 1.0 — 2026-12-06
 

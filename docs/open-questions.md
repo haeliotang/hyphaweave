@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# Decided questions and remaining provisional choices
+# Decided questions and formerly provisional choices
 
 > **Status: DRAFT (revision 3).** This file records the questions that the
 > `weave-record/1` decision draft v0.1 (with correction v0.1.1) left open and how
@@ -692,8 +692,8 @@ reported with `E_KIND_BODY_SCHEMA`, while
 
 A review of an adopting project's grant-revocation support found three points that
 the specification does not settle. Decision 2026-12-05 #2 ⑤ leaves them to a 1.x
-revision; version 1.0 does not change them, and the current text decides each case
-as stated below.
+revision; version 1.0 does not change them, and each entry below describes what the
+current text says about it.
 
 1. **Several revocations of the same grant.** Specification §5.5.4 neither limits a grant to one
    revocation nor says which of several valid revocations takes effect. Candidate
@@ -1353,7 +1353,7 @@ From the S2 next-batch list (decision 2026-11-15 #18, T8: registered only):
   `readable/` may be dropped on import.
 - report fields: `verifier.version` stays 0.1.0 across revisions; the report does not
   carry the manifest `origin`. *The version part is addressed by version 1.0: both
-  verifiers report `verifier.version` 1.0.0 (decision 2026-12-06 #1); `report_version`
+  verifiers report `verifier.version` 1.0.0 (decision 2026-12-06 #2); `report_version`
   stays 1.*
 - §11.3: changing a signature entry's `key` or `alg` gives `unverifiable`, not `invalid`
   (optional; the J1b recipient narrowed it on its side).
