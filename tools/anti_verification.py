@@ -876,6 +876,18 @@ def _build_catalogue() -> None:
            ("integrity-levels/l2-renewal-duplicate-digest-adjacent",
             "integrity-levels/l2-renewal-duplicate-digest-non-adjacent"),
            exact_pinned=True),
+        # HW-V1-FIX1 (review A low 2): when a file check fails, an unlisted
+        # receipt file included, the report keeps the receipts in array order
+        # (§12.4), not in the order of a renewal chain that does not run.
+        _m("ts-file-error-chain-order", "timestamps.py", "timestamps.file-checks",
+           "report the receipts in renewal-chain order after a file check failure",
+           r'error=invalid_code,\n            \)\n            for path in sorted\(entries\)\n',
+           'error=invalid_code,\n            )\n'
+           '            for path in (_build_renewal_chain(entries)[0] or sorted(entries))'
+           '  # ablation: chain order after a file check failure\n',
+           ("integrity-levels/l2-renewal-file-error-array-order",
+            "integrity-levels/l2-renewal-unlisted-receipt-array-order"),
+           exact_pinned=True),
         # ------------------------------------------------------------------- manifest level
         _m("manifest-l0-with-chain", "manifest.py", "manifest.level.l0-chain",
            "accept an L0 manifest carrying a chain head",

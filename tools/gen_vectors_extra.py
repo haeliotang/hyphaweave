@@ -42,6 +42,7 @@ import argparse
 import datetime
 import hashlib
 import io
+import json
 import os
 import shutil
 import struct
@@ -21561,7 +21562,11 @@ def _v1_context_files(variant: str) -> dict[str, bytes]:
     well-formed name that is not its digest; ``misnamed``: the same file under an
     upper-case hex name; ``revocation``: a revocation retiring the manifest key
     human-1 at T2 is in an unlisted file and the container is created at T3;
-    ``listed-replaced``: the listed file of human-1's declaration holds human-2's.
+    ``listed-replaced``: the listed file of human-1's declaration holds human-2's;
+    ``noncanonical``: as ``material``, but the file is pretty-printed JSON, not the
+    canonical file form; ``oversize``: as ``material``, but human-2's declaration
+    carries a ``body.note`` that makes its canonical file 1,048,577 bytes, one more
+    than ``MAX_RECORD_BYTES``.
     """
     human_1 = recordlib.key_declaration("human-1")
     human_2 = recordlib.key_declaration("human-2")
@@ -21582,6 +21587,23 @@ def _v1_context_files(variant: str) -> dict[str, bytes]:
         files = recordlib.build_container([human_1], manifest_signers=("human-2",))
         files[_v1_record_path(human_1)] = recordlib.canonical_file(human_2)
         return files
+    if variant == "noncanonical":
+        data = json.dumps(human_2, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        return recordlib.build_container(
+            [human_1],
+            manifest_signers=("human-2",),
+            extra_files={_v1_record_path(human_2): data + b"\n"},
+        )
+    if variant == "oversize":
+        short = len(recordlib.canonical_file(recordlib.key_declaration("human-2", note_text="")))
+        large = recordlib.key_declaration("human-2", note_text="x" * (_T16_OVERSIZE - short))
+        data = recordlib.canonical_file(large)
+        assert len(data) == _T16_OVERSIZE, len(data)
+        return recordlib.build_container(
+            [human_1],
+            manifest_signers=("human-2",),
+            extra_files={_v1_record_path(large): data},
+        )
     name = {
         "material": _v1_record_path(human_2),
         "other-name": "records/" + "a" * 64 + ".json",
@@ -21681,6 +21703,41 @@ declare(
     "(E_MANIFEST_RECORD_EXTRA).",
 )
 
+declare(
+    "container",
+    "context-unlisted-noncanonical-record-ignored",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_KEY_UNKNOWN", "E_MANIFEST_RECORD_EXTRA"),
+    build=lambda case_dir: _v1_context_files("noncanonical"),
+    records=(),
+    notes=_V1
+    + ", V1/H (§0.2): as container/context-unlisted-record-supplies-key-material, but the "
+    "unlisted file holds human-2's declaration as pretty-printed JSON, which parses as a "
+    "JSON object but is not in the canonical file form (§1.8). Such a file supplies "
+    "nothing to the context, so the manifest signer human-2 is unknown (E_KEY_UNKNOWN); "
+    "the §11.6 listing check still sees the file (E_MANIFEST_RECORD_EXTRA).",
+)
+
+declare(
+    "container",
+    "context-unlisted-oversize-record-ignored",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_JSON_SIZE", "E_KEY_UNKNOWN", "E_MANIFEST_RECORD_EXTRA"),
+    build=lambda case_dir: _v1_context_files("oversize"),
+    records=(),
+    notes=_V1
+    + ", V1/H (§0.2): as container/context-unlisted-record-supplies-key-material, but "
+    "human-2's declaration carries a body.note that makes its canonical file 1,048,577 "
+    "bytes, above MAX_RECORD_BYTES. A file above that limit supplies nothing to the "
+    "context, so the manifest signer human-2 is unknown (E_KEY_UNKNOWN); the §11.6 listing "
+    "check still sees the file, unlisted and above the limit (E_MANIFEST_RECORD_EXTRA, "
+    "E_JSON_SIZE).",
+)
+
 
 def _v1_chain(
     numbers: Sequence[str],
@@ -21746,14 +21803,18 @@ def _v1_l2_files(
     zipped: bool = False,
     alter: str | None = None,
     duplicate_path: bool = False,
+    unlisted: dict[str, bytes] | None = None,
 ) -> dict[str, bytes]:
     """An L2 container of SIMPLE_RECORDS() with the given receipts and the test anchor.
 
     *alter* flips the last bit of that receipt file after it was listed (an
     attestation file check failure); *duplicate_path* lists the second entry
-    under the path of the first (both entries name the same file).
+    under the path of the first (both entries name the same file); *unlisted*
+    adds files that the attestation does not list.
     """
     files = _build_timestamped_container(SIMPLE_RECORDS(), builder, level="L2")
+    if unlisted:
+        files.update(unlisted)
     if duplicate_path:
         sigfile = parse(files["signatures/manifest.sig.json"])
         entries = [dict(entry) for entry in sigfile["timestamps"]]
@@ -22038,6 +22099,27 @@ declare(
 
 declare(
     "integrity-levels",
+    "l2-renewal-unlisted-receipt-array-order",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_TS_FILE",),
+    build=lambda case_dir: _v1_l2_files(
+        _v1_chain(["2", "10"]), unlisted={_V1_TS_PATH % 3: b"not a receipt"}
+    ),
+    args=_V1_TS_ARGS,
+    expected_container=_v1_chain_broken(["10", "2"]),
+    records=(_V1_HUMAN_1,),
+    notes=_V1
+    + ", P6 (§12.2 complete check order step 1, §12.4): the chain timestamp-2 -> "
+    "timestamp-10 is well formed and both listed files match their digests, but "
+    "signatures/ also holds timestamp-3.tsr, which the attestation does not list: "
+    "E_TS_FILE. The file checks fail, so check 14 does not run and the report lists the "
+    "receipts in array order (10, 2), not in chain order, every one invalid.",
+)
+
+declare(
+    "integrity-levels",
     "l2-renewal-number-beyond-4300-digits",
     "container",
     "container.zip",
@@ -22109,17 +22191,28 @@ def _v1_p4_rotation(record_id: str, old: str, new: str, recorded_at: str = recor
 
 
 def _v1_p4_files(
-    steps: int, signer: str, *, shortcut: bool = False
+    steps: int,
+    signer: str,
+    *,
+    shortcut: bool = False,
+    shortcut_to: str = "v1-s9",
+    shortcut_id: str = "p4-rotation-t1",
 ) -> dict[str, bytes]:
-    """P4: human-1 -> v1-s1 -> ... -> v1-s<steps>; the revocation is signed by *signer*."""
+    """P4: human-1 -> v1-s1 -> ... -> v1-s<steps>; the revocation is signed by *signer*.
+
+    *shortcut* adds the rotations human-1 -> v1-t1 (record id *shortcut_id*) and
+    v1-t1 -> *shortcut_to*.
+    """
     grant = root_grant(record_id="p4-grant")
     names = ["human-1"] + ["v1-s%d" % index for index in range(1, steps + 1)]
     records = [grant]
     for step, (old, new) in enumerate(zip(names, names[1:]), start=1):
         records.append(_v1_p4_rotation("p4-rotation-%d" % step, old, new))
     if shortcut:
-        records.append(_v1_p4_rotation("p4-rotation-t1", "human-1", "v1-t1"))
-        records.append(_v1_p4_rotation("p4-rotation-t1-s9", "v1-t1", "v1-s9"))
+        records.append(_v1_p4_rotation(shortcut_id, "human-1", "v1-t1"))
+        records.append(
+            _v1_p4_rotation("p4-rotation-t1-" + shortcut_to[len("v1-") :], "v1-t1", shortcut_to)
+        )
     records.append(grant_revocation(grant, record_id="p4-revocation", signer=signer))
     return container(records)
 
@@ -22192,6 +22285,32 @@ declare(
     "human-1 -> v1-t1 -> v1-s9. The successor set is defined by the shortest path in the "
     "graph of valid rotations, whatever order an implementation explores it in: v1-s9 is "
     "2 rotations away and the revocation is valid.",
+)
+
+declare(
+    "grant",
+    "revocation-successor-shortcut-to-a-middle-key",
+    "container",
+    "container",
+    "valid",
+    # The record id of human-1 -> v1-t1 is chosen so that its record file sorts
+    # after that of human-1 -> v1-s1: a walk over the rotations in record-file
+    # order then reaches v1-s7 along the long chain first. The shortcut of
+    # grant/revocation-successor-nine-steps-two-step-shortcut sorts before it, so
+    # the two vectors together catch a first-visit walk in either order.
+    build=lambda case_dir: _v1_p4_files(
+        9, "v1-s9", shortcut=True, shortcut_to="v1-s7", shortcut_id="p4-rotation-shortcut-1"
+    ),
+    args=GRANT_ARGS,
+    records=_v1_p4_expected(_V1_P4_VALID),
+    notes=_V1
+    + ", P4 (§5.5.4): rotations human-1 -> v1-s1 -> ... -> v1-s9, plus human-1 -> v1-t1 "
+    "-> v1-s7. The revocation is signed by v1-s9: 9 rotations away along the long chain, "
+    "but 4 through the shortcut to the middle key v1-s7 (human-1 -> v1-t1 -> v1-s7 -> "
+    "v1-s8 -> v1-s9). The successor set is defined by the shortest path, whatever order "
+    "an implementation explores the graph in, so v1-s9 is within the bound of 8 and the "
+    "revocation is valid; a walk that fixes the depth of v1-s7 at its first visit along "
+    "the long chain finds 9.",
 )
 
 declare(
