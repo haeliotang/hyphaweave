@@ -8,8 +8,8 @@
 byte-identical results on the conformance vectors (Inceptless decision 2026-12-05 #2). This
 document is the normative specification of the format.
 **Version:** `weave-record/1`.
-**Revision:** version 1.0 (Inceptless decision 2026-12-06 #1): revision 3 (Inceptless
-decision 2026-11-11 #2) with its S1–S6 and V1 rounds. Revision 3
+**Revision:** version 1.0 (Inceptless decisions 2026-12-05 #2 and 2026-12-06 #1): revision 3
+(Inceptless decision 2026-11-11 #2) with its S1–S6 and V1 rounds. Revision 3
 implements rulings S1–S17 of decision 2026-11-11 #2 and the finding dispositions of
 H1/J1a: it closes the trust, revocation, resource-limit and report-shape gaps found by the
 second independent implementation. Revision 2 (Inceptless decision 2026-11-10 #42) made key
@@ -1663,7 +1663,7 @@ verifier does not need cycle-breaking for digest references [Q26] decided (Incep
 decision 2026-11-10 #34; Q26).
 
 A verifier **MUST** evaluate record dependencies deterministically and in bounded time: a
-target that is individually invalid or unverifiable makes the reference `unverifiable`; for
+target that is individually invalid or unverifiable makes the reference `unverifiable`;
 the key-id graph of the revocation-successor rule (§5.5.4) is not a digest-reference graph
 and may contain cycles; §5.5.4 decides it as a bounded set of reachable keys, so it never
 leaves a condition undecided on its own, and a rotation whose validity §5.3 leaves
@@ -4317,7 +4317,7 @@ This section is informative except where it states a MUST.
   independent verifier must both pass the same test vectors before version 1.0 [I4]. At
   version 1.0 the reference Python verifier and the independent Rust verifier in
   `verifiers/` pass every vector with byte-identical reports.
-- **Acceptance cases**: `weave-record/1` v0.1 is accepted only when the J1
+- **Acceptance cases**: `weave-record/1` v0.1 was to be accepted only when the J1
   (Koinoweave → Traceweave) and J2 (Axioweave → Koinoweave) round trips pass with the
   receiving side verifying the container; adapters live in the projects' repositories
   [J1][J2][A1a]. J1 passed on 2026-11-25 and J2 on 2026-12-05, and version 1.0 was
@@ -4337,7 +4337,7 @@ This section is informative except where it states a MUST.
   [V1/F] decided (Inceptless decision 2026-12-06 #1 ④). These obligations concern
   the vector and tooling areas of the repository, not this document's normative rules.
 
-## Appendix A — Rulings and PROVISIONAL items
+## Appendix A — Rulings and formerly provisional items
 
 ### A.1 Rulings implemented by this specification
 
