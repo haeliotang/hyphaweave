@@ -3775,6 +3775,36 @@ def _build_s6_catalogue() -> None:
     )
 
 
+def _build_v101_catalogue() -> None:
+    """v1.0.1 (decision 2026-12-09 #13): a kind claim on a reference resolved to ``erased``.
+
+    The entry gives the reference verifier back its 1.0.0 reading: the claim compared
+    with the placeholder kind ``weave.erased`` (§6.3, "Exception — references resolved
+    to `erased`", says it is not checked). That reading fails the referencing record
+    after a pass found it valid, so the guards of the fixed point are off and the
+    vectors, not the assertion, decide the mutant. The Rust side (``context.rs``
+    ``kind_claim_mismatch``) is reverse-verified at the same call site.
+    """
+    _add(
+        _lit("v101-erased-kind-claim-checked", "refs.py", "v101.erased-kind-claim",
+             "v1.0.1: a kind claim on a reference resolved to erased is compared with "
+             "weave.erased (the 1.0.0 reading)",
+             "    if resolution.state in (MISSING, UNVERIFIABLE, ERASED):\n"
+             "        return False\n"
+             "    assert resolution.target is not None\n"
+             "    target_kind = resolution.target.kind\n",
+             "    if resolution.state in (MISSING, UNVERIFIABLE):\n"
+             "        return False\n"
+             "    assert resolution.target is not None\n"
+             "    target_kind = resolution.target.kind\n"
+             "    if resolution.state == ERASED:  # ablation: erased claims checked\n"
+             "        target_kind = \"weave.erased\"\n",
+             ("erasure/ref-kind-claim-to-erased-original-kind",
+              "erasure/ref-kind-claim-to-erased-other-kind"),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
@@ -3785,6 +3815,7 @@ _build_s5_fix1_catalogue()
 _build_s5_fix3_catalogue()
 _build_s5_fix4_catalogue()
 _build_s6_catalogue()
+_build_v101_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner
