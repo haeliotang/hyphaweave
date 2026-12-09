@@ -3293,6 +3293,12 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-consent-target-cycle-undecided",
               _KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-cycle-undecided",
+              # v1.0.1 FIX1: these four carry the records of
+              # negative-read-kind-claim-cycle-undecided, so they turn red with it.
+              _KL + "negative-read-kind-claim-actor-grant-undecided",
+              _KL + "negative-read-kind-claim-basis-undecided",
+              _KL + "negative-read-kind-claim-data-subject-undecided",
+              _KL + "negative-read-kind-claim-evidence-undecided",
               _KL + "negative-read-propagation-cycle-undecided",
               _KL + "undecided-declaration-with-trusted-cosigner",
               _KL + "window-hypothesis-consistent-state",
@@ -3455,6 +3461,12 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-consent-target-cycle-undecided",
               _KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-cycle-undecided",
+              # v1.0.1 FIX1: these four carry the records of
+              # negative-read-kind-claim-cycle-undecided, so they turn red with it.
+              _KL + "negative-read-kind-claim-actor-grant-undecided",
+              _KL + "negative-read-kind-claim-basis-undecided",
+              _KL + "negative-read-kind-claim-data-subject-undecided",
+              _KL + "negative-read-kind-claim-evidence-undecided",
               _KL + "negative-read-propagation-cycle-undecided",
               _KL + "positive-read-consent-revocation-target-undecided",
               _KL + "positive-read-grant-revocation-successor-undecided",
@@ -3539,6 +3551,12 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-control",
               _KL + "negative-read-kind-claim-cycle-undecided",
+              # v1.0.1 FIX1: these four carry the records of
+              # negative-read-kind-claim-cycle-undecided, so they turn red with it.
+              _KL + "negative-read-kind-claim-actor-grant-undecided",
+              _KL + "negative-read-kind-claim-basis-undecided",
+              _KL + "negative-read-kind-claim-data-subject-undecided",
+              _KL + "negative-read-kind-claim-evidence-undecided",
               _KL + "negative-read-propagation-cycle-undecided",
               _KL + "step9-failed-declaration-cosigns",
               # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
@@ -3568,6 +3586,12 @@ def _build_s5_fix3_catalogue() -> None:
               _KL + "negative-read-consent-target-cycle-undecided",
               _KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-cycle-undecided",
+              # v1.0.1 FIX1: these four carry the records of
+              # negative-read-kind-claim-cycle-undecided, so they turn red with it.
+              _KL + "negative-read-kind-claim-actor-grant-undecided",
+              _KL + "negative-read-kind-claim-basis-undecided",
+              _KL + "negative-read-kind-claim-data-subject-undecided",
+              _KL + "negative-read-kind-claim-evidence-undecided",
               _KL + "negative-read-propagation-cycle-undecided",
               # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
               _KL + "ladder-no-global-state-fails-closed",
