@@ -46,14 +46,19 @@ vectors or of the 202 frozen vectors changes.
   record or `weave.grant` on an unsigned one, is not checked) and the control
   `ref-kind-claim-to-live-record-mismatch` (invalid, `E_REF_KIND_MISMATCH`: the same
   claim on a live record of another kind). No existing case changes.
+- **Ablation catalogue**: one `exact_pinned` entry in `tools/anti_verification.py`,
+  `v101-erased-kind-claim-checked`, gives `refs.py` back the 1.0.0 comparison (with the
+  fixed-point guards off) and must turn exactly the two valid vectors above red (422
+  mutations). The Rust side is reverse-verified at the same call site.
 
 ### For adopters
 
 - A report produced by a 1.0.0 verifier for an input in which a reference with a `kind`
   claim other than `weave.erased` resolves to `erased` said `invalid` with
   `E_REF_KIND_MISMATCH` for the referencing record and so for a container (or no report
-  was produced, above); with 1.0.1 that record is valid unless another check fails. No input is judged more strictly than
-  before: every other resolution state and every other check is unchanged.
+  was produced, above); with 1.0.1 that record is valid unless another check fails. No
+  input is judged more strictly than before: every other resolution state and every other
+  check is unchanged.
 - Both verifier packages are version **1.0.1**, and `verifier.version` in the reports is
   `1.0.1`; a dependency or a test that pins `1.0.0` must move. The example report in
   specification §14.6 still shows `1.0.0`, as the specification text does not change.
