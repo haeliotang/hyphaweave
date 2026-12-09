@@ -2217,6 +2217,28 @@ declare(
 
 declare(
     "stage",
+    "kind-without-dot",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_KIND_SYNTAX",),
+    build=lambda: rec(
+        recordlib.build_record(
+            kind="example-note",
+            id="stage-kind-without-dot",
+            actor=recordlib.actor("human-1"),
+            body={},
+        )
+    ),
+    notes="v1.0.1 FIX1 (decision 2026-12-09 #20; §7.1: 'A kind without a dot is "
+    "syntactically invalid'): the envelope kind example-note matches the character "
+    "pattern of §7.1 but has no dot; a '-' joins words inside a segment and does not "
+    "make a project segment. E_ENV_KIND_SYNTAX. Before v1.0.1 H1 accepted it as a kind "
+    "name (and judged the record valid as an unknown kind).",
+)
+
+declare(
+    "stage",
     "unknown-envelope-member",
     "record",
     "record.json",
