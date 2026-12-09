@@ -52,10 +52,11 @@ Read this before using anything in this repository:
   #7 (10:20)), S5-FIX2 (decision 2026-11-20 #10), S5-FIX3 (decision 2026-11-21 #3) and
   S5-FIX4 (decision 2026-11-23 #3), and the S6 round on the three-valued revocation
   ladder and the remaining H1 families (decision 2026-11-28 #5), and the V1 round for
-  version 1.0 (decision 2026-12-06 #1): each passes all 942 main vectors and the 202
-  frozen regression vectors, and their reports are byte-identical on every case (the
-  gate-3 allow list is empty). Passing the same vectors is necessary but not sufficient
-  evidence that the format is implementable from the text alone.
+  version 1.0 (decision 2026-12-06 #1), and v1.0.1 (decisions 2026-12-09 #13 and #20):
+  each passes all 959 main vectors and the 202 frozen regression vectors, and their
+  reports are byte-identical on every case (the gate-3 allow list is empty). Passing the
+  same vectors is necessary but not sufficient evidence that the format is implementable
+  from the text alone.
 - **Public; installed from this repository.** The repository is public. The
   verifiers have not been released to PyPI and are installed from this
   repository. The workflow in `.github/workflows/ci.yml` runs the
