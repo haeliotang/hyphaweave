@@ -18,7 +18,7 @@
 //!   fixed for the whole computation;
 //! - **a computation** (`World::least_fixed_point`) starts from no outcome
 //!   and repeats passes until the state a pass reads repeats; every pass only
-//!   adds positive facts (asserted in debug builds);
+//!   adds positive facts (asserted, in release builds too);
 //! - **a world** of the §9.5 ladder (`World::settle_world`, S5-FIX3/W,
 //!   S5-FIX3/N) alternates a strict and a lenient computation over a certain
 //!   set L and a possible set U of the declarations taking part, and a certain
@@ -930,6 +930,13 @@ impl Ctx {
     /// Python `Context.kind_claim_contradicts` (§6.4). A reference resolved
     /// to `erased` is not kind-checked (§6.3, "Exception — references
     /// resolved to `erased`").
+    ///
+    /// Since v1.0.1 the `ERASED` branch always answers `None` (through
+    /// [`kind_claim_mismatch`]); without it the reference would reach
+    /// `negative_target`, which also answers `None` for a placeholder. It is
+    /// kept to mirror the Python verifier step by step, whose ablation entry
+    /// `v101-erased-kind-claim-checked` (`tools/anti_verification.py`)
+    /// restores the 1.0.0 reading by editing that branch.
     pub(crate) fn kind_claim_contradicts(
         &self,
         reference: &RefObject,
@@ -2893,6 +2900,24 @@ impl World {
                 });
             if !resolved_ok {
                 outcome.container_errors.push(e::ERASE_ATTESTATION);
+            } else if placeholder
+                .attestation
+                .kind
+                .as_deref()
+                .is_some_and(|claim| claim != "weave.erasure")
+            {
+                // v1.0.1, decided by principle (§6.3: "Only references to
+                // live records — including the placeholder's `attestation`
+                // reference, which targets a live `weave.erasure` record —
+                // are checked for kind contradiction"): the attestation
+                // resolves to an erasure record (identity and digest), so a
+                // kind claim other than weave.erasure contradicts it.
+                // Reported here, at the container stage of the other §10.3
+                // rules and after the record verdicts are settled, so the
+                // placeholder's own verdict stays `erased` (weave.erased page,
+                // rule 1; Appendix D). A pure structural comparison: it reads
+                // no record's validity.
+                outcome.container_errors.push(e::REF_KIND_MISMATCH);
             }
         }
         outcome.container_errors.sort_unstable();

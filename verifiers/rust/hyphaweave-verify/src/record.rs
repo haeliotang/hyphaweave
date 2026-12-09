@@ -1282,7 +1282,16 @@ impl<'a> Pass<'a> {
         };
         let resolution = self.ctx.resolve(self.world, consent);
         if resolution.state == ERASED {
-            return Err(e::REF_KIND_MISMATCH);
+            // v1.0.1: a placeholder does not carry the erased record's kind,
+            // so a reference resolved to `erased` is not kind-checked
+            // (`E_REF_KIND_MISMATCH` in spec/error-codes.md; §6.3 exception;
+            // Q32), and the consent checks are made only when the target is
+            // valid (§5.3 step 5). Neither the cited consent nor its
+            // withdrawal can be established: the notice, and no change to the
+            // verdict (§8.6). This returns before the target's kind is read,
+            // so the last arm below cannot report the placeholder's kind as a
+            // non-consent kind.
+            return Ok((vec![n::CONSENT_UNRESOLVED], false));
         }
         let status = self.ctx.negative_target(&resolution);
         let (Some(status), Some(target)) = (status, resolution.target.as_ref()) else {
@@ -1352,6 +1361,20 @@ impl<'a> Pass<'a> {
                 None => {}
             }
         }
+        // v1.0.1: the kind claims of the other reference members, read the
+        // same way (a target only possibly valid makes the claim undecided).
+        // They are not reported in `refs` and add no resolution notice.
+        for reference in claimed_member_references(self.envelope) {
+            if reference.kind.is_none() {
+                continue;
+            }
+            let resolution = self.ctx.resolve(self.world, &reference);
+            match self.ctx.kind_claim_contradicts(&reference, &resolution) {
+                Some(ReadStatus::Certain) => mismatched = true,
+                Some(ReadStatus::Possible) => undecided = true,
+                None => {}
+            }
+        }
         if mismatched {
             return Err(e::REF_KIND_MISMATCH);
         }
@@ -1374,6 +1397,40 @@ impl<'a> Pass<'a> {
             class == Some("human")
         })
     }
+}
+
+/// The record's reference objects outside `refs[]` that step (10)
+/// kind-checks (Python `_claimed_member_references`).
+///
+/// v1.0.1 (§6.3: "A present `kind` that contradicts the resolved target's
+/// kind is `E_REF_KIND_MISMATCH`", said of every reference): `actor.grant`,
+/// the `basis` of a `weave.erasure`, the `evidence` of a `weave.grant` and
+/// the `data_subject` of a `weave.consent.granted`. Their other rules are
+/// unchanged (the grant rules of §5.4 and §10.2 read the target's kind, not
+/// the claim; `evidence` and `data_subject` are otherwise not interpreted).
+/// Not here: `labels.consent` (§8.6, step (9)), the `revokes` of a consent
+/// or grant revocation (their own step (7) rule), `weave.erasure.body.erased`
+/// (it resolves to `erased`, §6.3) and a placeholder's `attestation` (a
+/// container check, §10.3). The bodies passed the kind body schema of step
+/// (6), so the members are well formed.
+fn claimed_member_references(envelope: &Envelope) -> Vec<RefObject> {
+    let mut members: Vec<RefObject> = envelope.actor.grant.iter().cloned().collect();
+    let body = &envelope.body;
+    let value = match envelope.kind.as_str() {
+        "weave.erasure" => body.get("basis"),
+        "weave.grant" if body.get_str("action") == Some("grant") => body
+            .get_object("grant")
+            .and_then(|grant| grant.get("evidence")),
+        "weave.consent.granted" => body.get("data_subject"),
+        _ => None,
+    };
+    if let Some(reference) = value
+        .filter(|value| !value.is_null())
+        .and_then(|value| envelope::parse_ref_object(value).ok())
+    {
+        members.push(reference);
+    }
+    members
 }
 
 /// Steps 2-5 of the delegated sub-grant rules (Python `_check_delegation`).
