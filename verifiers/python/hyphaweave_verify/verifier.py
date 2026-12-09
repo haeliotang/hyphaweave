@@ -648,9 +648,10 @@ class Context:
     def kind_claim_contradicts(self, reference: refs.Reference, resolution: refs.Resolution) -> str | None:
         """The §6.4 kind-claim check of a reference: ``certain``, ``possible`` or ``None``.
 
-        A claim on an erased target is checked against ``weave.erased``. On
-        any other target the check is made only when the target is valid, so
-        it reads :meth:`negative_target` (S5-FIX3/N).
+        A claim on a reference resolved to ``erased`` is not checked (§6.3,
+        exception for ``erased``). On any other target the check is made only
+        when the target is valid, so it reads :meth:`negative_target`
+        (S5-FIX3/N).
         """
         if reference.kind is None:
             return None

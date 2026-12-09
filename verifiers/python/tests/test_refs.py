@@ -124,7 +124,9 @@ def test_kind_claim_mismatch() -> None:
     assert not refs.kind_claim_mismatch(reference(kind="anything.kind"), missing)
 
 
-def test_erased_kind_claim_is_checked_against_placeholder_kind() -> None:
+def test_erased_kind_claim_is_not_checked() -> None:
+    # §6.3 exception (v1.0.1): the placeholder does not carry the erased
+    # record's original kind, so no claim on an erased reference contradicts.
     placeholder = target(
         digest=DIGEST_B,
         payload_digest=DIGEST_A,
@@ -133,8 +135,9 @@ def test_erased_kind_claim_is_checked_against_placeholder_kind() -> None:
         verdict="erased",
     )
     resolution = refs.resolve_reference(reference(), FakeContext([placeholder]))
-    assert refs.kind_claim_mismatch(reference(kind="example.note"), resolution)
-    assert not refs.kind_claim_mismatch(reference(kind="weave.erased"), resolution)
+    assert resolution.state == refs.ERASED
+    for claim in ("example.note", "weave.grant", "weave.erased"):
+        assert not refs.kind_claim_mismatch(reference(kind=claim), resolution)
 
 
 def test_validate_reference_rejects_bad_shapes() -> None:

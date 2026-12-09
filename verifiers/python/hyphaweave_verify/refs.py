@@ -299,16 +299,18 @@ def resolve_reference(reference: Reference, context: ResolutionContext) -> Resol
 def kind_claim_mismatch(reference: Reference, resolution: Resolution) -> bool:
     """Whether a present ``kind`` claim contradicts the resolved target's kind.
 
-    A resolved target has a known kind for ``found``/``moved`` and the
-    placeholder kind ``weave.erased`` for ``erased``; for other states no kind
-    claim can be checked (spec §6.3, `weave.erasure` page).
+    Only a live target (``found``/``moved``) has a kind to check against. A
+    ``weave.erased`` placeholder does not carry the erased record's original
+    kind, so a claim on a reference resolved to ``erased`` is not a
+    contradiction (spec §6.3, "Exception — references resolved to `erased`";
+    ``E_REF_KIND_MISMATCH`` in ``spec/error-codes.md``; Q32); for the other
+    states no kind claim can be checked. Before v1.0.1 the claim on an
+    ``erased`` reference was compared with ``weave.erased``.
     """
     if reference.kind is None:
         return False
-    if resolution.state in (MISSING, UNVERIFIABLE):
+    if resolution.state in (MISSING, UNVERIFIABLE, ERASED):
         return False
     assert resolution.target is not None
     target_kind = resolution.target.kind
-    if resolution.state == ERASED:
-        target_kind = "weave.erased"
     return target_kind is not None and target_kind != reference.kind
