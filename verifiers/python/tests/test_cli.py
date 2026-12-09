@@ -21,7 +21,7 @@ def test_version() -> None:
     result = run_cli("--version")
     assert result.returncode == 0
     text = result.stdout.decode("utf-8")
-    assert text.startswith("hyphaweave-verify 1.0.0")
+    assert text.startswith("hyphaweave-verify 1.0.1")
     assert "report_version 1" in text
 
 
@@ -54,7 +54,7 @@ def test_record_valid() -> None:
     assert report["report_version"] == "1"
     assert report["spec"] == "weave-record/1"
     assert report["checks_disabled"] == []
-    assert report["verifier"] == {"name": "hyphaweave-verify-python", "version": "1.0.0"}
+    assert report["verifier"] == {"name": "hyphaweave-verify-python", "version": "1.0.1"}
     assert report["records"][0]["kind"] == "example.note"
 
 
@@ -117,8 +117,8 @@ def test_container_report_names_the_package_version() -> None:
         str(VECTORS / "keys" / "keyset"),
     )
     report = _json_output(result)
-    assert __version__ == "1.0.0"
-    assert report["verifier"] == {"name": "hyphaweave-verify-python", "version": "1.0.0"}
+    assert __version__ == "1.0.1"
+    assert report["verifier"] == {"name": "hyphaweave-verify-python", "version": "1.0.1"}
 
 
 def test_container_zip() -> None:
