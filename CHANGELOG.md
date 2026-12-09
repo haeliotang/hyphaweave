@@ -58,8 +58,10 @@ vectors of 1.0.0 or of the 202 frozen vectors changes.
   `weave.consent.granted`: a claim that contradicts a valid target is
   `E_REF_KIND_MISMATCH`; a target only possibly valid makes it `E_DEPENDENCY_UNDECIDED`
   (S5-FIX3/N); a target resolved to `erased` is not checked. Their other rules do not
-  change: §5.4 and §10.2 read the grant's kind, not the claim, and `evidence` (§5.6: "not
-  machine-checked for authorisation") and `data_subject` are otherwise not interpreted.
+  change: §5.4 and §10.2 read the grant's kind, not the claim, and `evidence` (§5.5.1: "audit
+  evidence; not machine-checked for authorisation"; §5.6; the kind page's "not
+  machine-checked" is read the same way, since the reference object's structure is
+  checked already) and `data_subject` are otherwise not interpreted.
 - **Kind names without a dot (§7.1).** "A kind without a dot is syntactically invalid (a
   kind name must have a project segment)". The Rust verifier accepted a `-` as the
   project separator, so `example-note` was a kind name to it wherever a kind name is
@@ -135,7 +137,7 @@ vectors of 1.0.0 or of the 202 frozen vectors changes.
 ### For adopters
 
 - Judged less strictly than 1.0.0: a reference resolved to `erased` with a `kind` claim
-  other than `weave.erased` (in `refs[]`) or with any claim (`labels.consent`). 1.0.0
+  other than `weave.erased` (in `refs[]`) or with or without a claim (`labels.consent`). 1.0.0
   reported the referencing record `invalid` with `E_REF_KIND_MISMATCH`, or produced no
   report (above); 1.0.1 reports it valid unless another check fails (`labels.consent`:
   with `N_CONSENT_UNRESOLVED`).
@@ -146,7 +148,8 @@ vectors of 1.0.0 or of the 202 frozen vectors changes.
   - a record whose `actor.grant`, erasure `basis`, grant `evidence` or consent
     `data_subject` claims a kind its valid target does not have: the record is now
     `invalid` (`E_REF_KIND_MISMATCH`), or `unverifiable` (`E_DEPENDENCY_UNDECIDED`) when
-    the target is only possibly valid;
+    the target is only possibly valid, and through such a grant, a record whose
+    authorisation rests on it (§5.4, §10.2);
   - Rust verifier only: a kind name with a `-` and no dot (an envelope `kind`, the
     `kind` claim of a reference, an entry of a grant's `kinds`, a manifest entry's
     `kind`) is now rejected as malformed (for an envelope `kind`, `E_ENV_KIND_SYNTAX`),
