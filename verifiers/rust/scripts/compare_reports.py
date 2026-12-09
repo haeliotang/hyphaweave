@@ -832,9 +832,10 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         default=None,
         metavar="COMMAND",
         help=(
-            "Python black-box command prefix (default: .venv/bin/python when present, "
-            "otherwise the running interpreter; the script appends "
-            "`-m hyphaweave_verify.cli`)"
+            "complete Python black-box command prefix, used as given and followed "
+            "directly by the verifier arguments, so it must select the CLI itself, e.g. "
+            "'<python> -I -m hyphaweave_verify.cli' (default: .venv/bin/python when "
+            "present, otherwise the running interpreter, with `-m hyphaweave_verify.cli`)"
         ),
     )
     parser.add_argument(
@@ -986,17 +987,19 @@ def main(argv: list[str] | None = None) -> int:
 
         python_report = _parse_report(python_result.stdout)
         rust_report = _parse_report(rust_result.stdout)
-        if python_report is not None and rust_report is not None:
+        # Each side is read on its own: when only one verifier produced no
+        # report (an exit without JSON), the other side's report is still
+        # compared with expected.json, and only the silent side is labelled.
+        python_matches, python_problems = False, ["no parseable report"]
+        rust_matches, rust_problems = False, ["no parseable report"]
+        if python_report is not None:
             python_matches, python_problems = report_matches_expected(case.expected, python_report)
+        if rust_report is not None:
             rust_matches, rust_problems = report_matches_expected(case.expected, rust_report)
-        else:
-            python_matches = rust_matches = False
-            python_problems = ["no parseable report"]
-            rust_problems = ["no parseable report"]
         if python_matches and not rust_matches:
-            detail = "; ".join(rust_problems[:3])
+            detail = "rust: " + "; ".join(rust_problems[:3])
         elif rust_matches and not python_matches:
-            detail = "; ".join(python_problems[:3])
+            detail = "python: " + "; ".join(python_problems[:3])
         elif python_matches and rust_matches:
             detail = "both reports match expected.json; difference is outside the vector conclusions"
         else:

@@ -3494,7 +3494,13 @@ def _build_s5_fix3_catalogue() -> None:
              (_KL + "negative-read-grant-revocation-cycle-undecided",
               _KL + "negative-read-kind-claim-cycle-undecided",
               # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
-              _KL + "ladder-possible-revocation-kind-claim"),
+              _KL + "ladder-possible-revocation-kind-claim",
+              # v1.0.1 FIX1: these four carry the records of
+              # negative-read-kind-claim-cycle-undecided, x's refs[] claim included.
+              _KL + "negative-read-kind-claim-actor-grant-undecided",
+              _KL + "negative-read-kind-claim-basis-undecided",
+              _KL + "negative-read-kind-claim-data-subject-undecided",
+              _KL + "negative-read-kind-claim-evidence-undecided"),
              exact_pinned=True, together=g),
         _lit("s5fix3-consent-revocation-possible-applies", "verifier.py", "s5fix3.w16-consent-revocation",
              "S5-FIX3/N W16: a consent revocation that is only possibly valid withdraws the "
@@ -3783,7 +3789,10 @@ def _build_v101_catalogue() -> None:
     to `erased`", says it is not checked). That reading fails the referencing record
     after a pass found it valid, so the guards of the fixed point are off and the
     vectors, not the assertion, decide the mutant. The Rust side (``context.rs``
-    ``kind_claim_mismatch``) is reverse-verified at the same call site.
+    ``kind_claim_mismatch``) was reverse-verified by hand once at the same call site;
+    its standing coverage is the vectors below in the Rust vector run. Since FIX1 the
+    same check also reads the member claims of step (10), so the erased data subject
+    of ``erasure/consent-data-subject-kind-claim-to-erased`` turns red as well.
     """
     _add(
         _lit("v101-erased-kind-claim-checked", "refs.py", "v101.erased-kind-claim",
@@ -3799,9 +3808,121 @@ def _build_v101_catalogue() -> None:
              "    target_kind = resolution.target.kind\n"
              "    if resolution.state == ERASED:  # ablation: erased claims checked\n"
              "        target_kind = \"weave.erased\"\n",
-             ("erasure/ref-kind-claim-to-erased-original-kind",
+             ("erasure/consent-data-subject-kind-claim-to-erased",
+              "erasure/ref-kind-claim-to-erased-original-kind",
               "erasure/ref-kind-claim-to-erased-other-kind"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
+    )
+
+
+def _build_v101_fix1_catalogue() -> None:
+    """v1.0.1 FIX1 (decision 2026-12-09 #20): the other kind claims of §6.3.
+
+    Each entry breaks a call site of the fix in the Python reference verifier and is
+    pinned exactly by the vectors that state the rule. The Rust verifier is not
+    mutated by this catalogue: each of its fixes was reverse-verified by hand once at
+    the same call site, and its standing coverage is the same vectors in the Rust
+    vector run.
+    """
+    _member_vectors = {
+        "actor-grant": ("grant/actor-grant-kind-claim-mismatch",
+                        _KL + "negative-read-kind-claim-actor-grant-undecided"),
+        "basis": ("erasure/basis-kind-claim-mismatch",
+                  _KL + "negative-read-kind-claim-basis-undecided"),
+        "evidence": ("grant/evidence-kind-claim-mismatch",
+                     _KL + "negative-read-kind-claim-evidence-undecided"),
+        "data-subject": ("container/consent-data-subject-kind-claim-mismatch",
+                         _KL + "negative-read-kind-claim-data-subject-undecided"),
+    }
+    _add(
+        # A: labels.consent resolved to erased.
+        _lit("v101f-consent-erased-kind-checked", "labels.py", "v101f.consent-erased",
+             "v1.0.1 FIX1 (A): a labels.consent reference resolved to erased is "
+             "E_REF_KIND_MISMATCH (the 1.0.0 reading)",
+             "        # function cannot report the placeholder's kind as a non-consent kind.\n"
+             "        return [\"N_CONSENT_UNRESOLVED\"], False\n",
+             "        # function cannot report the placeholder's kind as a non-consent kind.\n"
+             "        raise WeaveError(\"E_REF_KIND_MISMATCH\", \"ablation: erased consent\")\n",
+             ("erasure/consent-to-erased-consent-signed-source",
+              "erasure/consent-to-erased-consent-with-revocation",
+              "erasure/consent-to-erased-note-unsigned-source"),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        _lit("v101f-consent-erased-falls-through", "labels.py", "v101f.consent-erased",
+             "v1.0.1 FIX1 (A): no early return for a labels.consent reference resolved "
+             "to erased",
+             "    if resolution.state == refs.ERASED:\n"
+             "        # v1.0.1: a placeholder",
+             "    if False:  # ablation: erased consent falls through\n"
+             "        # v1.0.1: a placeholder",
+             equivalent_reason=(
+                 "negative_target answers None for a placeholder, so an erased consent "
+                 "reference that falls through reaches the same N_CONSENT_UNRESOLVED "
+                 "return; the early return states the rule (decision 2026-12-09 #20 ①: "
+                 "return before negative_target) and keeps the target's kind unread")),
+        # B: the placeholder's attestation claim, a container check.
+        _lit("v101f-attestation-claim-unchecked", "container.py", "v101f.attestation-claim",
+             "v1.0.1 FIX1 (B): the kind claim of a placeholder's attestation is not "
+             "checked (the 1.0.0 reading)",
+             "        if claim is not None and claim != kinds.KIND_ERASURE:\n"
+             "            found.add(\"E_REF_KIND_MISMATCH\")\n",
+             "        if claim is not None and claim != kinds.KIND_ERASURE:\n"
+             "            pass  # ablation: attestation claim unchecked\n",
+             ("erasure/attestation-kind-claim-mismatch",),
+             exact_pinned=True),
+        # mid-2: the call site, each member, and the negative read.
+        _lit("v101f-member-claims-unchecked", "verifier.py", "v101f.member-claims",
+             "v1.0.1 FIX1 (mid-2): the kind claims of actor.grant, basis, evidence and "
+             "data_subject are not checked (the call site of step (10))",
+             "    for reference in _claimed_member_references(envelope):\n",
+             "    for reference in ():  # ablation: member claims unchecked\n",
+             tuple(sorted(vector for pair in _member_vectors.values() for vector in pair)),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        _lit("v101f-member-claim-actor-grant", "verifier.py", "v101f.member-claims",
+             "v1.0.1 FIX1 (mid-2): the actor.grant claim is not checked",
+             "        members.append(envelope.actor_grant)\n",
+             "        pass  # ablation: actor.grant claim unchecked\n",
+             tuple(sorted(_member_vectors["actor-grant"])),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        _lit("v101f-member-claim-basis", "verifier.py", "v101f.member-claims",
+             "v1.0.1 FIX1 (mid-2): the claim of an erasure's basis is not checked",
+             "        value = body.get(\"basis\")\n",
+             "        value = None  # ablation: basis claim unchecked\n",
+             tuple(sorted(_member_vectors["basis"])),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        _lit("v101f-member-claim-evidence", "verifier.py", "v101f.member-claims",
+             "v1.0.1 FIX1 (mid-2): the claim of a grant's evidence is not checked",
+             "        value = body.get(\"grant\", {}).get(\"evidence\")\n",
+             "        value = None  # ablation: evidence claim unchecked\n",
+             tuple(sorted(_member_vectors["evidence"])),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        _lit("v101f-member-claim-data-subject", "verifier.py", "v101f.member-claims",
+             "v1.0.1 FIX1 (mid-2): the claim of a consent's data_subject is not checked",
+             "        value = body.get(\"data_subject\")\n",
+             "        value = None  # ablation: data_subject claim unchecked\n",
+             tuple(sorted(_member_vectors["data-subject"])),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        _lit("v101f-member-claims-direct-compare", "verifier.py", "v101f.member-claims",
+             "v1.0.1 FIX1 (mid-2): a member claim compared with the target's kind "
+             "directly, not through the negative read kind_claim_contradicts",
+             "        member_claim = context.kind_claim_contradicts(reference, context.resolve(reference))\n",
+             "        _resolved = context.resolve(reference)  # ablation: direct comparison\n"
+             "        member_claim = (\n"
+             "            CERTAIN\n"
+             "            if _resolved.target is not None\n"
+             "            and not _resolved.target.is_placeholder\n"
+             "            and _resolved.target.kind != reference.kind\n"
+             "            else None\n"
+             "        )\n",
+             tuple(sorted(pair[1] for pair in _member_vectors.values())),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+        # mid-3: the kind-name grammar (the Python verifier already required the dot).
+        _lit("v101f-kind-name-without-dot", "kinds.py", "v101f.kind-name-dot",
+             "v1.0.1 FIX1 (mid-3): a '-' counts as the project separator of a kind name "
+             "(the 1.0.0 Rust reading)",
+             "    if \".\" not in value:\n",
+             "    if \".\" not in value and \"-\" not in value:  # ablation: dash separator\n",
+             ("erasure/attestation-kind-without-dot", "stage/kind-without-dot"),
+             exact_pinned=True),
     )
 
 
@@ -3816,6 +3937,7 @@ _build_s5_fix3_catalogue()
 _build_s5_fix4_catalogue()
 _build_s6_catalogue()
 _build_v101_catalogue()
+_build_v101_fix1_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner
