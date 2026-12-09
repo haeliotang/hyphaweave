@@ -2283,6 +2283,18 @@ def _erasure_cross_checks(record_views: list[verifier.RecordView]) -> list[str]:
         if resolved.digest != placeholder.attestation.digest:
             found.add("E_ERASE_ATTESTATION")
             continue
+        # v1.0.1, decided by principle (§6.3: "Only references to live records
+        # — including the placeholder's `attestation` reference, which targets
+        # a live `weave.erasure` record — are checked for kind contradiction"):
+        # the attestation resolves to this erasure record, so a kind claim
+        # other than weave.erasure contradicts it. Reported here, at the
+        # container stage of the other §10.3 rules and after the record
+        # verdicts are settled, so the placeholder's own verdict stays
+        # ``erased`` (weave.erased page, rule 1; Appendix D). A pure structural
+        # comparison: it reads no record's validity.
+        claim = placeholder.attestation.kind
+        if claim is not None and claim != kinds.KIND_ERASURE:
+            found.add("E_REF_KIND_MISMATCH")
         if resolved.envelope.body.get("erased", {}).get("digest") != placeholder.digest:
             found.add("E_ERASE_DIGEST_MISMATCH")
             continue

@@ -652,6 +652,14 @@ class Context:
         exception for ``erased``). On any other target the check is made only
         when the target is valid, so it reads :meth:`negative_target`
         (S5-FIX3/N).
+
+        Since v1.0.1 the ``erased`` branch always answers ``None`` (through
+        :func:`refs.kind_claim_mismatch`). It is kept on purpose: without it an
+        ``erased`` reference would fall through to :meth:`negative_target`,
+        which also answers ``None`` for a placeholder, so the result would not
+        change, but the ablation entry ``v101-erased-kind-claim-checked`` of
+        ``tools/anti_verification.py`` restores the 1.0.0 reading by editing
+        this branch, and that mutation would then survive.
         """
         if reference.kind is None:
             return None
@@ -1565,6 +1573,37 @@ def _check_labels(
     view.notices.extend(consent_notices)
 
 
+def _claimed_member_references(envelope: envelope_module.Envelope) -> list[refs.Reference]:
+    """The record's reference objects outside ``refs[]`` that step (10) kind-checks.
+
+    v1.0.1 (§6.3: "A present ``kind`` that contradicts the resolved target's
+    kind is ``E_REF_KIND_MISMATCH``", said of every reference): ``actor.grant``,
+    the ``basis`` of a ``weave.erasure``, the ``evidence`` of a ``weave.grant``
+    and the ``data_subject`` of a ``weave.consent.granted``. Their other
+    rules are unchanged (the grant rules of §5.4 and §10.2 read the target's
+    kind, not the claim; ``evidence`` and ``data_subject`` are otherwise not
+    interpreted). Not here: ``labels.consent`` (§8.6, step (9)), the
+    ``revokes`` of a consent or grant revocation (their own step (7) rule),
+    ``weave.erasure.body.erased`` (it resolves to ``erased``, §6.3) and a
+    placeholder's ``attestation`` (a container check, §10.3). The bodies
+    passed the kind body schema of step (6), so the members are well formed.
+    """
+    members: list[refs.Reference] = []
+    if envelope.actor_grant is not None:
+        members.append(envelope.actor_grant)
+    body = envelope.body
+    value: Any = None
+    if envelope.kind == kinds.KIND_ERASURE:
+        value = body.get("basis")
+    elif envelope.kind == kinds.KIND_GRANT and body.get("action") == "grant":
+        value = body.get("grant", {}).get("evidence")
+    elif envelope.kind == kinds.KIND_CONSENT_GRANTED:
+        value = body.get("data_subject")
+    if value is not None:
+        members.append(refs.validate_reference(value))
+    return members
+
+
 def _check_references(
     view: RecordView, envelope: envelope_module.Envelope, context: Context
 ) -> None:
@@ -1582,6 +1621,15 @@ def _check_references(
             mismatched = True
         elif contradiction == POSSIBLE:
             undecided = True
+    # v1.0.1: the kind claims of the other reference members, read the same
+    # way (a target only possibly valid makes the claim undecided). They are
+    # not reported in ``refs`` and add no resolution notice.
+    for reference in _claimed_member_references(envelope):
+        if reference.kind is None:
+            continue
+        member_claim = context.kind_claim_contradicts(reference, context.resolve(reference))
+        mismatched = mismatched or member_claim == CERTAIN
+        undecided = undecided or member_claim == POSSIBLE
     view.refs = states
     view.notices.extend(sorted(notice_set))
     if mismatched:
