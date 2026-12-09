@@ -147,6 +147,19 @@ ED25519_KEY_RE = re.compile(r"^ed25519:[0-9a-f]{32}$")
 KIND_NAME_RE = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9]*)*$")
 
 
+# Limitation 9 exempts a structural-negative vector only when every expected code is
+# one a dotless kind name can produce (kind-name or body code).
+KIND_DOT_CODES = frozenset(
+    {
+        "E_ENV_KIND_SYNTAX",
+        "E_ENV_REFS",
+        "E_KIND_BODY_SCHEMA",
+        "E_MANIFEST_RECORDS",
+        "E_MANIFEST_SCHEMA",
+    }
+)
+
+
 def dotless_kind_names(document: Any) -> list[str]:
     """The kind names in *document* that match the published regex but have no dot.
 
@@ -1709,7 +1722,7 @@ class VectorChecks:
             return self.check_step7_actor_key(case, document)
         if self.record_violations(document):
             return []
-        if dotless_kind_names(document):
+        if set(codes) <= KIND_DOT_CODES and dotless_kind_names(document):
             # schemas/README.md limitation 9: the project segment of §7.1 is a
             # verifier rule the schema layer does not encode.
             self.stats["kind_dot"] += 1
@@ -1783,7 +1796,9 @@ class VectorChecks:
                         if self.record_violations(document):
                             any_failure = True
                             break
-                        if dotless_kind_names(document):
+                        if set(codes) <= KIND_DOT_CODES and dotless_kind_names(
+                            document
+                        ):
                             # Limitation 9 (see check_structural_record).
                             self.stats["kind_dot"] += 1
                             any_failure = True

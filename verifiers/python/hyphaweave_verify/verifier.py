@@ -659,7 +659,8 @@ class Context:
         which also answers ``None`` for a placeholder, so the result would not
         change, but the ablation entry ``v101-erased-kind-claim-checked`` of
         ``tools/anti_verification.py`` restores the 1.0.0 reading by editing
-        this branch, and that mutation would then survive.
+        :func:`refs.kind_claim_mismatch`, which only this branch reaches for an
+        ``erased`` reference, and that mutation would then survive.
         """
         if reference.kind is None:
             return None

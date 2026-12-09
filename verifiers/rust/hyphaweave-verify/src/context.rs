@@ -936,7 +936,9 @@ impl Ctx {
     /// `negative_target`, which also answers `None` for a placeholder. It is
     /// kept to mirror the Python verifier step by step, whose ablation entry
     /// `v101-erased-kind-claim-checked` (`tools/anti_verification.py`)
-    /// restores the 1.0.0 reading by editing that branch.
+    /// restores the 1.0.0 reading by editing `kind_claim_mismatch` (Python
+    /// `refs.kind_claim_mismatch`), which only this branch reaches for an
+    /// `erased` reference.
     pub(crate) fn kind_claim_contradicts(
         &self,
         reference: &RefObject,
