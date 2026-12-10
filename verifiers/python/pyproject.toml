@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hyphaweave-verify-python"
-version = "1.0.0"
+version = "1.0.1"
 description = "Reference verifier for the weave-record/1 exchange format (version 1.0)"
 readme = "README.md"
 requires-python = ">=3.11"

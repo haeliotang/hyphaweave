@@ -226,7 +226,9 @@ vectors.
 9. **Kind name grammar and the project segment.** `$defs.kind_name` follows the
    published regex, which permits names without a dot. The specification additionally
    requires a project segment (`<project>.<kind>`), so a dotless synthetic kind is a
-   syntax error; that verifier rule is not encoded here.
+   syntax error; that verifier rule is not encoded here. `tools/check_schemas.py`
+   therefore counts a structural-negative vector whose expected code is a kind-name or
+   body code, and whose record holds such a name, as rejected (v1.0.1 FIX1).
 10. **Byte-size limits.** Element-count limits are in the schemas (`refs` 256,
     `sigs` 16, `hints` 8, manifest `records` 100000, grant `kinds` 64, `actions` 7,
     `scope` 32, `blobs` 10000). Record, manifest, signature-file, timestamp and

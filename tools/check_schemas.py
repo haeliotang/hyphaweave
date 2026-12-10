@@ -28,6 +28,11 @@ What it checks
    ``E_ENV_ACTOR_KEY``): such a record is structurally valid (§14.1), so the
    schema layer must *accept* it, and the kinds and members of the exception
    must be the ones the registry row names (``schemas/README.md`` limitation 5).
+   A record that the schema layer accepts but that holds a kind name without a
+   dot (an envelope ``kind``, the ``kind`` of a reference object, an entry of
+   ``kinds``) also counts as rejected: ``$defs.kind_name`` follows the published
+   regex and does not encode the project segment of spec §7.1, a verifier rule
+   (``schemas/README.md`` limitation 9; v1.0.1 FIX1).
 5. ``expected.json`` files and ``vectors/index.json`` match the case layout in `vectors/README.md`.
 
 The "schema layer" is JSON Schema validation plus a small, documented set of
@@ -138,6 +143,56 @@ RECORD_MIRROR_FIELDS = ("id", "category", "target", "input", "verdict")
 # Signature geometry (Q13 algorithm agility): the JSON Schema already encodes
 # these conditions; the predicates below re-check them as structural fallbacks.
 ED25519_KEY_RE = re.compile(r"^ed25519:[0-9a-f]{32}$")
+#: The published kind-name regex of ``schemas/manifest.json`` ``$defs.kind_name``.
+KIND_NAME_RE = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9]*)*$")
+
+
+# Limitation 9 exempts a structural-negative vector only when every expected code is
+# one a dotless kind name can produce (kind-name or body code).
+KIND_DOT_CODES = frozenset(
+    {
+        "E_ENV_KIND_SYNTAX",
+        "E_ENV_REFS",
+        "E_KIND_BODY_SCHEMA",
+        "E_MANIFEST_RECORDS",
+        "E_MANIFEST_SCHEMA",
+    }
+)
+
+
+def dotless_kind_names(document: Any) -> list[str]:
+    """The kind names in *document* that match the published regex but have no dot.
+
+    Spec §7.1: "A kind without a dot is syntactically invalid (a kind name must
+    have a project segment)". ``$defs.kind_name`` does not encode that rule
+    (``schemas/README.md`` limitation 9), so a record whose structural defect is
+    such a name passes the schema layer. Looked at: the envelope (or placeholder)
+    ``kind``, the ``kind`` of every reference object (a dict with ``origin``, ``id``
+    and ``digest``) at any depth, and every entry of a ``kinds`` array.
+    """
+
+    found: list[str] = []
+
+    def dotless(value: Any) -> bool:
+        return isinstance(value, str) and "." not in value and KIND_NAME_RE.match(value) is not None
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if {"origin", "id", "digest"} <= value.keys() and dotless(value.get("kind")):
+                found.append(value["kind"])
+            kinds = value.get("kinds")
+            if isinstance(kinds, list):
+                found.extend(entry for entry in kinds if dotless(entry))
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    if isinstance(document, dict) and dotless(document.get("kind")):
+        found.append(document["kind"])
+    walk(document)
+    return found
 ED25519_VALUE_RE = re.compile(r"^[A-Za-z0-9_-]{85}[AQgw]$")
 GENERIC_KEY_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*:[0-9a-f]{1,128}$")
 GENERIC_VALUE_RES = (
@@ -1043,6 +1098,7 @@ class VectorChecks:
             "positive": 0,
             "structural": 0,
             "step7_exempt": 0,
+            "kind_dot": 0,
             "indexed": 0,
         }
         #: (case key, record) of each vector the S6/F5 exception applied to.
@@ -1666,6 +1722,11 @@ class VectorChecks:
             return self.check_step7_actor_key(case, document)
         if self.record_violations(document):
             return []
+        if set(codes) <= KIND_DOT_CODES and dotless_kind_names(document):
+            # schemas/README.md limitation 9: the project segment of §7.1 is a
+            # verifier rule the schema layer does not encode.
+            self.stats["kind_dot"] += 1
+            return []
         return [
             "expected structural error(s) "
             f"{codes} but the schema layer accepted the record; JSON Schema cannot "
@@ -1733,6 +1794,13 @@ class VectorChecks:
                             any_failure = True
                             continue
                         if self.record_violations(document):
+                            any_failure = True
+                            break
+                        if set(codes) <= KIND_DOT_CODES and dotless_kind_names(
+                            document
+                        ):
+                            # Limitation 9 (see check_structural_record).
+                            self.stats["kind_dot"] += 1
                             any_failure = True
                             break
                     if not any_failure:
@@ -1860,7 +1928,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"[schema-check] positive vector inputs validated: {stats['positive']}; "
         f"structural negative assertions: {stats['structural']} "
-        f"(of which {stats['step7_exempt']} S6/F5 step-(7) records the schema layer accepts)"
+        f"(of which {stats['step7_exempt']} S6/F5 step-(7) records the schema layer accepts, "
+        f"and {stats['kind_dot']} carried by a kind name without a dot, limitation 9)"
     )
     if vector_problems:
         for problem in vector_problems:

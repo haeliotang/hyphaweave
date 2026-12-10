@@ -110,9 +110,15 @@ def check_consent_reference(envelope: Envelope, context: LabelContext) -> tuple[
         return [], False
     resolution = context.resolve(envelope.consent)
     if resolution.state == refs.ERASED:
-        raise WeaveError(
-            "E_REF_KIND_MISMATCH", "consent reference resolves to an erased record"
-        )
+        # v1.0.1: a placeholder does not carry the erased record's kind, so a
+        # reference resolved to ``erased`` is not kind-checked
+        # (spec/error-codes.md E_REF_KIND_MISMATCH; §6.3 exception; Q32), and
+        # the consent checks are made only when the target is valid (§5.3
+        # step 5). Neither the cited consent nor its withdrawal can be
+        # established: the notice, and no change to the verdict (§8.6). This
+        # returns before the target's kind is read, so the last line of this
+        # function cannot report the placeholder's kind as a non-consent kind.
+        return ["N_CONSENT_UNRESOLVED"], False
     status = context.negative_target(resolution)
     target = resolution.target
     if status is None or target is None:

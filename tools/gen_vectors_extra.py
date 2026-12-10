@@ -22587,6 +22587,736 @@ declare(
 )
 
 
+# ---------------------------------------------------------------------------
+# v1.0.1 (decision 2026-12-09 #13): a kind claim on a reference that resolves to
+# an erased placeholder is not checked (§6.3, "Exception — references resolved
+# to `erased`"; Q32). These cases live in the erasure category because the
+# erasure/placeholder helpers are here; the ref category is owned by
+# tools/gen_vectors.py.
+# ---------------------------------------------------------------------------
+
+_V101 = "v1.0.1 (decision 2026-12-09 #13)"
+
+
+def _v101_kind_claim_files(
+    *,
+    claim_kind: str | None,
+    live_target: bool,
+    signed_source: bool,
+    rel: str = "supersedes",
+    labels: dict[str, Any] | None = None,
+) -> dict[str, bytes]:
+    """An erasure (placeholder and attestation) plus a note whose refs[] entry
+    carries a kind claim, aimed at the erased record or at a live note. The
+    note is signed by human-1 or unsigned (an unregistered kind needs no
+    signature inside a sealed container): the 1.0.0 verifiers failed the two
+    differently (see the notes)."""
+    original = erased_original("v101-erased-note")
+    attestation = erasure_record(original, record_id="v101-erasure")
+    placeholder = erased_placeholder(original, attestation)
+    records: list[dict[str, Any]] = [placeholder, attestation]
+    if live_target:
+        target = note("v101-live-note")
+        records.append(target)
+    else:
+        target = original
+    source = note(
+        "v101-source",
+        refs=[
+            {
+                "rel": rel,
+                "ref": recordlib.make_ref(
+                    target["origin"]["instance"],
+                    target["id"],
+                    digest_of(target),
+                    kind=claim_kind,
+                ),
+            }
+        ],
+        labels=labels,
+    )
+    if signed_source:
+        source = recordlib.signed(source, "human-1")
+    records.append(source)
+    return container(records)
+
+
+_V101_LIMITATIONS = ("L_ERASED_PLACEHOLDER", "L_OFFLINE_CONTEXT", "L_UNKNOWN_KIND_OPAQUE")
+_V101_ERASURE_RECORDS = (
+    {"id": "v101-erased-note", "verdict": "erased", "errors": []},
+    {"id": "v101-erasure", "verdict": "valid", "errors": []},
+)
+
+declare(
+    "erasure",
+    "ref-kind-claim-to-erased-original-kind",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v101_kind_claim_files(
+        claim_kind="example.note", live_target=False, signed_source=True
+    ),
+    args=ERASURE_ARGS,
+    records=_V101_ERASURE_RECORDS
+    + (
+        {
+            "id": "v101-source",
+            "verdict": "valid",
+            "errors": [],
+            "refs": [{"index": 0, "rel": "supersedes", "state": "erased"}],
+        },
+    ),
+    limitations=_V101_LIMITATIONS,
+    notes=_V101
+    + " (§6.3 exception for erased, Q32): the note, signed by human-1, has a refs[] "
+    "entry that claims kind example.note (the erased record's original kind, as the "
+    "claim SHOULD name) and resolves to the weave.erased placeholder: state erased. The "
+    "placeholder does not carry the original kind, so the claim is not checked: no "
+    "E_REF_KIND_MISMATCH, the note and the container are valid. The 1.0.0 verifiers "
+    "compared the claim with weave.erased and reported E_REF_KIND_MISMATCH.",
+)
+
+declare(
+    "erasure",
+    "ref-kind-claim-to-erased-other-kind",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v101_kind_claim_files(
+        claim_kind="weave.grant", live_target=False, signed_source=False
+    ),
+    args=ERASURE_ARGS,
+    records=_V101_ERASURE_RECORDS
+    + (
+        {
+            "id": "v101-source",
+            "verdict": "valid",
+            "errors": [],
+            "refs": [{"index": 0, "rel": "supersedes", "state": "erased"}],
+        },
+    ),
+    limitations=_V101_LIMITATIONS,
+    notes=_V101
+    + " (§6.3 exception for erased, Q32): as "
+    "erasure/ref-kind-claim-to-erased-original-kind with the claim weave.grant, which "
+    "is neither the erased record's original kind (example.note) nor weave.erased, and "
+    "with the note unsigned. A claim on an erased reference is not checked at all, so "
+    "it is still no contradiction: valid. On this input the 1.0.0 verifiers produced no "
+    "report: the unsigned note was valid while the placeholder was not yet judged and "
+    "the claim failed it afterwards, which stopped both (Python assertion, Rust panic, "
+    "'a pass lost a positive fact').",
+)
+
+declare(
+    "erasure",
+    "ref-kind-claim-to-live-record-mismatch",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_REF_KIND_MISMATCH",),
+    build=lambda case_dir: _v101_kind_claim_files(
+        claim_kind="weave.grant", live_target=True, signed_source=False
+    ),
+    args=ERASURE_ARGS,
+    records=_V101_ERASURE_RECORDS
+    + (
+        {"id": "v101-live-note", "verdict": "valid", "errors": []},
+        {
+            "id": "v101-source",
+            "verdict": "invalid",
+            "errors": ["E_REF_KIND_MISMATCH"],
+            "refs": [{"index": 0, "rel": "supersedes", "state": "found"}],
+        },
+    ),
+    limitations=_V101_LIMITATIONS,
+    notes=_V101
+    + " (§6.3): control for erasure/ref-kind-claim-to-erased-other-kind. The same "
+    "container with an erasure, but the note's refs[] entry claims weave.grant for the "
+    "live note v101-live-note (kind example.note): state found, and a claim that "
+    "contradicts a live target's kind is E_REF_KIND_MISMATCH, invalid. The exception "
+    "covers erased references only.",
+)
+
+
+# ---------------------------------------------------------------------------
+# v1.0.1 FIX1 (decision 2026-12-09 #20): the other kind claims of §6.3.
+# A labels.consent reference resolved to erased is not kind-checked and gives
+# N_CONSENT_UNRESOLVED; a placeholder's attestation kind claim is a container
+# check; the kind claims on actor.grant, an erasure's basis, a grant's
+# evidence and a consent's data_subject are checked as refs[] claims (read
+# negatively, S5-FIX3/N); a kind name needs a dot (§7.1).
+# ---------------------------------------------------------------------------
+
+_V101F = "v1.0.1 FIX1 (decision 2026-12-09 #20)"
+
+
+def _v101_resigned(record: dict[str, Any], signer: str, change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+    """A copy of a signed record changed by ``change`` and signed again by ``signer``."""
+    value = parse(canonical({name: item for name, item in record.items() if name != "sigs"}))
+    change(value)
+    return recordlib.signed(value, signer)
+
+
+def _v101_consent_to_erased_files(
+    *, consent_original: bool, claim: str | None, signed_source: bool, with_revocation: bool = False
+) -> dict[str, bytes]:
+    """A note whose labels.consent names an erased record (a consent grant or a note)."""
+    if consent_original:
+        original = _s5f3_consent_grant("v101-erased-consent")
+    else:
+        original = erased_original("v101-erased-consent")
+    attestation = erasure_record(original, record_id="v101-consent-erasure")
+    placeholder = erased_placeholder(original, attestation)
+    records: list[dict[str, Any]] = [placeholder, attestation]
+    if with_revocation:
+        records.append(
+            _s6_consent_revocation("v101-consent-revocation", original, "human-1", recordlib.T1)
+        )
+    source = note(
+        "v101-consent-source",
+        labels={
+            "sensitivity": "internal",
+            "consent": recordlib.make_ref(
+                original["origin"]["instance"], original["id"], digest_of(original), kind=claim
+            ),
+        },
+    )
+    if signed_source:
+        source = recordlib.signed(source, "human-1")
+    records.append(source)
+    return container(records)
+
+
+_V101F_CONSENT_LIMITATIONS = (
+    "L_ERASED_PLACEHOLDER",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "L_UNKNOWN_KIND_OPAQUE",
+)
+
+_V101F_CONSENT_RECORDS = (
+    {"id": "v101-erased-consent", "verdict": "erased", "errors": []},
+    {"id": "v101-consent-erasure", "verdict": "valid", "errors": []},
+)
+
+declare(
+    "erasure",
+    "consent-to-erased-consent-signed-source",
+    "container",
+    "container",
+    "valid",
+    notices=("N_CONSENT_UNRESOLVED",),
+    build=lambda case_dir: _v101_consent_to_erased_files(
+        consent_original=True, claim="weave.consent.granted", signed_source=True
+    ),
+    args=ERASURE_ARGS,
+    records=_V101F_CONSENT_RECORDS
+    + (
+        {
+            "id": "v101-consent-source",
+            "verdict": "valid",
+            "errors": [],
+            "notices": ["N_CONSENT_UNRESOLVED", "N_KIND_UNKNOWN_OPAQUE"],
+        },
+    ),
+    limitations=_V101F_CONSENT_LIMITATIONS,
+    notes=_V101F
+    + " (spec/error-codes.md E_REF_KIND_MISMATCH: 'A reference resolved to erased is not "
+    "kind-checked'; §5.3 step 5; §6.3 exception; Q32; §8.6): the note, signed by human-1, "
+    "cites in labels.consent a weave.consent.granted record that was erased, claiming "
+    "its original kind. The reference resolves to erased: the claim is not checked, the "
+    "consent and its withdrawal cannot be established, so the note carries "
+    "N_CONSENT_UNRESOLVED and stays valid (§8.6: an unresolvable consent reference "
+    "'does not by itself change the record verdict'). The 1.0.0 verifiers reported "
+    "E_REF_KIND_MISMATCH.",
+)
+
+declare(
+    "erasure",
+    "consent-to-erased-note-unsigned-source",
+    "container",
+    "container",
+    "valid",
+    notices=("N_CONSENT_UNRESOLVED",),
+    build=lambda case_dir: _v101_consent_to_erased_files(
+        consent_original=False, claim="weave.consent.granted", signed_source=False
+    ),
+    args=ERASURE_ARGS,
+    records=_V101F_CONSENT_RECORDS
+    + (
+        {
+            "id": "v101-consent-source",
+            "verdict": "valid",
+            "errors": [],
+            "notices": ["N_CONSENT_UNRESOLVED", "N_KIND_UNKNOWN_OPAQUE"],
+        },
+    ),
+    limitations=_V101F_CONSENT_LIMITATIONS,
+    notes=_V101F
+    + " (error-codes.md E_REF_KIND_MISMATCH; §5.3 step 5; §8.6): as "
+    "erasure/consent-to-erased-consent-signed-source with the note unsigned and the "
+    "erased record an example.note, while the claim names weave.consent.granted: a claim "
+    "on an erased reference is not checked at all, so the note is valid with "
+    "N_CONSENT_UNRESOLVED. On this input the 1.0.0 verifiers produced no report: the "
+    "note was valid while the placeholder was not yet judged, and the consent check "
+    "failed it afterwards ('a pass lost a positive fact': Python assertion, Rust panic).",
+)
+
+declare(
+    "erasure",
+    "consent-to-erased-consent-with-revocation",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_CONSENT_REVOKE_REF",),
+    notices=("N_CONSENT_UNRESOLVED",),
+    build=lambda case_dir: _v101_consent_to_erased_files(
+        consent_original=True,
+        claim="weave.consent.granted",
+        signed_source=False,
+        with_revocation=True,
+    ),
+    args=ERASURE_ARGS,
+    records=_V101F_CONSENT_RECORDS
+    + (
+        {
+            "id": "v101-consent-revocation",
+            "verdict": "invalid",
+            "errors": ["E_CONSENT_REVOKE_REF"],
+        },
+        {
+            "id": "v101-consent-source",
+            "verdict": "valid",
+            "errors": [],
+            "notices": ["N_CONSENT_UNRESOLVED", "N_KIND_UNKNOWN_OPAQUE"],
+        },
+    ),
+    limitations=_V101F_CONSENT_LIMITATIONS,
+    notes=_V101F
+    + " (§8.6, error-codes.md E_CONSENT_REVOKE_REF and E_REF_KIND_MISMATCH): the erased "
+    "consent grant of erasure/consent-to-erased-consent-signed-source, a "
+    "weave.consent.revoked record (human-1, effective T1) whose revokes names it, and an "
+    "unsigned note citing it. revokes MUST resolve to a weave.consent.granted record; it "
+    "resolves to erased, so the revocation is invalid E_CONSENT_REVOKE_REF (unchanged "
+    "since 1.0.0) and is no withdrawal. The note's consent reference resolves to erased: "
+    "not checked, N_CONSENT_UNRESOLVED, the note valid. The container is invalid through "
+    "the revocation record only. On this input the 1.0.0 verifiers produced no report "
+    "(the same lost positive fact as erasure/consent-to-erased-note-unsigned-source).",
+)
+
+
+def _v101_attestation_claim_files(claim: str) -> dict[str, bytes]:
+    """A placeholder whose attestation reference claims ``claim`` for its erasure record."""
+    original = erased_original("v101-erased-note")
+    attestation = erasure_record(original, record_id="v101-erasure")
+    placeholder = erased_placeholder(original, attestation)
+    placeholder["attestation"]["kind"] = claim
+    return container([placeholder, attestation])
+
+
+declare(
+    "erasure",
+    "attestation-kind-claim-mismatch",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_REF_KIND_MISMATCH",),
+    build=lambda case_dir: _v101_attestation_claim_files("weave.grant"),
+    args=ERASURE_ARGS,
+    expected_container={"errors": ["E_REF_KIND_MISMATCH"]},
+    records=_V101_ERASURE_RECORDS,
+    limitations=("L_ERASED_PLACEHOLDER", "L_OFFLINE_CONTEXT"),
+    notes=_V101F
+    + ", decided by principle (§6.3: 'Only references to live records — including the "
+    "placeholder's attestation reference, which targets a live weave.erasure record — are "
+    "checked for kind contradiction'; §10.3; weave.erased page rule 1; Appendix D): the "
+    "placeholder's attestation reference resolves to its weave.erasure record but claims "
+    "kind weave.grant. The contradiction is reported at the container stage of the §10.3 "
+    "rules, as a container error E_REF_KIND_MISMATCH: the placeholder's own verdict stays "
+    "erased and the erasure record valid. The 1.0.0 verifiers did not check this claim "
+    "(the container was valid).",
+)
+
+declare(
+    "erasure",
+    "attestation-kind-without-dot",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_ERASE_DIGEST_MISMATCH", "E_KIND_BODY_SCHEMA"),
+    build=lambda case_dir: _v101_attestation_claim_files("weave-erasure"),
+    args=ERASURE_ARGS,
+    records=(
+        {"id": "v101-erased-note", "verdict": "invalid", "errors": ["E_KIND_BODY_SCHEMA"]},
+        {"id": "v101-erasure", "verdict": "valid", "errors": []},
+    ),
+    notes=_V101F
+    + " (§7.1: 'A kind without a dot is syntactically invalid'; §4.5; §10.3): the "
+    "placeholder's attestation claims kind weave-erasure, which matches the character "
+    "pattern of §7.1 but has no dot, so it is no kind name and the reference object is "
+    "malformed: the placeholder fails its §4.5 shape (E_KIND_BODY_SCHEMA, invalid) and "
+    "is no placeholder for §10.3, so the valid erasure record has no placeholder "
+    "(E_ERASE_DIGEST_MISMATCH). Before v1.0.1 H1 took '-' as a project separator and "
+    "judged the placeholder erased and the container valid.",
+)
+
+declare(
+    "erasure",
+    "ref-kind-claim-weave-erased",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v101_kind_claim_files(
+        claim_kind="weave.erased", live_target=False, signed_source=True
+    ),
+    args=ERASURE_ARGS,
+    records=_V101_ERASURE_RECORDS
+    + (
+        {
+            "id": "v101-source",
+            "verdict": "valid",
+            "errors": [],
+            "refs": [{"index": 0, "rel": "supersedes", "state": "erased"}],
+        },
+    ),
+    limitations=_V101_LIMITATIONS,
+    notes=_V101F
+    + " (§6.3 exception for erased, Q32): as erasure/ref-kind-claim-to-erased-original-kind "
+    "with the claim weave.erased, the one claim the 1.0.0 verifiers let pass on an erased "
+    "reference (they compared the claim with weave.erased). The claim is not checked: "
+    "valid, state erased.",
+)
+
+declare(
+    "erasure",
+    "derived-from-erased-propagation-unchecked",
+    "container",
+    "container",
+    "valid",
+    notices=("N_LABEL_PROPAGATION_UNCHECKED",),
+    build=lambda case_dir: _v101_kind_claim_files(
+        claim_kind=None,
+        live_target=False,
+        signed_source=False,
+        rel="derived_from",
+        labels={"sensitivity": "public"},
+    ),
+    args=ERASURE_ARGS,
+    records=_V101_ERASURE_RECORDS
+    + (
+        {
+            "id": "v101-source",
+            "verdict": "valid",
+            "errors": [],
+            "notices": ["N_KIND_UNKNOWN_OPAQUE", "N_LABEL_PROPAGATION_UNCHECKED"],
+            "refs": [{"index": 0, "rel": "derived_from", "state": "erased"}],
+        },
+    ),
+    limitations=(
+        "L_ERASED_PLACEHOLDER",
+        "L_LABELS_ARE_CLAIMS",
+        "L_LABEL_PROPAGATION_UNCHECKED",
+        "L_OFFLINE_CONTEXT",
+        "L_UNKNOWN_KIND_OPAQUE",
+    ),
+    notes=_V101F
+    + " (§8.4, §6.3): an unsigned public note derived_from an erased record. The "
+    "placeholder does not carry the input's labels, so strictest-label propagation cannot "
+    "be checked for that input: N_LABEL_PROPAGATION_UNCHECKED, the note valid (the input "
+    "is read only when valid, S5-FIX3/N, and a placeholder is never read so).",
+)
+
+
+def _v101_basis_claim_files(claim: str) -> dict[str, bytes]:
+    """A program's erasure whose body.basis claims ``claim`` for its authorising grant."""
+    original = erased_original("erasure-revision-original")
+    grant = root_grant(
+        record_id="erasure-basis-grant",
+        grantee="program-1",
+        kinds=("weave.erasure",),
+        actions=("erase",),
+        scope=("example",),
+    )
+    basis = recordlib.make_ref(
+        grant["origin"]["instance"], grant["id"], digest_of(grant), kind=claim
+    )
+    attestation = erasure_record(
+        original,
+        record_id="erasure-revision-attestation",
+        reason="retention-expired",
+        signer="program-1",
+        basis=basis,
+    )
+    placeholder = erased_placeholder(original, attestation)
+    return container([grant, placeholder, attestation])
+
+
+declare(
+    "erasure",
+    "basis-kind-claim-mismatch",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_REF_KIND_MISMATCH",),
+    build=lambda case_dir: _v101_basis_claim_files("example.note"),
+    args=ERASURE_REVISION_ARGS,
+    records=(
+        {"id": "erasure-basis-grant", "verdict": "valid", "errors": []},
+        {
+            "id": "erasure-revision-attestation",
+            "verdict": "invalid",
+            "errors": ["E_REF_KIND_MISMATCH"],
+        },
+        {"id": "erasure-revision-original", "verdict": "erased", "errors": []},
+    ),
+    notes=_V101F
+    + " (§6.3: 'A present kind that contradicts the resolved target's kind is "
+    "E_REF_KIND_MISMATCH'): erasure/actor-program-with-grant-valid with the program's "
+    "body.basis claiming kind example.note for its authorising weave.grant. The grant "
+    "authorises the erasure (§10.2 reads the target's kind), and the claim contradicts "
+    "the valid target: the erasure record is invalid E_REF_KIND_MISMATCH at step (10). "
+    "The 1.0.0 verifiers did not check this claim (valid).",
+)
+
+
+def _v101_data_subject_files(*, erased: bool) -> dict[str, bytes]:
+    """A consent grant whose data_subject claims weave.grant for a note (live or erased)."""
+    subject = note("v101-subject", body={"text": "synthetic data subject"})
+    records: list[dict[str, Any]] = []
+    if erased:
+        attestation = erasure_record(subject, record_id="v101-subject-erasure")
+        records.extend([erased_placeholder(subject, attestation), attestation])
+    else:
+        subject = recordlib.signed(subject, "human-1")
+        records.append(subject)
+    consent = _v101_resigned(
+        _s5f3_consent_grant("v101-consent"),
+        "human-1",
+        lambda value: value["body"].__setitem__(
+            "data_subject", _s5f3_ref(subject, "weave.grant")
+        ),
+    )
+    records.append(consent)
+    return container(records)
+
+
+declare(
+    "container",
+    "consent-data-subject-kind-claim-mismatch",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_REF_KIND_MISMATCH",),
+    build=lambda case_dir: _v101_data_subject_files(erased=False),
+    args=("--keys", "@keyset"),
+    records=(
+        {"id": "v101-consent", "verdict": "invalid", "errors": ["E_REF_KIND_MISMATCH"]},
+        {"id": "v101-subject", "verdict": "valid", "errors": []},
+    ),
+    notes=_V101F
+    + " (§6.3): a weave.consent.granted record whose body.data_subject names a valid "
+    "example.note while claiming kind weave.grant: the claim contradicts the live "
+    "target, E_REF_KIND_MISMATCH at step (10). data_subject is otherwise not "
+    "interpreted. The 1.0.0 verifiers did not resolve it (valid).",
+)
+
+declare(
+    "erasure",
+    "consent-data-subject-kind-claim-to-erased",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v101_data_subject_files(erased=True),
+    args=ERASURE_ARGS,
+    records=(
+        {"id": "v101-consent", "verdict": "valid", "errors": []},
+        {"id": "v101-subject", "verdict": "erased", "errors": []},
+        {"id": "v101-subject-erasure", "verdict": "valid", "errors": []},
+    ),
+    notes=_V101F
+    + " (§6.3 exception for erased, Q32): container/consent-data-subject-kind-claim-mismatch "
+    "with the data subject's record erased: the reference resolves to erased and its "
+    "claim is not checked, so the consent grant is valid.",
+)
+
+
+def _v101_agent_note_files(claim: str) -> dict[str, bytes]:
+    """An agent note whose actor.grant claims ``claim`` for its covering grant."""
+    grant = root_grant(record_id="v101-grant")
+    actor = recordlib.actor(
+        "agent-1",
+        model="example/model@1.2.3",
+        on_behalf_of=kid("human-1"),
+        grant=recordlib.make_ref(
+            grant["origin"]["instance"], grant["id"], digest_of(grant), kind=claim
+        ),
+        idempotency_key="idem-v101-agent-note",
+    )
+    record = recordlib.build_record(
+        kind="example.note",
+        id="v101-agent-note",
+        actor=actor,
+        body={"text": "agent action"},
+        stage="proposed",
+        recorded_at=recordlib.T2,
+    )
+    return container([grant, recordlib.signed(record, "agent-1")])
+
+
+declare(
+    "grant",
+    "actor-grant-kind-claim-mismatch",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_REF_KIND_MISMATCH",),
+    build=lambda case_dir: _v101_agent_note_files("example.note"),
+    args=GRANT_ARGS,
+    records=(
+        {"id": "v101-agent-note", "verdict": "invalid", "errors": ["E_REF_KIND_MISMATCH"]},
+        {"id": "v101-grant", "verdict": "valid", "errors": []},
+    ),
+    notes=_V101F
+    + " (§6.3; §4.2: actor.grant is 'a reference object (§6.1) whose target kind SHOULD "
+    "be weave.grant'): a proposed agent note whose actor.grant names its covering, valid "
+    "root grant while claiming kind example.note. §5.4 passes (it reads the target's "
+    "kind); the claim contradicts the live target, E_REF_KIND_MISMATCH at step (10). The "
+    "1.0.0 verifiers did not check this claim (valid).",
+)
+
+
+def _v101_evidence_files() -> dict[str, bytes]:
+    """A root grant whose evidence claims weave.grant for a live note."""
+    evidence = recordlib.signed(note("v101-evidence"), "human-1")
+    grant = _v101_resigned(
+        root_grant(record_id="v101-grant"),
+        "human-1",
+        lambda value: value["body"]["grant"].__setitem__(
+            "evidence", _s5f3_ref(evidence, "weave.grant")
+        ),
+    )
+    return container([evidence, grant])
+
+
+declare(
+    "grant",
+    "evidence-kind-claim-mismatch",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_REF_KIND_MISMATCH",),
+    build=lambda case_dir: _v101_evidence_files(),
+    args=GRANT_ARGS,
+    records=(
+        {"id": "v101-evidence", "verdict": "valid", "errors": []},
+        {"id": "v101-grant", "verdict": "invalid", "errors": ["E_REF_KIND_MISMATCH"]},
+    ),
+    notes=_V101F
+    + " (§6.3; §5.5.1 evidence: 'audit evidence; not machine-checked for "
+    "authorisation'): a root grant whose evidence names a valid example.note while "
+    "claiming kind weave.grant. Evidence is not evaluated for authorisation (§5.6), but "
+    "it is a reference and its claim contradicts the live target: E_REF_KIND_MISMATCH at "
+    "step (10). The 1.0.0 verifiers did not resolve it (valid).",
+)
+
+
+def _v101_undecided_files(member: str) -> dict[str, bytes]:
+    """key-lifecycle/negative-read-kind-claim-cycle-undecided plus a record whose
+    ``member`` reference claims weave.grant for t, which is only possibly valid."""
+    target = _s5f3_note("t", "s5f3-h", recordlib.T1)
+    declaration = _s5f3_declaration_of_h(
+        refs=[{"rel": "supersedes", "ref": _s5f3_ref(target, "weave.grant")}]
+    )
+    claim = _s5f3_ref(target, "weave.grant")
+    records = [target, declaration, _s5f3_note("n", "s5f3-h", recordlib.T3)]
+    if member == "actor-grant":
+        # A key-lifecycle record: its agent-only actor members are optional
+        # (§4.2 exception, Q28) and §5.4 does not read its actor.grant, so the
+        # claim is read by step (10) alone.
+        private, public, agent_id = derived_key("v101-agent")
+        record = recordlib.build_record(
+            kind="weave.key.declared",
+            id="r",
+            actor={"type": "agent", "key": agent_id, "grant": claim},
+            body={
+                "algorithm": "ed25519",
+                "key": agent_id,
+                "key_type": "agent",
+                "owner": kid("human-1"),
+                "public_key": keyutil.b64url_encode(public),
+            },
+            stage="accepted",
+            recorded_at=recordlib.T2,
+            origin_instance=agent_id,
+        )
+        signatures = [
+            _derived_signature(private, agent_id, record),
+            recordlib.sig_entry(record, "human-1"),
+        ]
+        signatures.sort(key=lambda entry: entry["key"])
+        record["sigs"] = signatures
+    elif member == "basis":
+        original = erased_original("v101-erased-note")
+        record = erasure_record(original, record_id="r", basis=claim)
+        records.append(erased_placeholder(original, record))
+    elif member == "evidence":
+        record = _v101_resigned(
+            root_grant(record_id="r"),
+            "human-1",
+            lambda value: value["body"]["grant"].__setitem__("evidence", claim),
+        )
+    elif member == "data-subject":
+        record = _v101_resigned(
+            _s5f3_consent_grant("r"),
+            "human-1",
+            lambda value: value["body"].__setitem__("data_subject", claim),
+        )
+    else:
+        raise ValueError(member)
+    records.append(record)
+    return _s5f_container(records)
+
+
+_V101F_UNDECIDED_MEMBERS = (
+    ("actor-grant", "actor.grant of an agent key declaration (signed by the agent key and its owner human-1)"),
+    ("basis", "body.basis of a human-1 erasure (paired with its placeholder)"),
+    ("evidence", "grant.evidence of a human-1 root grant"),
+    ("data-subject", "body.data_subject of a human-1 consent grant"),
+)
+
+for _member, _what in _V101F_UNDECIDED_MEMBERS:
+    _extra_records: tuple[dict[str, Any], ...] = ()
+    if _member == "basis":
+        _extra_records = ({"id": "v101-erased-note", "verdict": "erased", "errors": []},)
+    declare(
+        "key-lifecycle",
+        "negative-read-kind-claim-%s-undecided" % _member,
+        "container",
+        "container",
+        "unverifiable",
+        errors=("E_DEPENDENCY_UNDECIDED", "E_KEY_UNKNOWN"),
+        notices=("N_KEY_UNDECLARED", "N_REF_UNVERIFIABLE"),
+        build=lambda case_dir, _member=_member: _v101_undecided_files(_member),
+        args=("--keys", "@keyset"),
+        expected_container={"errors": []},
+        records=(
+            {"id": "n", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+            {"id": "r", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+            {"id": "t", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+            {"id": "x", "verdict": "unverifiable", "errors": ["E_DEPENDENCY_UNDECIDED"]},
+        )
+        + _extra_records,
+        notes=_V101F
+        + " (§6.3, §5.3 step 5, S5-FIX3/N): the records of "
+        "key-lifecycle/negative-read-kind-claim-cycle-undecided, in which t is only possibly "
+        "valid, plus r, whose %s claims kind weave.grant for t (an example.note). The claim "
+        "is checked only when t is valid, and t is undecided, so r is E_DEPENDENCY_UNDECIDED "
+        "(unverifiable), the same reading as a refs[] claim; a direct comparison with t's "
+        "kind would report E_REF_KIND_MISMATCH. The 1.0.0 verifiers did not check this "
+        "claim (r valid)." % _what,
+    )
+
+
 def build_expected(case: Case, files: dict[str, bytes]) -> dict[str, Any]:
     expected: dict[str, Any] = {
         "id": case.id,

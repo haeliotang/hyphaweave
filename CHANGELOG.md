@@ -5,6 +5,166 @@
 
 All notable changes to this repository are recorded here, newest first.
 
+## v1.0.1: kind claims on references (§6.3) and kind names without a dot (§7.1) — 2026-12-09
+
+Decisions 2026-12-09 #13 and #20 (revision FIX1). A fix of both reference verifiers. The
+specification text (`weave-record/1` version 1.0, its appendices and kind pages), the
+error-code registry, `report_version` (`"1"`) and the frozen set `vectors/frozen/v1.0/` do
+not change; one rule below (the placeholder's `attestation` claim) is placed where the
+specification does not say and is decided by principle. No expectation of the 939 main
+vectors of 1.0.0 or of the 202 frozen vectors changes.
+
+### Fixed
+
+- **A `kind` claim on a reference resolved to `erased` (§6.3).** Both verifiers compared
+  such a claim with the placeholder's kind `weave.erased`, so a `refs[]` entry that named
+  the erased record's original kind — as the specification recommends — made the
+  referencing record `invalid` with `E_REF_KIND_MISMATCH`. The specification says the
+  opposite: §6.3 "Exception — references resolved to `erased`", the `E_REF_KIND_MISMATCH`
+  row of `spec/error-codes.md` ("A reference resolved to `erased` is not kind-checked"),
+  rule 7 of `spec/kinds/weave.erased.md` and Q32 in `docs/open-questions.md`; no text of
+  the specification, its appendices or this changelog supported the verifiers. The
+  check `kind_claim_mismatch` (Python `refs.py`, Rust `context.rs`) now finds no
+  contradiction for a reference in state `erased`, whatever kind the claim names; a claim
+  on a live target is checked as before.
+- **A `labels.consent` reference resolved to `erased` (§8.6).** Both verifiers reported
+  `E_REF_KIND_MISMATCH` for it whatever it claimed. The basis is the same registry row
+  ("A reference resolved to `erased` is not kind-checked") and §5.3 step 5, by which the
+  consent checks are made only when the target is valid; the enumeration in §6.3
+  ("This covers `refs[]` entries and the `weave.erasure.body.erased` reference") lists
+  examples and does not exclude `labels.consent`. Neither the cited consent nor its
+  withdrawal can be established, so the record now carries `N_CONSENT_UNRESOLVED` and its
+  verdict does not change (§8.6: an unresolvable consent reference "does not by itself
+  change the record verdict"). No new code. A `weave.consent.revoked` whose `revokes`
+  resolves to `erased` is still `E_CONSENT_REVOKE_REF` (and a grant revocation
+  `E_GRANT_REVOKE_REF`), as the specification words it.
+- **The kind claim of a placeholder's `attestation` reference — decided by principle.**
+  §6.3 checks "references to live records — including the placeholder's `attestation`
+  reference, which targets a live `weave.erasure` record" for kind contradiction, but no
+  text says where the error is reported, and a placeholder's verdict is `erased`, never
+  `invalid` for this (`spec/kinds/weave.erased.md`, Appendix D). Neither verifier
+  checked the claim. Both now report a claim other than `weave.erasure` on an attestation
+  that resolves to its erasure record as the container error `E_REF_KIND_MISMATCH`, at the
+  container stage of the other §10.3 erasure rules (§14.5 container step), after the
+  record verdicts are settled: a structural comparison that reads no record's validity.
+  The placeholder stays `erased` and the erasure record valid. The writing library makes
+  the same check when it builds a container and refuses such a placeholder.
+- **The kind claims of the other reference members (§6.3).** "A present `kind` that
+  contradicts the resolved target's kind is `E_REF_KIND_MISMATCH`" is said of every
+  reference object, but the verifiers checked only `refs[]`, `labels.consent` and the
+  revocations' `revokes`. They now check, at record step (10) and in the same way as a
+  `refs[]` claim, the claims on `actor.grant` (§4.2), on the `basis` of a `weave.erasure`,
+  on the `evidence` of a `weave.grant` and on the `data_subject` of a
+  `weave.consent.granted`: a claim that contradicts a valid target is
+  `E_REF_KIND_MISMATCH`; a target only possibly valid makes it `E_DEPENDENCY_UNDECIDED`
+  (S5-FIX3/N); a target resolved to `erased` is not checked. Their other rules do not
+  change: §5.4 and §10.2 read the grant's kind, not the claim, and `evidence` (§5.5.1: "audit
+  evidence; not machine-checked for authorisation"; §5.6; the kind page's "not
+  machine-checked" is read the same way, since the reference object's structure is
+  checked already) and `data_subject` are otherwise not interpreted.
+- **Kind names without a dot (§7.1).** "A kind without a dot is syntactically invalid (a
+  kind name must have a project segment)". The Rust verifier accepted a `-` as the
+  project separator, so `example-note` was a kind name to it wherever a kind name is
+  read (an envelope `kind`, a reference's `kind` claim, an entry of a grant's `kinds`, a
+  manifest entry's `kind`); the Python verifier required the dot. The Rust
+  `is_kind_name` now requires it as well.
+- **Since when.** The Python verifier compared the `refs[]` claim with `weave.erased`, and
+  reported a `labels.consent` reference resolved to `erased` as `E_REF_KIND_MISMATCH`,
+  from its first version (3f5dd9f). The Rust verifier checked kind claims on `found`
+  targets only and read an `erased` consent reference as `N_CONSENT_UNRESOLVED` until
+  S5-FIX3 (e578e20), which ported the Python functions and with them both readings. The
+  other members' claims were never checked by either verifier. The kind-name grammar
+  diverged from the first Rust version (bd1b6be, the H1 skeleton), which took any
+  separator as the project separator, while the Python verifier required the dot from
+  3f5dd9f. No vector had any of these inputs, so the gate-3 comparison did not see them.
+- **What 1.0.0 reported.** On an input in which the referencing record is already valid
+  in the first pass of the fixed point (typically a signed record), both 1.0.0 verifiers
+  reported it `invalid` with `E_REF_KIND_MISMATCH`, for a `refs[]` claim and for a
+  `labels.consent` reference alike. When it becomes valid only later (for instance a
+  record with no signature, of an unregistered kind, inside a sealed container), it was
+  valid while the placeholder was not yet judged and the check failed it afterwards, so
+  neither 1.0.0 verifier produced a report: the Python verifier stopped on an internal
+  assertion (exit 1, no report) and the Rust verifier panicked (exit 101), both with "a
+  pass lost a positive fact". 1.0.1 reports such a record valid.
+
+### Vectors
+
+- 20 main vectors (939 → 959; generated, the erasure, grant, key-lifecycle and container
+  ones by `tools/gen_vectors_extra.py`, the stage one by `tools/gen_vectors.py`). No
+  existing case changes.
+  - `refs[]` claims on `erased`: `erasure/ref-kind-claim-to-erased-original-kind`,
+    `erasure/ref-kind-claim-to-erased-other-kind` and `erasure/ref-kind-claim-weave-erased`
+    (valid, the claim not checked), the control
+    `erasure/ref-kind-claim-to-live-record-mismatch` (invalid, `E_REF_KIND_MISMATCH`) and
+    `erasure/derived-from-erased-propagation-unchecked` (valid,
+    `N_LABEL_PROPAGATION_UNCHECKED`: an erased input is not read for label propagation).
+  - `labels.consent` on `erased`: `erasure/consent-to-erased-consent-signed-source` and
+    `erasure/consent-to-erased-note-unsigned-source` (valid with `N_CONSENT_UNRESOLVED`),
+    and `erasure/consent-to-erased-consent-with-revocation` (the revocation invalid
+    `E_CONSENT_REVOKE_REF`, the citing note valid with `N_CONSENT_UNRESOLVED`).
+  - The attestation claim: `erasure/attestation-kind-claim-mismatch` (container error
+    `E_REF_KIND_MISMATCH`, placeholder `erased`).
+  - The other members: `grant/actor-grant-kind-claim-mismatch`,
+    `erasure/basis-kind-claim-mismatch`, `grant/evidence-kind-claim-mismatch` and
+    `container/consent-data-subject-kind-claim-mismatch` (invalid,
+    `E_REF_KIND_MISMATCH`); `key-lifecycle/negative-read-kind-claim-actor-grant-undecided`,
+    `-basis-undecided`, `-evidence-undecided` and `-data-subject-undecided` (the claim's
+    target only possibly valid: `E_DEPENDENCY_UNDECIDED`); and
+    `erasure/consent-data-subject-kind-claim-to-erased` (valid: not checked on `erased`).
+  - Kind names without a dot: `stage/kind-without-dot` (envelope kind `example-note`,
+    `E_ENV_KIND_SYNTAX`) and `erasure/attestation-kind-without-dot` (an attestation claiming
+    `weave-erasure`: the placeholder malformed, `E_KIND_BODY_SCHEMA`, and the erasure
+    without placeholder, `E_ERASE_DIGEST_MISMATCH`).
+- **Ablation catalogue** (`tools/anti_verification.py`, 432 mutations), `exact_pinned`
+  entries: `v101-erased-kind-claim-checked` gives `refs.py` back the 1.0.0
+  comparison (with the fixed-point guards off) and must turn exactly
+  `erasure/ref-kind-claim-to-erased-original-kind`, `-other-kind` and
+  `erasure/consent-data-subject-kind-claim-to-erased` red (the claim `weave.erased`
+  passed in 1.0.0 too); `v101f-consent-erased-kind-checked` (the three consent vectors);
+  `v101f-attestation-claim-unchecked` (the attestation vector);
+  `v101f-member-claims-unchecked` (the call site: the eight member vectors) and one
+  entry per member, `v101f-member-claim-actor-grant`, `-basis`, `-evidence` and
+  `-data-subject` (its two vectors each); `v101f-member-claims-direct-compare` (the
+  claim compared with the target's kind instead of the negative read: the four
+  `-undecided` vectors); and `v101f-kind-name-without-dot` (the two kind-name vectors).
+  `s5fix3-ref-kind-possible-mismatch` now pins the four `-undecided` vectors as well
+  (they hold the `refs[]` claim it breaks). `v101f-consent-erased-falls-through` is a documented equivalent mutant: without the
+  early return an erased consent reference reaches the same `N_CONSENT_UNRESOLVED`. The
+  catalogue mutates the Python verifier only. Each fix was reverse-verified by hand once
+  on the Rust verifier as well, at its call site; the standing coverage of the Rust side
+  is the vectors above in the Rust vector run.
+
+### For adopters
+
+- Judged less strictly than 1.0.0: a reference resolved to `erased` with a `kind` claim
+  other than `weave.erased` (in `refs[]`) or with or without a claim (`labels.consent`). 1.0.0
+  reported the referencing record `invalid` with `E_REF_KIND_MISMATCH`, or produced no
+  report (above); 1.0.1 reports it valid unless another check fails (`labels.consent`:
+  with `N_CONSENT_UNRESOLVED`).
+- Judged more strictly than 1.0.0 (an input that was valid becomes invalid):
+  - a placeholder whose `attestation` claims a kind other than `weave.erasure`: the
+    container is now invalid (`E_REF_KIND_MISMATCH`, container error; the placeholder
+    stays `erased`);
+  - a record whose `actor.grant`, erasure `basis`, grant `evidence` or consent
+    `data_subject` claims a kind its valid target does not have: the record is now
+    `invalid` (`E_REF_KIND_MISMATCH`), or `unverifiable` (`E_DEPENDENCY_UNDECIDED`) when
+    the target is only possibly valid, and through such a grant, a record whose
+    authorisation rests on it (§5.4, §10.2);
+  - Rust verifier only: a kind name with a `-` and no dot (an envelope `kind`, the
+    `kind` claim of a reference, an entry of a grant's `kinds`, a manifest entry's
+    `kind`) is now rejected as malformed (for an envelope `kind`, `E_ENV_KIND_SYNTAX`),
+    as the Python verifier already did.
+  None of the 939 main vectors of 1.0.0 and none of the 202 frozen vectors flips: both
+  verifiers pass all of them with unchanged expectations. The writing library never
+  writes a placeholder whose `attestation` names a kind other than `weave.erasure`, and
+  refuses a container that has one.
+- Both verifier packages are version **1.0.1**, and `verifier.version` in the reports is
+  `1.0.1`; a dependency or a test that pins `1.0.0` must move. The example report in
+  specification §14.6 still shows `1.0.0`, as the specification text does not change.
+- The main corpus grows from 939 to 959 cases (stage 18 → 19, erasure 35 → 47, grant
+  74 → 76, key-lifecycle 204 → 208, container 223 → 224); a test that pins a count of
+  main vectors must be updated.
+
 ## v1.0.0: `weave-record/1` version 1.0 — 2026-12-06
 
 Decisions 2026-12-05 #2 (version 1.0 is declared after the J1 and J2 acceptance round

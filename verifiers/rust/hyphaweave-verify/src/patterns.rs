@@ -8,7 +8,11 @@
 //! dependency and so each rejection point is explicit.
 
 /// True when `text` is a kind name (§7.1): `^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9]*)*$`,
-/// at most 128 bytes. A kind name must contain a project segment (no bare name).
+/// at most 128 bytes, and it contains a dot: "A kind without a dot is
+/// syntactically invalid (a kind name must have a project segment)". A `-`
+/// separates words inside a segment; it does not make a project segment, so
+/// `example-note` is not a kind name. Before v1.0.1 any separator was
+/// accepted here, while the Python reference verifier required the dot.
 #[must_use]
 pub fn is_kind_name(text: &str) -> bool {
     let bytes = text.as_bytes();
@@ -27,13 +31,13 @@ pub fn is_kind_name(text: &str) -> bool {
         index += 1;
     }
     // Subsequent segments: [.-][a-z][a-z0-9]*
-    let mut has_separator = false;
+    let mut has_dot = false;
     while index < bytes.len() {
         let separator = bytes[index];
         if separator != b'.' && separator != b'-' {
             return false;
         }
-        has_separator = true;
+        has_dot |= separator == b'.';
         index += 1;
         if index >= bytes.len() || !bytes[index].is_ascii_lowercase() {
             return false;
@@ -45,7 +49,7 @@ pub fn is_kind_name(text: &str) -> bool {
             index += 1;
         }
     }
-    has_separator
+    has_dot
 }
 
 /// True when `text` is a project slug (§4.1):
@@ -219,4 +223,23 @@ pub fn scalars_at_most(text: &str, limit: usize) -> bool {
 pub fn scalars_between(text: &str, min: usize, max: usize) -> bool {
     let count = text.chars().count();
     (min..=max).contains(&count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_kind_name;
+
+    #[test]
+    fn kind_name_needs_a_dot() {
+        // §7.1: "A kind without a dot is syntactically invalid"; a `-` joins
+        // words inside a segment and is no project separator.
+        assert!(is_kind_name("example.note"));
+        assert!(is_kind_name("my-project.field-note"));
+        assert!(is_kind_name("weave.consent.granted"));
+        assert!(!is_kind_name("example-note"));
+        assert!(!is_kind_name("weave-erasure"));
+        assert!(!is_kind_name("note"));
+        assert!(!is_kind_name("example."));
+        assert!(!is_kind_name("example.-note"));
+    }
 }
