@@ -8,7 +8,8 @@
 > H0 resolved them.
 >
 > **Q1–Q32 are decided** by Inceptless decision **2026-11-10 #34**; **Q33 is
-> decided** by Inceptless decision **2026-11-10 #42**. Revision 3 records the
+> decided** by Inceptless decision **2026-11-10 #42**; **Q34 is decided** by
+> Inceptless decision **2026-12-13 #1**, as a reading of the 1.0 text. Revision 3 records the
 > rulings S1–S17 of Inceptless decision **2026-11-11 #2**: the ambiguity classes
 > that S8 left to the reviser are listed, with their readings and rationale, in
 > §6 under `decided by principle (Inceptless decision 2026-11-11 #2)`; §6
@@ -30,7 +31,7 @@
 > that did not exist and presented them as final. Those attributions are gone;
 > §4 and §5 list what changed in revisions 2 and 1 respectively.
 
-## 1. Decided questions (Q1–Q33)
+## 1. Decided questions (Q1–Q34)
 
 Each entry has five parts: the decision status, the question, the decision, the
 reasoning, and where the rule lives (specification section, vectors and verifier).
@@ -608,9 +609,50 @@ otherwise.
   (`E_KEY_UNTRUSTED`); `spec/kinds/weave.key.declared.md`;
   `vectors/key-lifecycle/`; verifier `keys.py`.
 
+### Q34. A reference whose target is both erased and live in the context
+
+- **Status:** `decided (Inceptless decision 2026-12-13 #1)`. A reading of existing
+  text, not a new rule: the specification (`weave-record/1` version 1.0) does not
+  change.
+- **Question.** The verification context can hold, under one `origin`, `id` and
+  record digest, both a `weave.erased` placeholder (in the container) and the live
+  record it replaces (in the `--keys` keyset, whose records "participate in the
+  verification context like container records", §14.1). A reference with that
+  digest then meets the §6.3 `found` row ("a record with the same `origin` and `id`
+  and a matching `digest` is present and itself valid") and the `erased` row ("a
+  `weave.erased` placeholder with that `origin` and `id` exists whose `digest` member
+  equals the reference digest") at once, while §6.3 says the result is exactly one
+  state. Which state is it?
+- **Decision.** `erased`. The erasure text says so without condition:
+  - `spec/kinds/weave.erased.md`, Purpose (a normative kind page, §7.7): "every
+    reference to the erased record resolves to the state `erased` instead of
+    `missing` or `found`";
+  - §10.1: "References to the erased record resolve to `erased` when the
+    placeholder's `digest` member equals the reference's digest";
+  - §10.6: the specification promises that "references resolve to `erased`".
+
+  The §6.3 `found` row is the general rule and the erasure section the special
+  case; the special case wins. The reading holds also when the keyset carries the
+  original record: none of the three sentences excepts it. A reference that matches
+  only a live record, or only a placeholder whose verdict is not `erased`, resolves
+  as before.
+- **Reasoning.** Besides following the text, the reading keeps resolution monotone
+  in the §5.3 least fixed point. A placeholder's verdict is structural and settled
+  in the first pass, but the live original in the keyset may become valid only in a
+  later pass. Read `found`-first, the reference moved from `erased` to `found` across
+  passes and so enabled a negative read (a kind claim, §6.3; label propagation,
+  §8.4) that took back a verdict an earlier pass had granted. Verifiers 1.0.0 and
+  1.0.1 tried `found` first: the Rust verifier panicked ("a pass lost a positive
+  fact") and the Python verifier stopped with an assertion error, with no report.
+  Read `erased`-first, the state of such a reference never leaves `erased` once the
+  placeholder is judged.
+- **Where.** `spec/kinds/weave.erased.md`; `spec/weave-record-1.md` §6.3, §10.1,
+  §10.6, §14.1; `vectors/erasure/` (the `erased-and-live-in-keyset-*` vectors);
+  verifier `refs.py` (`resolve_reference`), Rust `context.rs` (`Ctx::resolve`).
+
 ## 2. Founder decisions still pending (outside the H0 specification)
 
-These are outside the format rules Q1–Q33. H0 does not settle them. Publication
+These are outside the format rules Q1–Q34. H0 does not settle them. Publication
 timing was originally listed here and is now resolved: the repository is public.
 
 1. **Offline transport extraction**: when and under which license the transport
