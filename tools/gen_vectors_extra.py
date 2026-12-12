@@ -22987,6 +22987,412 @@ declare(
     "claim already skipped an absent claim; no vector pinned that until v1.0.2.",
 )
 
+
+# ---------------------------------------------------------------------------
+# v1.0.2 (decision 2026-12-13 #1, Q34): a reference whose target is erased in the
+# container and live in the --keys keyset resolves to erased (weave.erased
+# Purpose, §10.1, §10.6), not found. Each case carries its own keyset: the
+# committed keyset plus, where named, the erased record itself.
+# ---------------------------------------------------------------------------
+
+_V102_OVERLAP = "v1.0.2 (decision 2026-12-13 #1, Q34)"
+
+
+def _v102_overlap_files(
+    original: dict[str, Any],
+    referrer: dict[str, Any],
+    *,
+    keyset_extra: Sequence[dict[str, Any]],
+    erasure_id: str = "v102-erasure",
+) -> dict[str, bytes]:
+    """A container with the erasure of ``original`` (placeholder and attestation)
+    and ``referrer``, and a case-local keyset: the committed keyset plus
+    ``keyset_extra`` (the erased record itself, or what else the case names)."""
+    attestation = erasure_record(original, record_id=erasure_id)
+    placeholder = erased_placeholder(original, attestation)
+    files = container([placeholder, attestation, referrer])
+    files.update(_keyset_without())
+    for record in keyset_extra:
+        files["keyset/%s.json" % record["id"]] = canonical(record)
+    return files
+
+
+def _v102_original_note(labels: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The erased record: a note signed by human-1 (so it is valid in the keyset)."""
+    return recordlib.signed(
+        note("v102-erased-note", body={"text": "sensitive original body"}, labels=labels),
+        "human-1",
+    )
+
+
+def _v102_claim_files(claim: str | None, *, with_original: bool) -> dict[str, bytes]:
+    """A note, signed by human-1, whose refs[] entry (supersedes) names the erased
+    note with the kind claim ``claim`` (none when None)."""
+    original = _v102_original_note()
+    source = recordlib.signed(
+        note(
+            "v102-source",
+            refs=[
+                {
+                    "rel": "supersedes",
+                    "ref": recordlib.make_ref(
+                        original["origin"]["instance"],
+                        original["id"],
+                        digest_of(original),
+                        kind=claim,
+                    ),
+                }
+            ],
+        ),
+        "human-1",
+    )
+    return _v102_overlap_files(
+        original, source, keyset_extra=(original,) if with_original else ()
+    )
+
+
+_V102_NOTE_RECORDS = (
+    {"id": "v102-erased-note", "verdict": "erased", "errors": []},
+    {"id": "v102-erasure", "verdict": "valid", "errors": []},
+)
+_V102_ERASED_SOURCE = (
+    {
+        "id": "v102-source",
+        "verdict": "valid",
+        "errors": [],
+        "refs": [{"index": 0, "rel": "supersedes", "state": "erased"}],
+    },
+)
+_V102_ARGS = ("--keys", "keyset")
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-claim-weave-erased",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v102_claim_files("weave.erased", with_original=True),
+    args=_V102_ARGS,
+    records=_V102_NOTE_RECORDS + _V102_ERASED_SOURCE,
+    limitations=_V101_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose: 'every reference to the erased record resolves to the "
+    "state erased instead of missing or found'; §10.1; §10.6; §14.1; §6.3 exception, "
+    "Q32): the container erases the note v102-erased-note (signed by human-1) and holds "
+    "a note, signed by human-1, whose refs[] entry names it and claims weave.erased; the "
+    "case's keyset holds the committed keyset and the erased note itself, valid there. "
+    "The reference matches the placeholder and the live keyset record at once: it "
+    "resolves to erased, the claim is not checked, the note and the container are "
+    "valid. On this input verifiers 1.0.0 to 1.0.1 produced no report: they tried found "
+    "first, the keyset note became valid only in a later pass of the §5.3 fixed point, "
+    "and the claim then failed the note that an earlier pass had found valid ('a pass "
+    "lost a positive fact': Rust panic, Python assertion).",
+)
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-claim-other-kind",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v102_claim_files("weave.grant", with_original=True),
+    args=_V102_ARGS,
+    records=_V102_NOTE_RECORDS + _V102_ERASED_SOURCE,
+    limitations=_V101_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6; §6.3 exception, Q32): as "
+    "erasure/erased-and-live-in-keyset-claim-weave-erased with the claim weave.grant, "
+    "which contradicts both the placeholder's kind and the keyset record's kind "
+    "(example.note). The reference resolves to erased, so the claim is not checked: "
+    "valid. Verifiers 1.0.0 to 1.0.1 produced no report (the same lost positive fact).",
+)
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-claim-original-kind",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v102_claim_files("example.note", with_original=True),
+    args=_V102_ARGS,
+    records=_V102_NOTE_RECORDS + _V102_ERASED_SOURCE,
+    limitations=_V101_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6): control for "
+    "erasure/erased-and-live-in-keyset-claim-other-kind with the claim example.note, the "
+    "erased record's own kind. Valid, state erased. Verifiers 1.0.0 to 1.0.1 reported "
+    "the same verdict with state found (no claim contradicted the live keyset record).",
+)
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-no-claim",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v102_claim_files(None, with_original=True),
+    args=_V102_ARGS,
+    records=_V102_NOTE_RECORDS + _V102_ERASED_SOURCE,
+    limitations=_V101_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6): control with no kind claim. Valid, state "
+    "erased. Verifiers 1.0.0 to 1.0.1 reported the same verdict with state found.",
+)
+
+declare(
+    "erasure",
+    "erased-not-in-keyset-claim-other-kind",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v102_claim_files("weave.grant", with_original=False),
+    args=_V102_ARGS,
+    records=_V102_NOTE_RECORDS + _V102_ERASED_SOURCE,
+    limitations=_V101_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (§6.3 exception, Q32): control for erasure/erased-and-live-in-keyset-claim-"
+    "other-kind with the erased note absent from the keyset: the reference matches only "
+    "the placeholder and resolves to erased, the claim is not checked, valid. Unchanged "
+    "since v1.0.1.",
+)
+
+
+def _v102_propagation_files() -> dict[str, bytes]:
+    """A public note derived_from an internal note that the container erases and
+    the keyset carries."""
+    original = _v102_original_note(labels={"sensitivity": "internal"})
+    source = recordlib.signed(
+        note(
+            "v102-source",
+            labels={"sensitivity": "public"},
+            refs=[
+                {
+                    "rel": "derived_from",
+                    "ref": recordlib.make_ref(
+                        original["origin"]["instance"], original["id"], digest_of(original)
+                    ),
+                }
+            ],
+        ),
+        "human-1",
+    )
+    return _v102_overlap_files(original, source, keyset_extra=(original,))
+
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-propagation-unchecked",
+    "container",
+    "container",
+    "valid",
+    notices=("N_LABEL_PROPAGATION_UNCHECKED",),
+    build=lambda case_dir: _v102_propagation_files(),
+    args=_V102_ARGS,
+    records=_V102_NOTE_RECORDS
+    + (
+        {
+            "id": "v102-source",
+            "verdict": "valid",
+            "errors": [],
+            "notices": ["N_KIND_UNKNOWN_OPAQUE", "N_LABEL_PROPAGATION_UNCHECKED"],
+            "refs": [{"index": 0, "rel": "derived_from", "state": "erased"}],
+        },
+    ),
+    limitations=(
+        "L_ERASED_PLACEHOLDER",
+        "L_LABELS_ARE_CLAIMS",
+        "L_LABEL_PROPAGATION_UNCHECKED",
+        "L_OFFLINE_CONTEXT",
+        "L_UNKNOWN_KIND_OPAQUE",
+    ),
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6; §8.4): a public note, signed by human-1, "
+    "derived_from an internal note that the container erases and the keyset carries "
+    "valid. The reference resolves to erased; the placeholder carries no labels, so "
+    "strictest-label propagation cannot be checked for that input: "
+    "N_LABEL_PROPAGATION_UNCHECKED, the note valid. Read as found, the keyset note's "
+    "internal label would make the public note E_LABEL_DOWNGRADE. On this input "
+    "verifiers 1.0.0 to 1.0.1 produced no report: the downgrade failed the note after an "
+    "earlier pass had found it valid ('a pass lost a positive fact').",
+)
+
+
+def _v102_consent_files(*, withdrawn: bool) -> dict[str, bytes]:
+    """A note whose labels.consent names a consent grant that the container erases
+    and the keyset carries; with ``withdrawn`` the keyset also holds a withdrawal of
+    it effective before the note, and the claim names the grant's own kind."""
+    original = _s5f3_consent_grant("v102-erased-consent")
+    source = recordlib.signed(
+        note(
+            "v102-consent-source",
+            recorded_at=recordlib.T2,
+            labels={
+                "sensitivity": "internal",
+                "consent": recordlib.make_ref(
+                    original["origin"]["instance"],
+                    original["id"],
+                    digest_of(original),
+                    kind="weave.consent.granted" if withdrawn else "weave.grant",
+                ),
+            },
+        ),
+        "human-1",
+    )
+    extra: list[dict[str, Any]] = [original]
+    if withdrawn:
+        extra.append(
+            _s6_consent_revocation("v102-consent-revocation", original, "human-1", recordlib.T1)
+        )
+    return _v102_overlap_files(
+        original, source, keyset_extra=extra, erasure_id="v102-consent-erasure"
+    )
+
+
+_V102_CONSENT_RECORDS = (
+    {"id": "v102-erased-consent", "verdict": "erased", "errors": []},
+    {"id": "v102-consent-erasure", "verdict": "valid", "errors": []},
+    {
+        "id": "v102-consent-source",
+        "verdict": "valid",
+        "errors": [],
+        "notices": ["N_CONSENT_UNRESOLVED", "N_KIND_UNKNOWN_OPAQUE"],
+    },
+)
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-consent-claim-other-kind",
+    "container",
+    "container",
+    "valid",
+    notices=("N_CONSENT_UNRESOLVED",),
+    build=lambda case_dir: _v102_consent_files(withdrawn=False),
+    args=_V102_ARGS,
+    records=_V102_CONSENT_RECORDS,
+    limitations=_V101F_CONSENT_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6; error-codes.md E_REF_KIND_MISMATCH: 'A "
+    "reference resolved to erased is not kind-checked'; §8.6): a note, signed by "
+    "human-1, cites in labels.consent a weave.consent.granted record that the container "
+    "erases and the keyset carries valid, claiming kind weave.grant. The reference "
+    "resolves to erased: the claim is not checked and the consent cannot be "
+    "established, so N_CONSENT_UNRESOLVED and the note valid. Read as found, the claim "
+    "would contradict the live consent grant (E_REF_KIND_MISMATCH). On this input "
+    "verifiers 1.0.0 to 1.0.1 produced no report ('a pass lost a positive fact').",
+)
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-consent-withdrawn",
+    "container",
+    "container",
+    "valid",
+    notices=("N_CONSENT_UNRESOLVED",),
+    build=lambda case_dir: _v102_consent_files(withdrawn=True),
+    args=_V102_ARGS,
+    records=_V102_CONSENT_RECORDS,
+    limitations=_V101F_CONSENT_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6; §8.6): as "
+    "erasure/erased-and-live-in-keyset-consent-claim-other-kind with the claim "
+    "weave.consent.granted, the note recorded at T2, and in the keyset also a "
+    "weave.consent.revoked (human-1, effective T1) that names the consent grant. The "
+    "note's consent reference resolves to erased, so neither the consent nor its "
+    "withdrawal is read: N_CONSENT_UNRESOLVED, the note valid. Read as found, the "
+    "withdrawal would make the note E_CONSENT_REVOKED. On this input verifiers 1.0.0 to "
+    "1.0.1 produced no report ('a pass lost a positive fact').",
+)
+
+def _v102_consent_revocation_files() -> dict[str, bytes]:
+    """A consent withdrawal in the container whose revokes names a consent grant
+    that the container erases and the keyset carries."""
+    original = _s5f3_consent_grant("v102-erased-consent")
+    revocation = _s6_consent_revocation(
+        "v102-consent-revocation", original, "human-1", recordlib.T1
+    )
+    return _v102_overlap_files(
+        original, revocation, keyset_extra=(original,), erasure_id="v102-consent-erasure"
+    )
+
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-consent-revocation",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_CONSENT_REVOKE_REF",),
+    build=lambda case_dir: _v102_consent_revocation_files(),
+    args=_V102_ARGS,
+    records=(
+        {"id": "v102-erased-consent", "verdict": "erased", "errors": []},
+        {"id": "v102-consent-erasure", "verdict": "valid", "errors": []},
+        {
+            "id": "v102-consent-revocation",
+            "verdict": "invalid",
+            "errors": ["E_CONSENT_REVOKE_REF"],
+        },
+    ),
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6; §8.6; error-codes.md E_CONSENT_REVOKE_REF): "
+    "a weave.consent.revoked record (human-1, effective T1) whose revokes names a "
+    "weave.consent.granted record that the container erases and the keyset carries "
+    "valid. revokes resolves to erased, not to a weave.consent.granted record, so the "
+    "revocation is invalid E_CONSENT_REVOKE_REF, as when the keyset does not carry the "
+    "consent grant (erasure/consent-to-erased-consent-with-revocation). This is a change "
+    "of verdict: verifiers 1.0.0 to 1.0.1 resolved revokes to the live keyset grant "
+    "(found) and judged the revocation and the container valid.",
+)
+
+
+def _v102_actor_grant_files(*, with_original: bool) -> dict[str, bytes]:
+    """An agent note authorised through actor.grant by a grant that the container
+    erases (and the keyset carries, with ``with_original``)."""
+    grant = root_grant(record_id="v102-erased-grant")
+    agent_note = recordlib.signed(
+        note(
+            "v102-agent-note",
+            key_name="agent-1",
+            actor_value=recordlib.agent_actor(
+                grant=recordlib.make_ref(
+                    grant["origin"]["instance"], grant["id"], digest_of(grant), kind="weave.grant"
+                )
+            ),
+        ),
+        "agent-1",
+    )
+    return _v102_overlap_files(
+        grant,
+        agent_note,
+        keyset_extra=(grant,) if with_original else (),
+        erasure_id="v102-grant-erasure",
+    )
+
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-actor-grant",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED",),
+    build=lambda case_dir: _v102_actor_grant_files(with_original=True),
+    args=_V102_ARGS,
+    records=(
+        {"id": "v102-erased-grant", "verdict": "erased", "errors": []},
+        {"id": "v102-grant-erasure", "verdict": "valid", "errors": []},
+        {"id": "v102-agent-note", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+    ),
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6; §5.5): an agent-1 note authorised through "
+    "actor.grant by a grant of human-1 that the container erases and the keyset carries "
+    "valid. The grant reference resolves to erased, not found, so the authorising grant "
+    "cannot be established: E_GRANT_UNRESOLVED, the note unverifiable, as when the "
+    "keyset does not carry the grant. This is a change of verdict: verifiers 1.0.0 to "
+    "1.0.1 resolved the reference to the live keyset grant (found) and judged the note "
+    "valid.",
+)
+
 declare(
     "erasure",
     "ref-kind-claim-weave-erased",
