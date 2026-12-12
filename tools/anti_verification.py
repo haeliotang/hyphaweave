@@ -3950,6 +3950,27 @@ def _build_v101_fix1_catalogue() -> None:
     )
 
 
+def _build_v102_catalogue() -> None:
+    """v1.0.2 (decision 2026-12-12 #16).
+
+    The absent-claim guard of the v1.0.1 FIX1 attestation check (B): a placeholder
+    whose attestation reference carries no ``kind`` member makes no claim, so there is
+    nothing to contradict (§6.1, §6.3). Pinned exactly by its own control vector. The
+    Rust verifier is not mutated by this catalogue; its guard was reverse-verified by
+    hand at the same site, and its standing coverage is the same vector in the Rust
+    vector run.
+    """
+    _add(
+        _lit("v102-attestation-absent-claim-checked", "container.py", "v101f.attestation-claim",
+             "v1.0.2: an absent kind claim on a placeholder's attestation is reported as "
+             "E_REF_KIND_MISMATCH (the absent-claim guard removed)",
+             "        if claim is not None and claim != kinds.KIND_ERASURE:\n",
+             "        if claim != kinds.KIND_ERASURE:  # ablation: absent claim checked\n",
+             ("erasure/attestation-kind-claim-absent",),
+             exact_pinned=True),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
@@ -3962,6 +3983,7 @@ _build_s5_fix4_catalogue()
 _build_s6_catalogue()
 _build_v101_catalogue()
 _build_v101_fix1_catalogue()
+_build_v102_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner
