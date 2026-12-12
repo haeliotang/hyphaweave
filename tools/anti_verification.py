@@ -3833,6 +3833,9 @@ def _build_v101_catalogue() -> None:
              "    if resolution.state == ERASED:  # ablation: erased claims checked\n"
              "        target_kind = \"weave.erased\"\n",
              ("erasure/consent-data-subject-kind-claim-to-erased",
+              "erasure/erased-and-live-in-keyset-claim-original-kind",
+              "erasure/erased-and-live-in-keyset-claim-other-kind",
+              "erasure/erased-not-in-keyset-claim-other-kind",
               "erasure/ref-kind-claim-to-erased-original-kind",
               "erasure/ref-kind-claim-to-erased-other-kind"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
@@ -3951,14 +3954,23 @@ def _build_v101_fix1_catalogue() -> None:
 
 
 def _build_v102_catalogue() -> None:
-    """v1.0.2 (decision 2026-12-12 #16).
+    """v1.0.2 (decisions 2026-12-12 #16 and 2026-12-13 #1).
 
     The absent-claim guard of the v1.0.1 FIX1 attestation check (B): a placeholder
     whose attestation reference carries no ``kind`` member makes no claim, so there is
-    nothing to contradict (§6.1, §6.3). Pinned exactly by its own control vector. The
-    Rust verifier is not mutated by this catalogue; its guard was reverse-verified by
-    hand at the same site, and its standing coverage is the same vector in the Rust
-    vector run.
+    nothing to contradict (§6.1, §6.3). Pinned exactly by its own control vector.
+
+    The resolution order of decision 2026-12-13 #1 (Q34): a reference whose target is
+    erased in the container and live in the keyset resolves to ``erased`` (the
+    ``weave.erased`` purpose, §10.1, §10.6). Restoring the 1.0.1 order (a valid live
+    copy first) trips the §5.3 monotonicity assertion on most of its vectors, so the
+    assertions are off for the mutant and the vectors decide it. Pinned exactly by the
+    ``erased-and-live-in-keyset-*`` vectors; the control without the keyset copy is
+    not affected by the order and is pinned by ``v101-erased-kind-claim-checked``.
+
+    The Rust verifier is not mutated by this catalogue; each of its changes was
+    reverse-verified by hand at the same site, and its standing coverage is the same
+    vectors in the Rust vector run.
     """
     _add(
         _lit("v102-attestation-absent-claim-checked", "container.py", "v101f.attestation-claim",
@@ -3968,6 +3980,27 @@ def _build_v102_catalogue() -> None:
              "        if claim != kinds.KIND_ERASURE:  # ablation: absent claim checked\n",
              ("erasure/attestation-kind-claim-absent",),
              exact_pinned=True),
+        _lit("v102-resolve-live-copy-first", "refs.py", "v102.erased-before-found",
+             "v1.0.2: a valid live copy of a record is tried before its erased "
+             "placeholder (the 1.0.1 order), so a reference whose target the keyset "
+             "carries resolves to found",
+             "    for candidate in placeholder_exact:\n"
+             "        if candidate.verdict == _TARGET_ERASED:\n"
+             "            return Resolution(ERASED, candidate)\n"
+             "    for candidate in live_exact:\n"
+             "        if candidate.verdict == _TARGET_VALID:\n"
+             "            return Resolution(FOUND, candidate)\n",
+             "    for candidate in live_exact:  # ablation: live copy first\n"
+             "        if candidate.verdict == _TARGET_VALID:\n"
+             "            return Resolution(FOUND, candidate)\n"
+             "    for candidate in placeholder_exact:\n"
+             "        if candidate.verdict == _TARGET_ERASED:\n"
+             "            return Resolution(ERASED, candidate)\n",
+             tuple("erasure/erased-and-live-in-keyset-" + name for name in (
+                 "actor-grant", "claim-original-kind", "claim-other-kind",
+                 "claim-weave-erased", "consent-claim-other-kind", "consent-revocation",
+                 "consent-withdrawn", "no-claim", "propagation-unchecked")),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
     )
 
 
