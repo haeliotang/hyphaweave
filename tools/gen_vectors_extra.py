@@ -22905,12 +22905,16 @@ declare(
 )
 
 
-def _v101_attestation_claim_files(claim: str) -> dict[str, bytes]:
-    """A placeholder whose attestation reference claims ``claim`` for its erasure record."""
+def _v101_attestation_claim_files(claim: str | None) -> dict[str, bytes]:
+    """A placeholder whose attestation reference claims ``claim`` for its erasure
+    record, or carries no ``kind`` member at all when ``claim`` is None."""
     original = erased_original("v101-erased-note")
     attestation = erasure_record(original, record_id="v101-erasure")
     placeholder = erased_placeholder(original, attestation)
-    placeholder["attestation"]["kind"] = claim
+    if claim is None:
+        del placeholder["attestation"]["kind"]
+    else:
+        placeholder["attestation"]["kind"] = claim
     return container([placeholder, attestation])
 
 
@@ -22958,6 +22962,29 @@ declare(
     "is no placeholder for §10.3, so the valid erasure record has no placeholder "
     "(E_ERASE_DIGEST_MISMATCH). Before v1.0.1 H1 took '-' as a project separator and "
     "judged the placeholder erased and the container valid.",
+)
+
+_V102 = "v1.0.2 (decision 2026-12-12 #16)"
+
+declare(
+    "erasure",
+    "attestation-kind-claim-absent",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v101_attestation_claim_files(None),
+    args=ERASURE_ARGS,
+    records=_V101_ERASURE_RECORDS,
+    limitations=("L_ERASED_PLACEHOLDER", "L_OFFLINE_CONTEXT"),
+    notes=_V102
+    + " (§6.1: a reference's kind member is optional and 'when present it is a claim "
+    "about the referenced record's kind'; §6.3: 'A present kind that contradicts the "
+    "resolved target's kind is E_REF_KIND_MISMATCH'; §10.3): control for "
+    "erasure/attestation-kind-claim-mismatch. The placeholder's attestation reference "
+    "resolves to its weave.erasure record and carries no kind member, so there is no "
+    "claim to contradict: no E_REF_KIND_MISMATCH, the placeholder erased, the erasure "
+    "record and the container valid. The v1.0.1 container check of the attestation "
+    "claim already skipped an absent claim; no vector pinned that until v1.0.2.",
 )
 
 declare(
