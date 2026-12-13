@@ -3845,7 +3845,10 @@ def _build_v101_catalogue() -> None:
               "erasure/erased-and-live-in-keyset-claim-other-kind",
               "erasure/erased-not-in-keyset-claim-other-kind",
               "erasure/ref-kind-claim-to-erased-original-kind",
-              "erasure/ref-kind-claim-to-erased-other-kind"),
+              "erasure/ref-kind-claim-to-erased-other-kind",
+              # v1.0.2: the live record also in the container (E_ERASE_CONTRADICTION);
+              # the reference resolves to erased and claims weave.grant.
+              "erasure/contradiction-ref-claim-other-kind"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
     )
 
@@ -3977,8 +3980,12 @@ def _build_v102_catalogue() -> None:
     ``weave.erased`` purpose, §10.1, §10.6). Restoring the 1.0.1 order (a valid live
     copy first) trips the §5.3 monotonicity assertion on most of its vectors, so the
     assertions are off for the mutant and the vectors decide it. Pinned exactly by the
-    ``erased-and-live-in-keyset-*`` vectors; the control without the keyset copy is
-    not affected by the order and is pinned by ``v101-erased-kind-claim-checked``.
+    ``erased-and-live-in-keyset-*`` vectors (the two ``-rung-*`` ones among them: a
+    rung's keyset copy is valid before the placeholder is judged, so 1.0.1 reported a
+    verdict there instead of stopping) and by ``contradiction-ref-claim-other-kind``
+    (the live record in the container as well). The controls without the keyset copy
+    are not affected by the order; ``erased-not-in-keyset-claim-other-kind`` is pinned
+    by ``v101-erased-kind-claim-checked``.
 
     The Rust verifier is not mutated by this catalogue; each of its changes was
     reverse-verified by hand at the same site, and its standing coverage is the same
@@ -4011,7 +4018,9 @@ def _build_v102_catalogue() -> None:
              tuple("erasure/erased-and-live-in-keyset-" + name for name in (
                  "actor-grant", "claim-original-kind", "claim-other-kind",
                  "claim-weave-erased", "consent-claim-other-kind", "consent-revocation",
-                 "consent-withdrawn", "no-claim", "propagation-unchecked")),
+                 "consent-withdrawn", "no-claim", "propagation-unchecked",
+                 "rung-actor-grant", "rung-claim-weave-erased"))
+             + ("erasure/contradiction-ref-claim-other-kind",),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
     )
 
