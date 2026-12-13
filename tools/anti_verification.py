@@ -2935,7 +2935,12 @@ def _build_s5_catalogue() -> None:
               _KL + "keyset-window-kept-against-narrower-container-window",
               # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
               _KL + "ladder-revocation-target-possible-revocation"),
-             exact_pinned=True),
+             # v1.0.2 (HW-V102-FIX1): the keyset settled apart is held fixed in the joint
+             # world, so its live copy of a record the container erases is valid before the
+             # placeholder is judged there; a reference read positively moves from found to
+             # erased and the referencing record loses a positive fact. The mutant breaks
+             # monotonicity: guards off, so the vectors decide it, not the assertion.
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("s5-manifest-keys-from-keyset-alone", "container.py", "s5.manifest-keys",
              "S5/X1: the manifest signature keys come from the keyset judged on its own "
              "(the Python reading before the fix)",
@@ -3008,7 +3013,10 @@ def _build_s5_fix1_catalogue() -> None:
              _s5_keyset_apart("revocations"),
              (_KL + "receipt-rescues-keyset-owner-cosignature",
               _C + "receipt-rescues-keyset-manifest-material"),
-             exact_pinned=True),
+             # v1.0.2 (HW-V102-FIX1): as s5-keyset-without-world-revocations, the keyset
+             # held fixed from its own world breaks monotonicity on a record erased in the
+             # container and live in the keyset; guards off.
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("s5fix1-keyset-rungs-judged-apart", "verifier.py", "s5fix1.joint-world-rungs",
              "S5-FIX1/X: a keyset revocation is judged in the world of the keyset alone, so "
              "a key that only the set declares cannot sign it (the Python reading before the "
@@ -3872,7 +3880,11 @@ def _build_v101_fix1_catalogue() -> None:
              "        raise WeaveError(\"E_REF_KIND_MISMATCH\", \"ablation: erased consent\")\n",
              ("erasure/consent-to-erased-consent-signed-source",
               "erasure/consent-to-erased-consent-with-revocation",
-              "erasure/consent-to-erased-note-unsigned-source"),
+              "erasure/consent-to-erased-note-unsigned-source",
+              # v1.0.2: labels.consent erased in the container and live in the keyset
+              # resolves to erased as well (Q34).
+              "erasure/erased-and-live-in-keyset-consent-claim-other-kind",
+              "erasure/erased-and-live-in-keyset-consent-withdrawn"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("v101f-consent-erased-falls-through", "labels.py", "v101f.consent-erased",
              "v1.0.1 FIX1 (A): no early return for a labels.consent reference resolved "
