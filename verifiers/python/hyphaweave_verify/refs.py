@@ -261,7 +261,35 @@ class Resolution:
 
 
 def resolve_reference(reference: Reference, context: ResolutionContext) -> Resolution:
-    """Resolve one reference against the verification context (spec §6.3)."""
+    """Resolve one reference against the verification context (spec §6.3).
+
+    An erased placeholder whose ``digest`` member equals the reference digest
+    makes the reference ``erased`` before any live copy of the record is
+    looked at, also when the keyset carries that record live: §10.1
+    ("References to the erased record resolve to `erased` when the
+    placeholder's `digest` member equals the reference's digest"), §10.6 and
+    the purpose of ``spec/kinds/weave.erased.md`` ("instead of `missing` or
+    `found`") state it without condition; the kind page's "instead of
+    `found`" is the sentence that orders the two §6.3 rows (Inceptless
+    decision 2026-12-13 #1, ``docs/open-questions.md`` Q34). The same order
+    holds when the container itself also holds the live record
+    (``E_ERASE_CONTRADICTION``). The placeholder's verdict rests on its §4.5
+    shape alone, so once a pass has judged it the branch is taken in every
+    later pass of the computation, whatever the live copy's validity (an
+    ``unverifiable`` resolution before that only adds checks that the
+    ``erased`` one then drops). A rung held fixed for the computation (a
+    ``weave.key.revoked`` record, §9.5) can resolve to ``found`` in the first
+    pass, before the placeholder is judged, and to ``erased`` afterwards; the
+    positive reads take a fact only from a ``weave.grant`` or
+    ``weave.consent.granted`` target and a rung's kind is always
+    ``weave.key.revoked``, so that move only drops negative reads and never
+    loses a positive fact. Before v1.0.2 a valid live copy was tried
+    first: such a reference was ``erased`` while the copy was not yet judged
+    and ``found`` afterwards, and a check made only for a ``found`` target (a
+    kind claim, a derivation input's labels, a consent reference) could then
+    fail a record valid in the pass before ("a pass lost a positive fact": no
+    report).
+    """
     if not is_supported_digest(reference.digest):
         return Resolution(UNVERIFIABLE)
     candidates = context.find_records(reference.origin, reference.id)
@@ -277,12 +305,12 @@ def resolve_reference(reference: Reference, context: ResolutionContext) -> Resol
         for candidate in candidates
         if candidate.is_placeholder and candidate.payload_digest == reference.digest
     ]
-    for candidate in live_exact:
-        if candidate.verdict == _TARGET_VALID:
-            return Resolution(FOUND, candidate)
     for candidate in placeholder_exact:
         if candidate.verdict == _TARGET_ERASED:
             return Resolution(ERASED, candidate)
+    for candidate in live_exact:
+        if candidate.verdict == _TARGET_VALID:
+            return Resolution(FOUND, candidate)
     # Present but not usable: an invalid/unverifiable copy, or only non-matching
     # versions (the record moved to a different digest).
     for candidate in live_exact:

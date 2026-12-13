@@ -5,6 +5,163 @@
 
 All notable changes to this repository are recorded here, newest first.
 
+## v1.0.2: references to a record both erased and live in the keyset (§10.1, Q34), and the absent attestation claim — 2026-12-13
+
+Decisions 2026-12-12 #16 and 2026-12-13 #1. A fix of both reference verifiers. The
+specification text (`weave-record/1` version 1.0, its appendices and kind pages), the
+error-code registry, `report_version` (`"1"`) and the frozen set `vectors/frozen/v1.0/` do
+not change; the reading the fix follows is recorded as Q34 in `docs/open-questions.md`. No
+expectation of the 959 main vectors of 1.0.1 or of the 202 frozen vectors changes.
+
+### Fixed
+
+- **A reference whose target is erased in the container and live in the keyset (§10.1,
+  Q34).** The verification context includes the records of the `--keys` keyset ("Other
+  keyset records participate in the verification context like container records",
+  §14.1), so it can hold both the `weave.erased` placeholder of a record (in the
+  container) and the record itself (in the keyset). A reference with that record digest
+  then meets both the `found` and the `erased` row of the §6.3 table. Both verifiers
+  tried a valid live record first and resolved such a reference to `found`. The
+  specification resolves it to `erased`, without condition: the purpose of
+  `spec/kinds/weave.erased.md` ("every reference to the erased record resolves to the
+  state `erased` instead of `missing` or `found`"; kind pages are normative, §7.7),
+  §10.1 ("References to the erased record resolve to `erased` when the placeholder's
+  `digest` member equals the reference's digest"), §10.4 item 2 ("all existing
+  references still resolve to `erased`") and §10.6 ("references resolve to
+  `erased`"). Neither §6.3 nor §14.1 orders the two rows, and the specification has no
+  general rule that a special case wins; the kind page's "instead of `found`" is the
+  sentence that does. Both resolvers (Python `resolve_reference` in `refs.py`, Rust
+  `Ctx::resolve` in `context.rs`) now take a matching placeholder judged `erased`
+  before a valid live record. The §5.3 monotonicity assertion ("a pass lost a positive
+  fact") is unchanged.
+- **Why there was no report.** The placeholder's verdict is structural and settled in
+  the first pass of the §5.3 fixed point; the keyset copy can become valid only in a
+  later pass. Read `found`-first, such a reference was `erased` in the early passes and
+  `found` afterwards, and a check made only against a valid (`found`) target — a `kind`
+  claim (§6.3), the input labels of a `derived_from` reference (§8.4), a `labels.consent`
+  claim or withdrawal (§8.6) — could then fail a record that an earlier pass had found
+  valid. Both verifiers stopped on that: the Python verifier with an internal assertion
+  (exit 1, no report), the Rust verifier with a panic (exit 101), both "a pass lost a
+  positive fact". This broke §5.3 step 5 ("No pass takes a negative read from the pass
+  before"): whether the negative read was made at all depended on the pass before. Read
+  `erased`-first, the state of such a reference does not change once the placeholder is
+  judged. One exception had a report: when the erased record is a `weave.key.revoked`,
+  a rung of the §9.5 ladder held fixed in each computation, its keyset copy is valid
+  when the placeholder is judged, so 1.0.1 did not stop: it resolved the reference to
+  `found` and reported a verdict (see *For adopters*).
+- **The same order when the container also holds the live record.** A container that
+  holds a record live next to its own placeholder is invalid (`E_ERASE_CONTRADICTION`,
+  §10.3 rule 3), but its records are still judged one by one, and a reference into it
+  meets both rows as well. The resolvers apply the same order there. The specification
+  has no sentence for a reference into such a container; the vector
+  `erasure/contradiction-ref-claim-other-kind` pins current behaviour. On that input
+  1.0.1 stopped in the same way (no report).
+- **The absent kind claim of a placeholder's `attestation` (decision 2026-12-12 #16).**
+  No change of behaviour: the v1.0.1 container check of the attestation claim already
+  skipped a reference without a `kind` member (§6.1: the member is optional; §6.3: only
+  "a present `kind`" can contradict). No vector pinned that; one does now.
+- **Since when.** The Python verifier tried the live record first from its first version
+  (3f5dd9f); the Rust verifier from S5-FIX3 (e578e20), which ported the Python
+  resolution, and in which both verifiers gained the monotonicity assertions; before
+  e578e20 the Rust verifier took the first matching candidate in the order of the
+  context, which no released version contains. No vector held a record that is erased in
+  the container and live in the keyset (a scan of every case that names a keyset found
+  none), so the gate-3 comparison did not see it.
+
+### Vectors
+
+- 15 main vectors (959 → 974, erasure 47 → 62; generated by
+  `tools/gen_vectors_extra.py`). No existing case changes. Each of the thirteen
+  `erased-*-keyset-*` cases carries its own keyset (`--keys keyset`): the committed
+  keyset, plus the erased record where the name says `live-in-keyset`.
+  - `erasure/attestation-kind-claim-absent` (valid: no claim, nothing to contradict).
+  - `refs[]` kind claims: `erasure/erased-and-live-in-keyset-claim-weave-erased` and
+    `-claim-other-kind` (valid, state `erased`; 1.0.1 produced no report), the controls
+    `-claim-original-kind` and `-no-claim` (valid, state `erased`; 1.0.1: `found`) and
+    `erasure/erased-not-in-keyset-claim-other-kind` (valid, `erased`; unchanged).
+  - `erasure/erased-and-live-in-keyset-propagation-unchecked`: a public note derived from
+    an erased internal note (valid with `N_LABEL_PROPAGATION_UNCHECKED`; 1.0.1 produced no
+    report).
+  - `labels.consent`: `erasure/erased-and-live-in-keyset-consent-claim-other-kind` and
+    `-consent-withdrawn` (valid with `N_CONSENT_UNRESOLVED`; 1.0.1 produced no report).
+  - Positive reads through such a reference: `erasure/erased-and-live-in-keyset-actor-grant`
+    (unverifiable, `E_GRANT_UNRESOLVED`; 1.0.1: valid) and
+    `erasure/erased-and-live-in-keyset-consent-revocation` (invalid,
+    `E_CONSENT_REVOKE_REF`; 1.0.1: valid), with the control
+    `erasure/erased-not-in-keyset-actor-grant` (unverifiable, `E_GRANT_UNRESOLVED`;
+    unchanged).
+  - The erased record a `weave.key.revoked`, a rung of the §9.5 ladder:
+    `erasure/erased-and-live-in-keyset-rung-claim-weave-erased` (valid, state `erased`;
+    1.0.1: invalid `E_REF_KIND_MISMATCH`) and
+    `erasure/erased-and-live-in-keyset-rung-actor-grant` (an `actor.grant` naming the
+    revocation: unverifiable `E_GRANT_UNRESOLVED`; 1.0.1: invalid `E_GRANT_GRANTER`).
+  - The live record in the container too: `erasure/contradiction-ref-claim-other-kind`
+    (invalid `E_ERASE_CONTRADICTION` as before, the referencing note valid with state
+    `erased`; pins current behaviour, see *Fixed*; 1.0.1 produced no report). It uses the
+    shared keyset (`--keys @keyset`).
+- **Ablation catalogue** (`tools/anti_verification.py`, 434 mutations), `exact_pinned`
+  entries: `v102-attestation-absent-claim-checked` (the absent-claim guard removed: the
+  absent-claim vector); `v102-resolve-live-copy-first` (the 1.0.1 order restored in
+  `refs.py`, with the fixed-point guards off: exactly the eleven
+  `erasure/erased-and-live-in-keyset-*` vectors, the two `-rung-*` ones included, and
+  `erasure/contradiction-ref-claim-other-kind`). `v101-erased-kind-claim-checked` now
+  also pins
+  `erasure/erased-and-live-in-keyset-claim-original-kind`, `-claim-other-kind`,
+  `erasure/erased-not-in-keyset-claim-other-kind` and
+  `erasure/contradiction-ref-claim-other-kind` (claims other than `weave.erased` on an
+  `erased` reference). `v101f-consent-erased-kind-checked` now also pins
+  `erasure/erased-and-live-in-keyset-consent-claim-other-kind` and `-consent-withdrawn`
+  (a `labels.consent` reference resolved to `erased`). `s5-keyset-without-world-revocations`
+  and `s5fix1-keyset-judged-apart` now run with the fixed-point guards off: the keyset
+  judged apart and held fixed has its live copy valid before the container's placeholder
+  is judged, so on `erasure/erased-and-live-in-keyset-actor-grant` and
+  `-consent-revocation` a referencing record lost a positive fact and the mutant stopped
+  on the assertion with no report; their pinned sets are unchanged. The catalogue
+  mutates the Python verifier only. The Rust change and the existing absent-claim guard
+  were reverse-verified by hand at the same sites; the standing coverage of the Rust
+  side is the vectors above in the Rust vector run.
+
+### For adopters
+
+The direction of each change, for an input whose context holds a record both as a
+placeholder and live (in the keyset, or also in the container, `E_ERASE_CONTRADICTION`;
+no other input changes):
+
+- **No report → a report.** Inputs on which 1.0.1 stopped ("a pass lost a positive fact")
+  now have a verdict: a record whose `kind` claim, `derived_from` input labels or
+  `labels.consent` reference was checked against the live copy is now judged against
+  the placeholder, so the claim is not checked, the propagation is unchecked
+  (`N_LABEL_PROPAGATION_UNCHECKED`) and the consent unresolved (`N_CONSENT_UNRESOLVED`).
+- **Same verdict, different report.** Where 1.0.1 reported such a reference as `found`
+  and nothing else read the target, the reference is now `erased`; a `derived_from`
+  reference of that kind adds `N_LABEL_PROPAGATION_UNCHECKED`, a `labels.consent`
+  reference `N_CONSENT_UNRESOLVED` (neither notice changes a verdict by itself).
+- **Different verdict.** A check that needs a valid target no longer finds one:
+  - a record authorised through such a grant (`actor.grant`, §5.4) loses that
+    authorisation: valid → `unverifiable` `E_GRANT_UNRESOLVED`, as when the keyset does
+    not carry the grant (pinned); an erasure whose `basis` names such a grant (§10.2)
+    loses it in the same way (not pinned);
+  - a `weave.consent.revoked` whose `revokes` names such a record: valid → `invalid`
+    `E_CONSENT_REVOKE_REF` (pinned); a grant revocation, `E_GRANT_REVOKE_REF`, by the
+    same rule (not pinned);
+  - conversely, a check that failed only against the live copy (a contradicting `kind`
+    claim, `E_REF_KIND_MISMATCH`; a label downgrade, `E_LABEL_DOWNGRADE`; a withdrawn
+    consent, `E_CONSENT_REVOKED`) is no longer made, so where 1.0.1 reported such a
+    failure instead of stopping, the record is judged without it. This happens when the
+    erased record is a `weave.key.revoked` carried by the keyset: a contradicting `kind`
+    claim, invalid `E_REF_KIND_MISMATCH` → valid
+    (`erasure/erased-and-live-in-keyset-rung-claim-weave-erased`), and an `actor.grant`
+    naming the revocation, invalid `E_GRANT_GRANTER` → `unverifiable`
+    `E_GRANT_UNRESOLVED` (`erasure/erased-and-live-in-keyset-rung-actor-grant`); the
+    label downgrade and the withdrawn consent are not pinned on such an input.
+  None of the 959 main vectors of 1.0.1 and none of the 202 frozen vectors flips: both
+  verifiers pass all of them with unchanged expectations.
+- Both verifier packages are version **1.0.2**, and `verifier.version` in the reports is
+  `1.0.2`; a dependency or a test that pins `1.0.1` must move. The example report in
+  specification §14.6 still shows `1.0.0`, as the specification text does not change.
+- The main corpus grows from 959 to 974 cases (erasure 47 → 62); a test that pins a count
+  of main vectors must be updated.
+
 ## v1.0.1: kind claims on references (§6.3) and kind names without a dot (§7.1) — 2026-12-09
 
 Decisions 2026-12-09 #13 and #20 (revision FIX1). A fix of both reference verifiers. The

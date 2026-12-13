@@ -2935,7 +2935,12 @@ def _build_s5_catalogue() -> None:
               _KL + "keyset-window-kept-against-narrower-container-window",
               # S6 (HW-LADDER I): the three-valued ladder vectors this mutation also turns red.
               _KL + "ladder-revocation-target-possible-revocation"),
-             exact_pinned=True),
+             # v1.0.2 (HW-V102-FIX1): the keyset settled apart is held fixed in the joint
+             # world, so its live copy of a record the container erases is valid before the
+             # placeholder is judged there; a reference read positively moves from found to
+             # erased and the referencing record loses a positive fact. The mutant breaks
+             # monotonicity: guards off, so the vectors decide it, not the assertion.
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("s5-manifest-keys-from-keyset-alone", "container.py", "s5.manifest-keys",
              "S5/X1: the manifest signature keys come from the keyset judged on its own "
              "(the Python reading before the fix)",
@@ -3008,7 +3013,10 @@ def _build_s5_fix1_catalogue() -> None:
              _s5_keyset_apart("revocations"),
              (_KL + "receipt-rescues-keyset-owner-cosignature",
               _C + "receipt-rescues-keyset-manifest-material"),
-             exact_pinned=True),
+             # v1.0.2 (HW-V102-FIX1): as s5-keyset-without-world-revocations, the keyset
+             # held fixed from its own world breaks monotonicity on a record erased in the
+             # container and live in the keyset; guards off.
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("s5fix1-keyset-rungs-judged-apart", "verifier.py", "s5fix1.joint-world-rungs",
              "S5-FIX1/X: a keyset revocation is judged in the world of the keyset alone, so "
              "a key that only the set declares cannot sign it (the Python reading before the "
@@ -3833,8 +3841,14 @@ def _build_v101_catalogue() -> None:
              "    if resolution.state == ERASED:  # ablation: erased claims checked\n"
              "        target_kind = \"weave.erased\"\n",
              ("erasure/consent-data-subject-kind-claim-to-erased",
+              "erasure/erased-and-live-in-keyset-claim-original-kind",
+              "erasure/erased-and-live-in-keyset-claim-other-kind",
+              "erasure/erased-not-in-keyset-claim-other-kind",
               "erasure/ref-kind-claim-to-erased-original-kind",
-              "erasure/ref-kind-claim-to-erased-other-kind"),
+              "erasure/ref-kind-claim-to-erased-other-kind",
+              # v1.0.2: the live record also in the container (E_ERASE_CONTRADICTION);
+              # the reference resolves to erased and claims weave.grant.
+              "erasure/contradiction-ref-claim-other-kind"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
     )
 
@@ -3869,7 +3883,11 @@ def _build_v101_fix1_catalogue() -> None:
              "        raise WeaveError(\"E_REF_KIND_MISMATCH\", \"ablation: erased consent\")\n",
              ("erasure/consent-to-erased-consent-signed-source",
               "erasure/consent-to-erased-consent-with-revocation",
-              "erasure/consent-to-erased-note-unsigned-source"),
+              "erasure/consent-to-erased-note-unsigned-source",
+              # v1.0.2: labels.consent erased in the container and live in the keyset
+              # resolves to erased as well (Q34).
+              "erasure/erased-and-live-in-keyset-consent-claim-other-kind",
+              "erasure/erased-and-live-in-keyset-consent-withdrawn"),
              exact_pinned=True, together=_S5F3_GUARDS_OFF),
         _lit("v101f-consent-erased-falls-through", "labels.py", "v101f.consent-erased",
              "v1.0.1 FIX1 (A): no early return for a labels.consent reference resolved "
@@ -3950,6 +3968,63 @@ def _build_v101_fix1_catalogue() -> None:
     )
 
 
+def _build_v102_catalogue() -> None:
+    """v1.0.2 (decisions 2026-12-12 #16 and 2026-12-13 #1).
+
+    The absent-claim guard of the v1.0.1 FIX1 attestation check (B): a placeholder
+    whose attestation reference carries no ``kind`` member makes no claim, so there is
+    nothing to contradict (§6.1, §6.3). Pinned exactly by its own control vector.
+
+    The resolution order of decision 2026-12-13 #1 (Q34): a reference whose target is
+    erased in the container and live in the keyset resolves to ``erased`` (the
+    ``weave.erased`` purpose, §10.1, §10.6). Restoring the 1.0.1 order (a valid live
+    copy first) trips the §5.3 monotonicity assertion on most of its vectors, so the
+    assertions are off for the mutant and the vectors decide it. Pinned exactly by the
+    ``erased-and-live-in-keyset-*`` vectors (the two ``-rung-*`` ones among them: a
+    rung's keyset copy is valid before the placeholder is judged, so 1.0.1 reported a
+    verdict there instead of stopping) and by ``contradiction-ref-claim-other-kind``
+    (the live record in the container as well). The controls without the keyset copy
+    are not affected by the order; ``erased-not-in-keyset-claim-other-kind`` is pinned
+    by ``v101-erased-kind-claim-checked``.
+
+    The Rust verifier is not mutated by this catalogue; each of its changes was
+    reverse-verified by hand at the same site, and its standing coverage is the same
+    vectors in the Rust vector run.
+    """
+    _add(
+        _lit("v102-attestation-absent-claim-checked", "container.py", "v101f.attestation-claim",
+             "v1.0.2: an absent kind claim on a placeholder's attestation is reported as "
+             "E_REF_KIND_MISMATCH (the absent-claim guard removed)",
+             "        if claim is not None and claim != kinds.KIND_ERASURE:\n",
+             "        if claim != kinds.KIND_ERASURE:  # ablation: absent claim checked\n",
+             ("erasure/attestation-kind-claim-absent",),
+             exact_pinned=True),
+        _lit("v102-resolve-live-copy-first", "refs.py", "v102.erased-before-found",
+             "v1.0.2: a valid live copy of a record is tried before its erased "
+             "placeholder (the 1.0.1 order), so a reference whose target the keyset "
+             "carries resolves to found",
+             "    for candidate in placeholder_exact:\n"
+             "        if candidate.verdict == _TARGET_ERASED:\n"
+             "            return Resolution(ERASED, candidate)\n"
+             "    for candidate in live_exact:\n"
+             "        if candidate.verdict == _TARGET_VALID:\n"
+             "            return Resolution(FOUND, candidate)\n",
+             "    for candidate in live_exact:  # ablation: live copy first\n"
+             "        if candidate.verdict == _TARGET_VALID:\n"
+             "            return Resolution(FOUND, candidate)\n"
+             "    for candidate in placeholder_exact:\n"
+             "        if candidate.verdict == _TARGET_ERASED:\n"
+             "            return Resolution(ERASED, candidate)\n",
+             tuple("erasure/erased-and-live-in-keyset-" + name for name in (
+                 "actor-grant", "claim-original-kind", "claim-other-kind",
+                 "claim-weave-erased", "consent-claim-other-kind", "consent-revocation",
+                 "consent-withdrawn", "no-claim", "propagation-unchecked",
+                 "rung-actor-grant", "rung-claim-weave-erased"))
+             + ("erasure/contradiction-ref-claim-other-kind",),
+             exact_pinned=True, together=_S5F3_GUARDS_OFF),
+    )
+
+
 _build_s2_catalogue()
 _build_s3_catalogue()
 _build_s3_fix1_catalogue()
@@ -3962,6 +4037,7 @@ _build_s5_fix4_catalogue()
 _build_s6_catalogue()
 _build_v101_catalogue()
 _build_v101_fix1_catalogue()
+_build_v102_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner
