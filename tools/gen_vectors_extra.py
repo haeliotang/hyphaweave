@@ -23395,6 +23395,201 @@ declare(
 
 declare(
     "erasure",
+    "erased-not-in-keyset-actor-grant",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED",),
+    build=lambda case_dir: _v102_actor_grant_files(with_original=False),
+    args=_V102_ARGS,
+    records=(
+        {"id": "v102-erased-grant", "verdict": "erased", "errors": []},
+        {"id": "v102-grant-erasure", "verdict": "valid", "errors": []},
+        {"id": "v102-agent-note", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+    ),
+    notes=_V102_OVERLAP
+    + " (§10.1; §5.4; error-codes.md E_GRANT_UNRESOLVED: a record's cited authorisation "
+    "that 'cannot be resolved or checked in the verification context: absent, or present "
+    "but not valid for a reason other than an invalid verdict'): control for "
+    "erasure/erased-and-live-in-keyset-actor-grant with the erased grant absent from the "
+    "keyset. The actor.grant reference matches only the placeholder and resolves to "
+    "erased, which is no valid grant and no invalid verdict: E_GRANT_UNRESOLVED, the note "
+    "unverifiable. The same verdict as when the keyset carries the grant live. Unchanged "
+    "since v1.0.1.",
+)
+
+
+# A target that is itself a rung of the §9.5 ladder: a weave.key.revoked record,
+# held fixed in each computation, so that in the first pass of a later world the
+# reference can still meet the valid keyset copy before the placeholder is judged.
+
+
+def _v102_rung() -> dict[str, Any]:
+    """The erased record: a weave.key.revoked of human-2 (retired, effective T2,
+    recorded T3) signed by human-1, valid in the keyset (§9.3)."""
+    return recordlib.key_revocation(
+        "human-2",
+        reason="retired",
+        effective_at=recordlib.T2,
+        recorded_at=recordlib.T3,
+        record_id="v102-erased-rung",
+        signer_name="human-1",
+    )
+
+
+def _v102_rung_ref(rung: dict[str, Any], claim: str) -> dict[str, Any]:
+    return recordlib.make_ref(rung["origin"]["instance"], rung["id"], digest_of(rung), kind=claim)
+
+
+def _v102_rung_claim_files() -> dict[str, bytes]:
+    """A note, signed by human-1, whose refs[] entry (supersedes) names the erased
+    key revocation and claims weave.erased; the keyset carries the revocation."""
+    rung = _v102_rung()
+    source = recordlib.signed(
+        note(
+            "v102-source",
+            refs=[{"rel": "supersedes", "ref": _v102_rung_ref(rung, "weave.erased")}],
+        ),
+        "human-1",
+    )
+    return _v102_overlap_files(
+        rung, source, keyset_extra=(rung,), erasure_id="v102-rung-erasure"
+    )
+
+
+def _v102_rung_actor_grant_files() -> dict[str, bytes]:
+    """An agent-1 note whose actor.grant names the erased key revocation, claiming
+    weave.grant; the keyset carries the revocation."""
+    rung = _v102_rung()
+    agent_note = recordlib.signed(
+        note(
+            "v102-agent-note",
+            key_name="agent-1",
+            actor_value=recordlib.agent_actor(grant=_v102_rung_ref(rung, "weave.grant")),
+        ),
+        "agent-1",
+    )
+    return _v102_overlap_files(
+        rung, agent_note, keyset_extra=(rung,), erasure_id="v102-rung-erasure"
+    )
+
+
+_V102_RUNG_RECORDS = (
+    {"id": "v102-erased-rung", "verdict": "erased", "errors": []},
+    {"id": "v102-rung-erasure", "verdict": "valid", "errors": []},
+)
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-rung-claim-weave-erased",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: _v102_rung_claim_files(),
+    args=_V102_ARGS,
+    records=_V102_RUNG_RECORDS + _V102_ERASED_SOURCE,
+    limitations=_V101_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose: 'every reference to the erased record resolves to the "
+    "state erased instead of missing or found'; §10.1; §10.6; §6.3 exception, Q32; "
+    "§9.5): as erasure/erased-and-live-in-keyset-claim-weave-erased with the erased "
+    "record a weave.key.revoked (human-2 retired, signed by human-1), which the keyset "
+    "carries valid. The reference resolves to erased, so the claim weave.erased is not "
+    "checked: the note and the container are valid. A key revocation is a rung of the "
+    "§9.5 ladder and is held fixed in each computation, so the keyset copy is already "
+    "valid when the placeholder is judged: verifier 1.0.1 did not stop on this input, "
+    "it resolved the reference to the live keyset revocation (found) and judged the "
+    "note invalid E_REF_KIND_MISMATCH (weave.erased against weave.key.revoked). This is "
+    "a change of verdict: invalid to valid.",
+)
+
+declare(
+    "erasure",
+    "erased-and-live-in-keyset-rung-actor-grant",
+    "container",
+    "container",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED",),
+    build=lambda case_dir: _v102_rung_actor_grant_files(),
+    args=_V102_ARGS,
+    records=_V102_RUNG_RECORDS
+    + (
+        {"id": "v102-agent-note", "verdict": "unverifiable", "errors": ["E_GRANT_UNRESOLVED"]},
+    ),
+    notes=_V102_OVERLAP
+    + " (weave.erased Purpose; §10.1; §10.6; §5.4; §6.3 exception, Q32; error-codes.md "
+    "E_GRANT_UNRESOLVED): an agent-1 note whose actor.grant names, with the claim "
+    "weave.grant, a weave.key.revoked that the container erases and the keyset carries "
+    "valid (a rung of the §9.5 ladder, held fixed in each computation). The reference "
+    "resolves to erased, which is no valid grant and no invalid verdict, and its claim "
+    "is not checked: E_GRANT_UNRESOLVED, the note unverifiable, as for "
+    "erasure/erased-not-in-keyset-actor-grant. A positive read (§5.3 step 5) takes no "
+    "positive fact from a key revocation in any state, so a reference that passes from "
+    "found to erased within a computation removes only a failure. This is a change of "
+    "verdict: verifier 1.0.1 resolved the reference to the live keyset revocation "
+    "(found), which is no authorising weave.grant, and judged the note invalid "
+    "E_GRANT_GRANTER.",
+)
+
+
+# A container that holds the erased record live next to its placeholder breaks
+# §10.3 rule 3 (E_ERASE_CONTRADICTION); its records are still judged one by one.
+
+
+def _v102_contradiction_claim_files() -> dict[str, bytes]:
+    """The erased note live in the container next to its placeholder, and a note
+    whose refs[] entry names it with the claim weave.grant."""
+    original = _v102_original_note()
+    attestation = erasure_record(original, record_id="v102-erasure")
+    placeholder = erased_placeholder(original, attestation)
+    source = recordlib.signed(
+        note(
+            "v102-source",
+            refs=[
+                {
+                    "rel": "supersedes",
+                    "ref": recordlib.make_ref(
+                        original["origin"]["instance"],
+                        original["id"],
+                        digest_of(original),
+                        kind="weave.grant",
+                    ),
+                }
+            ],
+        ),
+        "human-1",
+    )
+    return container([original, placeholder, attestation, source])
+
+
+declare(
+    "erasure",
+    "contradiction-ref-claim-other-kind",
+    "container",
+    "container",
+    "invalid",
+    errors=("E_ERASE_CONTRADICTION",),
+    build=lambda case_dir: _v102_contradiction_claim_files(),
+    args=ERASURE_ARGS,
+    expected_container={"errors": ["E_ERASE_CONTRADICTION"]},
+    records=({"id": "v102-erasure", "verdict": "valid", "errors": []},) + _V102_ERASED_SOURCE,
+    limitations=_V101_LIMITATIONS,
+    notes=_V102_OVERLAP
+    + " (§10.3 rule 3; weave.erased Purpose; §10.1; §10.4 item 2; §6.3 exception, Q32): "
+    "the container holds the note v102-erased-note live, its weave.erased placeholder "
+    "and the erasure record, so it is invalid E_ERASE_CONTRADICTION; it also holds a "
+    "note, signed by human-1, whose refs[] entry names the erased note with the claim "
+    "weave.grant. The specification has no sentence for a reference into a container "
+    "that breaks rule 3; this vector pins current behaviour, which reads the erasure "
+    "text without exception: the reference matches the placeholder, resolves to erased "
+    "and its claim is not checked, so that note is valid (the live copy and the "
+    "placeholder share one id in the report and neither is pinned here). On this input "
+    "verifier 1.0.1 produced no report (Rust panic, Python assertion, 'a pass lost a "
+    "positive fact').",
+)
+
+declare(
+    "erasure",
     "ref-kind-claim-weave-erased",
     "container",
     "container",
