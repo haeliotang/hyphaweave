@@ -79,7 +79,15 @@ expectation of the 959 main vectors of 1.0.1 or of the 202 frozen vectors change
   also pins
   `erasure/erased-and-live-in-keyset-claim-original-kind`, `-claim-other-kind` and
   `erasure/erased-not-in-keyset-claim-other-kind` (claims other than `weave.erased` on
-  an `erased` reference). The catalogue mutates the Python verifier only. Both
+  an `erased` reference). `v101f-consent-erased-kind-checked` now also pins
+  `erasure/erased-and-live-in-keyset-consent-claim-other-kind` and `-consent-withdrawn`
+  (a `labels.consent` reference resolved to `erased`). `s5-keyset-without-world-revocations`
+  and `s5fix1-keyset-judged-apart` now run with the fixed-point guards off: the keyset
+  judged apart and held fixed has its live copy valid before the container's placeholder
+  is judged, so on `erasure/erased-and-live-in-keyset-actor-grant` and
+  `-consent-revocation` a referencing record lost a positive fact and the mutant stopped
+  on the assertion with no report; their pinned sets are unchanged. The catalogue
+  mutates the Python verifier only. Both
   Rust changes were reverse-verified by hand at the same sites; the standing coverage of
   the Rust side is the vectors above in the Rust vector run.
 
