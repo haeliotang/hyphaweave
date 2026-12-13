@@ -54,7 +54,7 @@ Read this before using anything in this repository:
   ladder and the remaining H1 families (decision 2026-11-28 #5), and the V1 round for
   version 1.0 (decision 2026-12-06 #1), and v1.0.1 (decisions 2026-12-09 #13 and #20),
   and v1.0.2 (decisions 2026-12-12 #16 and 2026-12-13 #1):
-  each passes all 970 main vectors and the 202 frozen regression vectors, and their
+  each passes all 974 main vectors and the 202 frozen regression vectors, and their
   reports are byte-identical on every case (the gate-3 allow list is empty). Passing the
   same vectors is necessary but not sufficient evidence that the format is implementable
   from the text alone.

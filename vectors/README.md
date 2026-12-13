@@ -61,14 +61,14 @@ and the v1.0.1 verifier fix with its revision FIX1 and the v1.0.2 verifier fix, 
 | `stage` | 19 |
 | `actor` | 35 |
 | `labels` | 43 |
-| `erasure` | 58 |
+| `erasure` | 62 |
 | `grant` | 76 |
 | `key-lifecycle` | 208 |
 | `container` | 224 |
 | `integrity-levels` | 199 |
-| **total** | **970** |
+| **total** | **974** |
 
-Verdict distribution: `valid` 201, `erased` 1, `invalid` 658, `unverifiable` 110.
+Verdict distribution: `valid` 202, `erased` 1, `invalid` 659, `unverifiable` 112.
 All record-target positive cases carry a real signature by their `actor.key`
 except the documented exceptions in
 [`GATE-3-EXCEPTIONS.md`](GATE-3-EXCEPTIONS.md); container-target positives are
