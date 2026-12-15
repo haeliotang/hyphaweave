@@ -5,6 +5,12 @@
 
 All notable changes to this repository are recorded here, newest first.
 
+## Unreleased
+
+### Security
+
+- Lockfile only (`verifiers/rust/Cargo.lock`): `ecdsa` 0.17.0 -> 0.17.1 (RUSTSEC-2026-0675, P-521 prehash nonce reuse) and `serde` / `serde_core` / `serde_derive` 1.0.229 (yanked) -> 1.0.230. No source change.
+
 ## v1.0.2: references to a record both erased and live in the keyset (§10.1, Q34), and the absent attestation claim — 2026-12-13
 
 Decisions 2026-12-12 #16 and 2026-12-13 #1. A fix of both reference verifiers. The
