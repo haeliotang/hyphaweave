@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The same with a pin at the recovery.",
+  "exit_code": 0,
+  "id": "identity/recovery-suite-prohibited-pinned",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

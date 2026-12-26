@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "recovery-precedence"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery that supersedes the pinned event is not followed silently.",
+  "exit_code": 1,
+  "id": "identity/recovery-against-pin",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

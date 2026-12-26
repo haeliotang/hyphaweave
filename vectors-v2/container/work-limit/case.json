@@ -1,0 +1,13 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": null,
+  "description": "2,223 records with nine SLH-DSA signers each: 200,071 units of work. The signature values are zero; a verifier refuses the container before it checks any signature.",
+  "exit_code": 1,
+  "heavy": true,
+  "id": "container/work-limit",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

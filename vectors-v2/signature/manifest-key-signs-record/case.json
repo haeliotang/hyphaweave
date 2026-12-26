@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "cross-protocol-replay"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "A manifest key signs a record: a key has one purpose.",
+  "exit_code": 1,
+  "id": "signature/manifest-key-signs-record",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

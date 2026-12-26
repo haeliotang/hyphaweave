@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The manifest has whitespace.",
+  "exit_code": 1,
+  "id": "container/manifest-not-canonical",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

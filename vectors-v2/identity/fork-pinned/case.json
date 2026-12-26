@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "fork"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The operator pins the owner's branch.",
+  "exit_code": 0,
+  "id": "identity/fork-pinned",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

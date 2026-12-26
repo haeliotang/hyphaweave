@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "ML-DSA-65 is used with the empty context instead of the label.",
+  "exit_code": 1,
+  "id": "signature/ml-dsa-empty-context",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

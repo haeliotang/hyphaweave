@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The declared cutoff has not come yet; the report shows it.",
+  "exit_code": 0,
+  "id": "identity/key-cutoff-future",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

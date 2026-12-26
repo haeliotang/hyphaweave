@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "json",
+  "context": "context",
+  "description": "One final LF is allowed; it changes the file digest, not the record digest.",
+  "exit_code": 0,
+  "id": "json/trailing-lf",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

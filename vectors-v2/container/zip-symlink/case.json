@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "An entry that is a symbolic link.",
+  "exit_code": 1,
+  "id": "container/zip-symlink",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -338,7 +338,11 @@ class _CentralDirectory:
 
 
 def _parse_central_directory(
-    handle: BinaryIO, end_record: _EndRecord, *, keep: int | None = None
+    handle: BinaryIO,
+    end_record: _EndRecord,
+    *,
+    keep: int | None = None,
+    count_readable: bool = False,
 ) -> _CentralDirectory:
     """Phase 2: frame every central-directory record (W7).
 
@@ -386,7 +390,7 @@ def _parse_central_directory(
         )
         name = _decode_name(raw_name, flags)
         is_directory = raw_name.endswith(b"/")
-        if not is_directory and not _is_readable_entry(name):
+        if not is_directory and (count_readable or not _is_readable_entry(name)):
             declared_total += uncompressed_size
         parsed += 1
         if keep is None or len(entries) <= keep:
@@ -605,6 +609,7 @@ def parse_zip(
     *,
     max_entries: int | None = None,
     max_declared_total: int | None = None,
+    count_readable: bool = False,
 ) -> ZipArchive:
     """Parse and structure-validate an archive read from ``handle`` (§11.9, W7).
 
@@ -621,6 +626,9 @@ def parse_zip(
        headers versus the central directory, and byte coverage.
 
     Phases 1, 2 and 4 raise :class:`ZipStructureError` (``E_CONTAINER_ZIP``).
+
+    ``count_readable`` includes ``readable/`` in the declared total; version 2
+    has no such exemption (weave-record-2 §8.2).
     """
     handle.seek(0, 2)
     size = handle.tell()
@@ -633,7 +641,9 @@ def parse_zip(
         raise ZipStructureError("central directory extends past the end of the file")
     _check_prefix(handle, size, eocd_offset, end_record)
     # Phase 2: central-directory framing.
-    directory = _parse_central_directory(handle, end_record, keep=max_entries)
+    directory = _parse_central_directory(
+        handle, end_record, keep=max_entries, count_readable=count_readable
+    )
     # Phase 3: the §13 limits, before every remaining structural rule (V7/W7).
     if max_entries is not None and directory.count > max_entries:
         raise ZipLimitError("zip entry count exceeds MAX_CONTAINER_ENTRIES")

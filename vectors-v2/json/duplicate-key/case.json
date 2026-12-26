@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "json",
+  "context": "context",
+  "description": "A member name twice in the body.",
+  "exit_code": 1,
+  "id": "json/duplicate-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

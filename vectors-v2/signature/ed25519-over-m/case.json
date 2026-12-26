@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "The Ed25519 component signs M instead of M'.",
+  "exit_code": 1,
+  "id": "signature/ed25519-over-m",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

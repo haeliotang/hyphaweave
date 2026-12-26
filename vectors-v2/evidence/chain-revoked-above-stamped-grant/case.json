@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The delegated grant has evidence from before the revocation of its parent, the new record under it has none: the whole chain is tested for the record.",
+  "exit_code": 1,
+  "id": "evidence/chain-revoked-above-stamped-grant",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

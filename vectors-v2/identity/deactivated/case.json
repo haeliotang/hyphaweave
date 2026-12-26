@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "After a deactivation the last keys need evidence before their cutoffs.",
+  "exit_code": 1,
+  "id": "identity/deactivated",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

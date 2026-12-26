@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A record whose signer has no anchor: the log in the context gives no trust.",
+  "exit_code": 1,
+  "id": "identity/record-untrusted",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

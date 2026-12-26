@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "An accepted record without signers.",
+  "exit_code": 1,
+  "id": "signature/no-signers",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

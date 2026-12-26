@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stolen-control-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A stolen control key tries to replace the recovery commitment.",
+  "exit_code": 1,
+  "id": "identity/rotation-changes-recovery",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

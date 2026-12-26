@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "labels",
+  "context": "context",
+  "description": "A derived record is less sensitive than its source.",
+  "exit_code": 1,
+  "id": "labels/downgrade",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

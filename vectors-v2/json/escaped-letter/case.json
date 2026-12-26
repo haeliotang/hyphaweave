@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "json",
+  "context": "context",
+  "description": "A letter written as an escape.",
+  "exit_code": 1,
+  "id": "json/escaped-letter",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

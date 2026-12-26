@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "fork"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A record of the branch that the pin excludes.",
+  "exit_code": 1,
+  "id": "identity/fork-pinned-thief-record",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "A record under a delegated grant that is not within its parent.",
+  "exit_code": 1,
+  "id": "grant/delegated-under-invalid",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

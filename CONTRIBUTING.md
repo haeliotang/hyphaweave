@@ -62,6 +62,12 @@ hyphaweave-verify vectors vectors
 python tools/check_frozen.py
 hyphaweave-verify vectors vectors/frozen/v1.0
 python tools/check_schemas.py
+python tools/crypto_inventory.py --check
+python tools/check_secrets.py --self-test
+python tools/check_secrets.py
+python tools/v2/check_kat.py
+python tools/v2/gen_vectors.py --check
+python tools/v2/run_conformance.py --verifier hyphaweave-verify
 python tools/check_external.py
 python tools/anti_verification.py
 python tools/byte_flip_gate.py

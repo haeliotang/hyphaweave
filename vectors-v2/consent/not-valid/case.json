@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "consent",
+  "context": "context",
+  "description": "The cited consent has a bad signature.",
+  "exit_code": 1,
+  "id": "consent/not-valid",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

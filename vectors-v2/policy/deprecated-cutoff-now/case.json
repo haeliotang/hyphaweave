@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "At the cutoff itself evidence is needed.",
+  "exit_code": 1,
+  "id": "policy/deprecated-cutoff-now",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

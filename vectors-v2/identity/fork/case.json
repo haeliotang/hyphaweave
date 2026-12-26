@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "fork",
+    "stolen-control-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "Two rotations of one state: a stolen control key races the owner.",
+  "exit_code": 1,
+  "id": "identity/fork",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

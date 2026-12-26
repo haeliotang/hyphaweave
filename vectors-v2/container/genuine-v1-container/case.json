@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "A genuine version 1 container given to version 2 verification: refused, version 1 is not tried.",
+  "exit_code": 1,
+  "id": "container/genuine-v1-container",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

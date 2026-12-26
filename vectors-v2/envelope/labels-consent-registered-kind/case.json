@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "A registered kind cites a consent.",
+  "exit_code": 1,
+  "id": "envelope/labels-consent-registered-kind",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

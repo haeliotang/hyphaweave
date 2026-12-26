@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "fork",
+    "reused-recovery-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The operator pins the right recovery.",
+  "exit_code": 0,
+  "id": "identity/two-recoveries-pinned",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "An agent erases on behalf of the origin: not another party.",
+  "exit_code": 0,
+  "id": "erasure/agent-for-origin",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "erased"
+}

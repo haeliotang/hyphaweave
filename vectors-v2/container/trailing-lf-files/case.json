@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The manifest and the attestation file end with one LF.",
+  "exit_code": 0,
+  "id": "container/trailing-lf-files",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

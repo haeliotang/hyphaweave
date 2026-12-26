@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A sha384 receipt of the new container does not renew the carried one.",
+  "exit_code": 1,
+  "id": "evidence/carried-not-renewed-by-sha384",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

@@ -26,6 +26,7 @@ from . import verifier
 from .errors import CheckSkipper, UsageError, WeaveError
 from .report import LIMITATION_OFFLINE_CONTEXT, record_verdict
 from .timestamps import load_trust_anchor_file
+from .v2 import selected as v2_selected
 from .verifier import MAX_RECORD_BYTES
 
 PROGRAM = "hyphaweave-verify"
@@ -83,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point; returns the process exit code."""
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if v2_selected(arguments):
+        # weave-record-2 §1.2: only the operator selects version 2, by --policy.
+        from .v2 import cli as v2_cli
+
+        return v2_cli.main(arguments)
     parser = build_parser()
     try:
         namespace = parser.parse_args(arguments)

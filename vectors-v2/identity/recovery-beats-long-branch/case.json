@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "stolen-control-key",
+    "recovery-precedence"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "It wins whatever the length of the thief's branch.",
+  "exit_code": 0,
+  "id": "identity/recovery-beats-long-branch",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

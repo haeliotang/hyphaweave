@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "Somebody else attests the erasure.",
+  "exit_code": 0,
+  "id": "erasure/other-party",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "erased"
+}

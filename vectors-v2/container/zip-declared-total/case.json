@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The declared sizes are above 1 GiB; this is tested before the structure of the entries.",
+  "exit_code": 1,
+  "id": "container/zip-declared-total",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

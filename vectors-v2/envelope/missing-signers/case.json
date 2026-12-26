@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "envelope",
+  "context": "context",
+  "description": "signers is removed (stripping).",
+  "exit_code": 1,
+  "id": "envelope/missing-signers",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

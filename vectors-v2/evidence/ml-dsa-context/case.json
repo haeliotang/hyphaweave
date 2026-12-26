@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The ML-DSA-65 receipt is signed with a context.",
+  "exit_code": 1,
+  "id": "evidence/ml-dsa-context",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "labels",
+  "context": "context",
+  "description": "The source is not in the context.",
+  "exit_code": 0,
+  "id": "labels/unchecked",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

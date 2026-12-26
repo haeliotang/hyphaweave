@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The owner recovers with the committed key; the composite control key does not sign.",
+  "exit_code": 0,
+  "id": "identity/recovery",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

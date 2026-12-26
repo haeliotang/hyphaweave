@@ -1,0 +1,21 @@
+{
+  "policy": "hyphaweave-repository-crypto-policy",
+  "version": 1,
+  "date": "2026-12-26",
+  "note": "Rules for algorithms used by code in this repository. It is not the operator's trust policy (weave-policy/1), which every operator supplies.",
+  "default": "prohibited",
+  "algorithms": [
+    {"id": "id-MLDSA65-Ed25519-SHA512", "state": "approved", "purposes": ["v2-signature"], "standard": "RFC 10073", "quantum": "lattice"},
+    {"id": "SLH-DSA-SHA2-192s", "state": "approved", "purposes": ["v2-recovery", "v2-fallback-signature"], "standard": "FIPS 205", "quantum": "hash-based"},
+    {"id": "ML-DSA-65", "state": "approved", "purposes": ["composite-component", "v2-timestamp-authority"], "standard": "FIPS 204, RFC 9882", "quantum": "lattice"},
+    {"id": "SHA-384", "state": "approved", "purposes": ["v2-digest", "v2-key-id", "timestamp"], "standard": "FIPS 180-4", "quantum": "adequate"},
+    {"id": "SHA-512", "state": "approved", "purposes": ["composite-prehash", "ed25519-internal", "timestamp"], "standard": "FIPS 180-4", "quantum": "adequate"},
+    {"id": "Ed25519", "state": "legacy", "purposes": ["v1-verification", "composite-component"], "standard": "RFC 8032", "quantum": "broken-by-crqc"},
+    {"id": "SHA-256", "state": "legacy", "purposes": ["v1-verification", "timestamp", "slh-dsa-internal", "file-manifest"], "standard": "FIPS 180-4", "quantum": "adequate"},
+    {"id": "RSA-PKCS1-v1_5", "state": "external", "purposes": ["timestamp-authority-verification"], "standard": "RFC 8017", "quantum": "broken-by-crqc"},
+    {"id": "ECDSA-P256", "state": "external", "purposes": ["timestamp-authority-verification"], "standard": "FIPS 186-5", "quantum": "broken-by-crqc"},
+    {"id": "ECDSA-P384", "state": "external", "purposes": ["timestamp-authority-verification"], "standard": "FIPS 186-5", "quantum": "broken-by-crqc"},
+    {"id": "SHA-1", "state": "prohibited", "purposes": [], "standard": "", "quantum": "classically-broken"},
+    {"id": "MD5", "state": "prohibited", "purposes": [], "standard": "", "quantum": "classically-broken"}
+  ]
+}

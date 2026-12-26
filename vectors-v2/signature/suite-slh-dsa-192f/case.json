@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "A signer names the unregistered suite slhdsa-sha2-192f: refused, never ignored.",
+  "exit_code": 1,
+  "id": "signature/suite-slh-dsa-192f",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

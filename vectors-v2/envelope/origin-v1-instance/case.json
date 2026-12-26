@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "origin.instance is a version 1 key id.",
+  "exit_code": 1,
+  "id": "envelope/origin-v1-instance",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

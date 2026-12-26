@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "envelope",
+  "context": "context",
+  "description": "A genuine version 1 record given to version 2 verification.",
+  "exit_code": 1,
+  "id": "envelope/genuine-v1-record",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

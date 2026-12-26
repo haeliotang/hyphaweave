@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "A signature by a key that is not a signer is added.",
+  "exit_code": 1,
+  "id": "signature/signature-added",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

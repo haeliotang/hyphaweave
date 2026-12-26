@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": null,
+  "description": "An inception with SLH-DSA ordinary keys.",
+  "exit_code": 1,
+  "id": "identity/inception-slh-dsa",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

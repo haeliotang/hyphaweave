@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "R has y >= p.",
+  "exit_code": 1,
+  "id": "signature/ed25519-r-non-canonical",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

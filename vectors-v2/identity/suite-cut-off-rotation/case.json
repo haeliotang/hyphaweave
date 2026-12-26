@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "After the suite cutoff an unsettled rotation is not accepted.",
+  "exit_code": 1,
+  "id": "identity/suite-cut-off-rotation",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

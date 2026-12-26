@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "usage",
+  "context": "context",
+  "description": "Two anchors for one identity. Exit code 2, no report.",
+  "exit_code": 2,
+  "id": "usage/policy-anchor-twice",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": null
+}

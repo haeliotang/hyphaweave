@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "Digits below a millisecond of genTime are cut off.",
+  "exit_code": 0,
+  "id": "evidence/fraction",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

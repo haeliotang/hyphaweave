@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "usage",
+  "context": "context",
+  "description": "The policy gives no state for one suite. Exit code 2, no report.",
+  "exit_code": 2,
+  "id": "usage/policy-suite-missing",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": null
+}

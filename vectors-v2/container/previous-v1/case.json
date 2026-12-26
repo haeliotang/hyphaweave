@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-predecessor"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "The previous container is a genuine version 1 one.",
+  "exit_code": 0,
+  "id": "container/previous-v1",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

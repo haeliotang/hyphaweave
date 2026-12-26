@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": null,
+  "description": "The container carries the identity log; --context is not needed.",
+  "exit_code": 0,
+  "id": "container/with-log",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

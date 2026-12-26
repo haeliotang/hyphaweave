@@ -411,6 +411,16 @@ fn has_dos_directory_attribute(record: &CentralRecord) -> bool {
 /// `E_CONTAINER_ZIP` for a phase 1, 2 or 4 failure and `E_CONTAINER_SIZE` for
 /// a phase 3 (§13) failure.
 pub fn open(bytes: &[u8]) -> Result<ZipArchive<'_>, Code> {
+    open_counting(bytes, false)
+}
+
+/// [`open`] with a choice whether the declared sizes of `readable/**` entries
+/// count towards the phase 3 total. Version 1 leaves them out; version 2 has no
+/// `readable/` directory and counts every file.
+///
+/// # Errors
+/// As [`open`].
+pub fn open_counting(bytes: &[u8], count_readable: bool) -> Result<ZipArchive<'_>, Code> {
     // Phase 1.
     let end = locate_end(bytes)?;
     // Phase 2.
@@ -421,7 +431,9 @@ pub fn open(bytes: &[u8]) -> Result<ZipArchive<'_>, Code> {
     }
     let declared_total = records
         .iter()
-        .filter(|record| !is_readable(&record.name) && !is_directory_record(record))
+        .filter(|record| {
+            (count_readable || !is_readable(&record.name)) && !is_directory_record(record)
+        })
         .fold(0u64, |total, record| {
             total.saturating_add(record.uncompressed_size)
         });

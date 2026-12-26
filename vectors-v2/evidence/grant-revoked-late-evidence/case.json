@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The receipt is later than the revocation (revocation bypass).",
+  "exit_code": 1,
+  "id": "evidence/grant-revoked-late-evidence",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

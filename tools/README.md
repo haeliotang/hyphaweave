@@ -38,6 +38,9 @@ nuisance.
 | `check_spec_examples.py` | vectors-core | Gate: extracts the fenced JSON examples from `spec/` and validates them against the schemas / the verifier. |
 | `check_external.py` | vectors-extra | Gate 4: cross-checks WR-CJ/Ed25519 against the official RFC 8785, RFC 8032 and Wycheproof data under `vectors/external/`. This is the only gate tool that may import the verifier. |
 | `check_schemas.py` | schemas-writer | JSON Schema self-check gate over the vectors. |
+| `crypto_inventory.py` | security | Writes `security/crypto-inventory.json`, a CycloneDX 1.6 bill of the cryptography used under `verifiers/` and `tools/`; `--check` is the gate (see below). |
+| `check_secrets.py` | security | Fails on private key material outside `security/public-test-keys.json`; `--self-test` runs its positive controls. |
+| `v2/run_conformance.py` | security | Runs one verifier command, or two against each other, over `vectors-v2/`: exit codes and exact report octets. |
 | `anti_verification.py` | QA | Gate 3: true source-level ablation of verifier checks over the whole vector suite. |
 | `byte_flip_gate.py` | QA | Gate 3(a): flips every input byte of every positive case; documented exemptions live in `vectors/GATE-3-EXCEPTIONS.md` (for `.tsr` receipts only four named DER fields, by byte range; S1-FIX4 W8). |
 | `crash_fuzz.py` | QA | Gate 3(c): deterministic crash fuzzing over six input classes (fixed CI seed, `--seed` for any other deterministic batch), plus a replay of the committed 154-input regression corpus under `tools/crash_corpus/`. A non-{0,1,2} exit code or a `Traceback` on stderr is a gate failure. |
@@ -48,6 +51,23 @@ three together with other work can saturate a developer machine; when they run
 alongside the other gates (or alongside anything else), pass **`--jobs 2`** to
 each. CI runs them one after another on its own runner.
 | `check_frozen.py` | QA | Gate 7: validates the frozen set's `SHA256SUMS` file set and count and its `Status: FROZEN` header. |
+
+## Security gates (`crypto_inventory.py`, `check_secrets.py`)
+
+`crypto_inventory.py` works with closed lists: an algorithm, purpose, package, import, lock file
+or programming language it does not know is a failure. `security/crypto-policy.json` decides what is
+approved for which purpose. After a reviewed change of cryptographic code or of a lock file:
+
+- give a new code location its purpose in `PURPOSE_RULES`;
+- declare a hash that is chosen by a computed name in `COMPUTED`, after reading which names can occur;
+- run `python tools/crypto_inventory.py` and commit the new inventory.
+
+`EXCEPTIONS` lists the uses outside the policy with their reason and exact number. They are printed on
+every run and marked in the inventory. An exception never covers version 2 verifier code.
+
+`check_secrets.py` accepts a private key only when `security/public-test-keys.json` lists the file with
+its SHA-256. `--suggest` prints entries for new findings; the reason must be written by a person who has
+checked that the key is public test material.
 
 ## Crash fuzz gate (`crash_fuzz.py`, `crash_corpus/`)
 

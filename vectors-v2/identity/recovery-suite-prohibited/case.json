@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "SLH-DSA is prohibited and the recovery is not pinned.",
+  "exit_code": 1,
+  "id": "identity/recovery-suite-prohibited",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

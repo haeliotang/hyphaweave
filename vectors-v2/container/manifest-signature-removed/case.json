@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "The manifest signature is removed.",
+  "exit_code": 1,
+  "id": "container/manifest-signature-removed",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "key-compromise with a history_cutoff ends all earlier keys.",
+  "exit_code": 1,
+  "id": "identity/history-cutoff-compromise",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

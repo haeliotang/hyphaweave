@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A receipt of a carried set is missing.",
+  "exit_code": 1,
+  "id": "evidence/carried-receipt-missing",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

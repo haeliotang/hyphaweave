@@ -186,7 +186,7 @@ fn class_limit(class: &PathClass) -> u64 {
 
 /// True when a path is a safe container-relative path: no absolute prefix, no
 /// `.`/`..`/empty segments, no NUL bytes, no backslash.
-fn is_safe_relative_path(path: &str) -> bool {
+pub(crate) fn is_safe_relative_path(path: &str) -> bool {
     if path.is_empty() || path.starts_with('/') || path.contains('\0') || path.contains('\\') {
         return false;
     }

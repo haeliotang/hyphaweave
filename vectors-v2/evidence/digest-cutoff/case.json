@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": null,
+  "description": "After the digest cutoff a container without a sha512 receipt.",
+  "exit_code": 1,
+  "id": "evidence/digest-cutoff",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

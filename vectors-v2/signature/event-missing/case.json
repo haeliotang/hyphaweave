@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": null,
+  "description": "The identity event that the signer cites is not in the context.",
+  "exit_code": 1,
+  "id": "signature/event-missing",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

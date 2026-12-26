@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "fork",
+    "reused-recovery-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The recovery key was used twice in one epoch.",
+  "exit_code": 1,
+  "id": "identity/two-recoveries",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

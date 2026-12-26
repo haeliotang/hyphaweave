@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "reference",
+  "context": "context",
+  "description": "One reference of each state: v1, found, unverifiable (target not valid), erased, unverifiable (other digest), missing.",
+  "exit_code": 0,
+  "id": "reference/states",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "usage",
+  "context": "context",
+  "description": "A member name twice in the policy. Exit code 2, no report.",
+  "exit_code": 2,
+  "id": "usage/policy-duplicate-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": null
+}

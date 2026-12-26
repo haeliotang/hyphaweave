@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "consent",
+  "context": "context",
+  "description": "The consent itself.",
+  "exit_code": 0,
+  "id": "consent/granted",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

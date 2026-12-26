@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "An identity event whose signer entry cites an event.",
+  "exit_code": 1,
+  "id": "envelope/identity-signer-with-event",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

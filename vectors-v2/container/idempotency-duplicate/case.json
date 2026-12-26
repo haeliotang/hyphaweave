@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Two records with one origin and one idempotency key.",
+  "exit_code": 0,
+  "id": "container/idempotency-duplicate",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

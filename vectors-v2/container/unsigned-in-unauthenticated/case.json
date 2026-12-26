@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The manifest signature is bad: the unsigned record is not authenticated.",
+  "exit_code": 1,
+  "id": "container/unsigned-in-unauthenticated",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

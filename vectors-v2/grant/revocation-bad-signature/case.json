@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "A revocation in the granter's name with a bad signature: no effect, but a notice.",
+  "exit_code": 0,
+  "id": "grant/revocation-bad-signature",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

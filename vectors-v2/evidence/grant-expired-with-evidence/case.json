@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The agent's record existed before its grant expired.",
+  "exit_code": 0,
+  "id": "evidence/grant-expired-with-evidence",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

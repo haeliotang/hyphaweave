@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "An explicit zero in the accuracy (checked last).",
+  "exit_code": 1,
+  "id": "evidence/accuracy-zero-millis",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

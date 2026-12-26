@@ -1,0 +1,8171 @@
+{
+ "cases": [
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A canonical signed record of a project kind.",
+   "exit_code": 0,
+   "id": "json/canonical",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "One final LF is allowed; it changes the file digest, not the record digest.",
+   "exit_code": 0,
+   "id": "json/trailing-lf",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Member names are sorted by UTF-16 code units, not by UTF-8 octets.",
+   "exit_code": 0,
+   "id": "json/unicode-order",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Nesting depth 32 is the limit.",
+   "exit_code": 0,
+   "id": "json/depth-32",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_SIZE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Nesting depth 33.",
+   "exit_code": 1,
+   "id": "json/depth-33",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_SIZE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record file of 1,048,577 octets: no digest of it is reported.",
+   "exit_code": 1,
+   "id": "json/size-over-limit",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_INVALID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An octet that is not UTF-8.",
+   "exit_code": 1,
+   "id": "json/invalid-utf8",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_INVALID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A trailing comma.",
+   "exit_code": 1,
+   "id": "json/syntax-error",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_DUPLICATE_KEY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A member name twice in the body.",
+   "exit_code": 1,
+   "id": "json/duplicate-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_NUMBER_NOT_INTEGER",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A number with a fraction.",
+   "exit_code": 1,
+   "id": "json/fraction",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_NUMBER_NOT_INTEGER",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A number with an exponent.",
+   "exit_code": 1,
+   "id": "json/exponent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_NUMBER_RANGE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The integer 2^53.",
+   "exit_code": 1,
+   "id": "json/integer-range",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_LONE_SURROGATE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An escaped unpaired surrogate.",
+   "exit_code": 1,
+   "id": "json/lone-surrogate",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_NOT_CANONICAL",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The number -0.",
+   "exit_code": 1,
+   "id": "json/minus-zero",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_NOT_CANONICAL",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Insignificant whitespace.",
+   "exit_code": 1,
+   "id": "json/whitespace",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_NOT_CANONICAL",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A letter written as an escape.",
+   "exit_code": 1,
+   "id": "json/escaped-letter",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_INVALID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A byte order mark before the record.",
+   "exit_code": 1,
+   "id": "json/byte-order-mark",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_INVALID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The top-level value is an array.",
+   "exit_code": 1,
+   "id": "json/top-level-array",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "json",
+   "codes": [
+    "E_JSON_NOT_CANONICAL",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Two final LF octets.",
+   "exit_code": 1,
+   "id": "json/two-trailing-lf",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_FORMAT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The version 1 format value is refused, never tried (no downgrade).",
+   "exit_code": 1,
+   "id": "envelope/format-v1",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_FORMAT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A genuine version 1 record given to version 2 verification.",
+   "exit_code": 1,
+   "id": "envelope/genuine-v1-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_FORMAT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The format is tested before a missing member.",
+   "exit_code": 1,
+   "id": "envelope/format-before-others",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_MISSING_FIELD",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "signers is removed (stripping).",
+   "exit_code": 1,
+   "id": "envelope/missing-signers",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_MISSING_FIELD",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A missing member is reported before an unknown one.",
+   "exit_code": 1,
+   "id": "envelope/missing-before-unknown",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_UNKNOWN_FIELD",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An unlisted top-level member.",
+   "exit_code": 1,
+   "id": "envelope/unknown-member",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_UNKNOWN_FIELD",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An unknown member is reported before a malformed one.",
+   "exit_code": 1,
+   "id": "envelope/unknown-before-grammar",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_KIND_SYNTAX",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A kind name without a dot.",
+   "exit_code": 1,
+   "id": "envelope/kind-syntax",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_KIND_SYNTAX",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A grammar matches the whole string, a final LF included.",
+   "exit_code": 1,
+   "id": "envelope/kind-newline",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_ORIGIN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "origin.instance is a version 1 key id.",
+   "exit_code": 1,
+   "id": "envelope/origin-v1-instance",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_ID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The id starts with a space.",
+   "exit_code": 1,
+   "id": "envelope/id-leading-space",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_STAGE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A stage outside the vocabulary.",
+   "exit_code": 1,
+   "id": "envelope/stage-unknown",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_STAGE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A registered kind must be accepted.",
+   "exit_code": 1,
+   "id": "envelope/stage-registered-kind",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_ACTOR",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An unknown actor type.",
+   "exit_code": 1,
+   "id": "envelope/actor-type",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_ACTOR",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An agent-only member for a human.",
+   "exit_code": 1,
+   "id": "envelope/actor-human-with-model",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_ACTOR",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An agent without a grant.",
+   "exit_code": 1,
+   "id": "envelope/actor-agent-incomplete",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_TIME",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "2027-02-29 does not exist.",
+   "exit_code": 1,
+   "id": "envelope/recorded-at-calendar",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_TIME",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "occurred_at has no milliseconds.",
+   "exit_code": 1,
+   "id": "envelope/occurred-at-no-millis",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_REFS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An unknown relation.",
+   "exit_code": 1,
+   "id": "envelope/refs-unknown-rel",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_REFS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A version 1 digest with a version 2 origin.",
+   "exit_code": 1,
+   "id": "envelope/refs-mixed-form",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_REFS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The same reference twice.",
+   "exit_code": 1,
+   "id": "envelope/refs-duplicate",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_REFS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A digest algorithm that the format does not have.",
+   "exit_code": 1,
+   "id": "envelope/refs-other-digest",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_REFS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A hint with a character outside ASCII.",
+   "exit_code": 1,
+   "id": "envelope/refs-hint-not-ascii",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_REFS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "refs in an identity event.",
+   "exit_code": 1,
+   "id": "envelope/refs-in-identity",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_LABELS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An unknown sensitivity.",
+   "exit_code": 1,
+   "id": "envelope/labels-sensitivity",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_LABELS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Licence nesting of 17.",
+   "exit_code": 1,
+   "id": "envelope/labels-licence",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_LABELS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A no-break space between licence tokens.",
+   "exit_code": 1,
+   "id": "envelope/labels-licence-space",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_LABELS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "labels in an identity event.",
+   "exit_code": 1,
+   "id": "envelope/labels-in-identity",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_LABELS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A registered kind cites a consent.",
+   "exit_code": 1,
+   "id": "envelope/labels-consent-registered-kind",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SALT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A personal record without a salt.",
+   "exit_code": 1,
+   "id": "envelope/salt-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SALT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A salt of 16 octets as in version 1.",
+   "exit_code": 1,
+   "id": "envelope/salt-v1-length",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_BODY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The body is a string.",
+   "exit_code": 1,
+   "id": "envelope/body-not-object",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An ordinary signer without an event.",
+   "exit_code": 1,
+   "id": "envelope/signers-event-null",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "No signer is the actor.",
+   "exit_code": 1,
+   "id": "envelope/signers-not-actor",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A key id truncated to 128 bits.",
+   "exit_code": 1,
+   "id": "envelope/signers-truncated-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "One identity signs with two keys.",
+   "exit_code": 1,
+   "id": "envelope/signers-identity-twice",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The signers are not sorted by key.",
+   "exit_code": 1,
+   "id": "envelope/signers-unsorted",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Five signers.",
+   "exit_code": 1,
+   "id": "envelope/signers-five",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An identity event whose signer entry cites an event.",
+   "exit_code": 1,
+   "id": "envelope/identity-signer-with-event",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature entry with an alg member as in version 1.",
+   "exit_code": 1,
+   "id": "envelope/sigs-with-alg",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "envelope",
+   "codes": [
+    "E_ENV_SIGS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "sigs is an object.",
+   "exit_code": 1,
+   "id": "envelope/sigs-not-array",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "One bit of the ML-DSA-65 component is changed; Ed25519 alone is not enough.",
+   "exit_code": 1,
+   "id": "signature/ml-dsa-flipped",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The last octet of the ML-DSA-65 hint is changed.",
+   "exit_code": 1,
+   "id": "signature/ml-dsa-hint-flipped",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "One bit of the Ed25519 component is changed; ML-DSA-65 alone is not enough.",
+   "exit_code": 1,
+   "id": "signature/ed25519-flipped",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Both components are wrong: the ML-DSA-65 check comes first.",
+   "exit_code": 1,
+   "id": "signature/both-flipped",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_VALUE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Only the ML-DSA-65 component is left.",
+   "exit_code": 1,
+   "id": "signature/stripped-to-ml-dsa",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_VALUE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Only the Ed25519 component is left.",
+   "exit_code": 1,
+   "id": "signature/stripped-to-ed25519",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The ML-DSA-65 component is replaced by zeros (stripping inside the value).",
+   "exit_code": 1,
+   "id": "signature/ml-dsa-zeroed",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping",
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The Ed25519 component is replaced by zeros.",
+   "exit_code": 1,
+   "id": "signature/ed25519-zeroed",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Two good components that sign different records.",
+   "exit_code": 1,
+   "id": "signature/mixed-components",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_VALUE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The base64url value has padding.",
+   "exit_code": 1,
+   "id": "signature/value-padded",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_VALUE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The unused bits of the last character are not zero.",
+   "exit_code": 1,
+   "id": "signature/value-trailing-bits",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_VALUE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The signature value is empty.",
+   "exit_code": 1,
+   "id": "signature/value-empty",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The composite is signed with a non-empty RFC 10073 context.",
+   "exit_code": 1,
+   "id": "signature/rfc-context",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "ML-DSA-65 is used with the empty context instead of the label.",
+   "exit_code": 1,
+   "id": "signature/ml-dsa-empty-context",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Both components sign M directly, without the composite construction.",
+   "exit_code": 1,
+   "id": "signature/components-over-m",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The Ed25519 component signs M instead of M'.",
+   "exit_code": 1,
+   "id": "signature/ed25519-over-m",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature made for a manifest. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-purpose-manifest",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature made for an identity event. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-purpose-event",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature that names another identity. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-other-identity",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature that names another key state. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-other-state",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature that names no key state. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-event-dash",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature of another record. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-other-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature whose message names another key. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-other-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature whose message names the other suite. Everything else is right.",
+   "exit_code": 1,
+   "id": "signature/replay-other-suite",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The components sign the version 1 record message.",
+   "exit_code": 1,
+   "id": "signature/replay-v1-message",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "S + L: the malleable form of a good Ed25519 component.",
+   "exit_code": 1,
+   "id": "signature/ed25519-s-plus-l",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "R is the neutral element; the bare equation holds.",
+   "exit_code": 1,
+   "id": "signature/ed25519-r-identity",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "R has y >= p.",
+   "exit_code": 1,
+   "id": "signature/ed25519-r-non-canonical",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_REQUIRED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An accepted record without signers.",
+   "exit_code": 1,
+   "id": "signature/no-signers",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The signatures are removed, the signers stay.",
+   "exit_code": 1,
+   "id": "signature/signatures-removed",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "One of two signatures is removed.",
+   "exit_code": 1,
+   "id": "signature/cosigner-removed",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature by a key that is not a signer is added.",
+   "exit_code": 1,
+   "id": "signature/signature-added",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Two signatures are in the wrong order.",
+   "exit_code": 1,
+   "id": "signature/signatures-swapped",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The same signature twice.",
+   "exit_code": 1,
+   "id": "signature/signature-doubled",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SUITE_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signer names the unregistered suite ed25519: refused, never ignored.",
+   "exit_code": 1,
+   "id": "signature/suite-ed25519",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SUITE_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signer names the unregistered suite ml-dsa-65: refused, never ignored.",
+   "exit_code": 1,
+   "id": "signature/suite-ml-dsa-65",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SUITE_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signer names the unregistered suite none: refused, never ignored.",
+   "exit_code": 1,
+   "id": "signature/suite-none",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SUITE_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signer names the unregistered suite slhdsa-sha2-192f: refused, never ignored.",
+   "exit_code": 1,
+   "id": "signature/suite-slh-dsa-192f",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIG_VALUE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The key id claims the SLH-DSA suite for a composite signature.",
+   "exit_code": 1,
+   "id": "signature/suite-swapped",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SUITE_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A good signature does not excuse a second signer of an unknown suite.",
+   "exit_code": 1,
+   "id": "signature/unknown-suite-beside-good",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Two people sign one record.",
+   "exit_code": 0,
+   "id": "signature/two-signers",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "One good signature is not enough.",
+   "exit_code": 1,
+   "id": "signature/one-of-two-bad",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_KEY_UNKNOWN",
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "One signer has a bad signature, the event of the other is missing: the invalid outcome is reported.",
+   "exit_code": 1,
+   "id": "signature/invalid-before-unverifiable",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_KEY_UNKNOWN",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The event of the second signer is not in the context.",
+   "exit_code": 1,
+   "id": "signature/cosigner-unknown",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_KEY_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "The identity event that the signer cites is not in the context.",
+   "exit_code": 1,
+   "id": "signature/event-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIGNER_KEY",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A control key signs a record: a key has one purpose.",
+   "exit_code": 1,
+   "id": "signature/control-key-signs-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "signature",
+   "codes": [
+    "E_SIGNER_KEY",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A manifest key signs a record: a key has one purpose.",
+   "exit_code": 1,
+   "id": "signature/manifest-key-signs-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIGNER_KEY",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The cited event belongs to another identity.",
+   "exit_code": 1,
+   "id": "signature/event-of-other-identity",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIGNER_KEY",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The cited digest is that of an ordinary record.",
+   "exit_code": 1,
+   "id": "signature/event-is-no-event",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_SIG_ABSENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "A proposed record without signers is not authenticated on its own.",
+   "exit_code": 1,
+   "id": "signature/unsigned-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_ACTOR_CLASS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The actor type is not the class of the identity.",
+   "exit_code": 1,
+   "id": "signature/class-mismatch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_ACTOR_CLASS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "People do not sign automated records.",
+   "exit_code": 1,
+   "id": "signature/human-cosigns-program",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_ACTOR_CLASS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A program does not sign for a person.",
+   "exit_code": 1,
+   "id": "signature/program-cosigns-human",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "A program signs its own record.",
+   "exit_code": 0,
+   "id": "signature/program-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "signature",
+   "codes": [
+    "E_KIND_UNREGISTERED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A weave. kind that the specification does not register.",
+   "exit_code": 1,
+   "id": "signature/kind-unregistered",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "A deprecated suite without a cutoff still counts, with a notice.",
+   "exit_code": 0,
+   "id": "policy/deprecated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "The cutoff has not come yet.",
+   "exit_code": 0,
+   "id": "policy/deprecated-cutoff-future",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "At the cutoff itself evidence is needed.",
+   "exit_code": 1,
+   "id": "policy/deprecated-cutoff-now",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "policy",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "After the cutoff a signature without evidence does not count.",
+   "exit_code": 1,
+   "id": "policy/deprecated-cutoff-past",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "backdating"
+   ],
+   "category": "policy",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A claimed time before the cutoff changes nothing (backdating).",
+   "exit_code": 1,
+   "id": "policy/deprecated-backdated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "policy",
+   "codes": [
+    "E_SUITE_PROHIBITED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A prohibited suite never counts.",
+   "exit_code": 1,
+   "id": "policy/prohibited",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature that does not verify is invalid in every state of its suite.",
+   "exit_code": 1,
+   "id": "policy/prohibited-bad-signature",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "E_DIGEST_CUTOFF",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "A record target after the digest cutoff (without --context, which would be a usage error).",
+   "exit_code": 1,
+   "id": "policy/digest-cutoff-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The digest cutoff has not come yet.",
+   "exit_code": 0,
+   "id": "policy/digest-cutoff-future",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "E_KEY_EXPIRED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "valid_until of the key has passed and there is no evidence.",
+   "exit_code": 1,
+   "id": "policy/key-expired",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "policy",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The same record before valid_until.",
+   "exit_code": 0,
+   "id": "policy/key-not-yet-expired",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "An anchored inception event.",
+   "exit_code": 0,
+   "id": "identity/inception",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "The same event without an anchor or a grant.",
+   "exit_code": 1,
+   "id": "identity/untrusted",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record whose signer has no anchor: the log in the context gives no trust.",
+   "exit_code": 1,
+   "id": "identity/record-untrusted",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_LOG",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Another log that uses the same identity id: only the anchored one counts.",
+   "exit_code": 1,
+   "id": "identity/other-log-same-id",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_LOG",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The anchored inception event is not in the context.",
+   "exit_code": 1,
+   "id": "identity/root-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The control key authorises a rotation.",
+   "exit_code": 0,
+   "id": "identity/rotation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A rotation that replaces the control key; the old and the new key sign.",
+   "exit_code": 0,
+   "id": "identity/rotation-of-control",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A key that was rotated out still counts, with a notice.",
+   "exit_code": 0,
+   "id": "identity/retired-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The head is pinned: the freshness limitation is not reported.",
+   "exit_code": 0,
+   "id": "identity/pinned-head",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Events after the pin are accepted.",
+   "exit_code": 0,
+   "id": "identity/pin-behind-head",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KIND_BODY_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "Bodies of registered kinds are closed.",
+   "exit_code": 1,
+   "id": "identity/body-extra-member",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KIND_BODY_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "seq is above 1023.",
+   "exit_code": 1,
+   "id": "identity/body-seq-1024",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_SUITE_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "A key of an unregistered suite in the key state.",
+   "exit_code": 1,
+   "id": "identity/body-unknown-suite",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_ID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "A public key that does not give its key id.",
+   "exit_code": 1,
+   "id": "identity/public-key-mismatch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_ID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "A public key of the wrong length.",
+   "exit_code": 1,
+   "id": "identity/public-key-length",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "Two control keys.",
+   "exit_code": 1,
+   "id": "identity/two-control-keys",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "An inception with SLH-DSA ordinary keys.",
+   "exit_code": 1,
+   "id": "identity/inception-slh-dsa",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "valid_until on the control key.",
+   "exit_code": 1,
+   "id": "identity/control-key-expires",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "origin.instance is not the identity.",
+   "exit_code": 1,
+   "id": "identity/origin-not-identity",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "The recovery commitment names a composite key.",
+   "exit_code": 1,
+   "id": "identity/recovery-composite",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "algorithm-failure with composite keys.",
+   "exit_code": 1,
+   "id": "identity/algorithm-failure-composite",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "algorithm-failure without history_cutoff.",
+   "exit_code": 1,
+   "id": "identity/algorithm-failure-no-history",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "seq skips a number.",
+   "exit_code": 1,
+   "id": "identity/sequence-gap",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stolen-control-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A stolen control key tries to replace the recovery commitment.",
+   "exit_code": 1,
+   "id": "identity/rotation-changes-recovery",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A rotation claims a new epoch.",
+   "exit_code": 1,
+   "id": "identity/rotation-changes-epoch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A rotation changes the suite of the keys.",
+   "exit_code": 1,
+   "id": "identity/rotation-to-other-suite",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A retired key is listed again.",
+   "exit_code": 1,
+   "id": "identity/rotation-reuses-old-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record key becomes a manifest key.",
+   "exit_code": 1,
+   "id": "identity/key-changes-purpose",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A cutoff for a key that no ancestor lists.",
+   "exit_code": 1,
+   "id": "identity/cutoff-of-unknown-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "reused-recovery-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A second recovery commits to a recovery key that was used before.",
+   "exit_code": 1,
+   "id": "identity/recovery-reuses-commitment",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "reused-recovery-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A recovery commits to the recovery key that signs it.",
+   "exit_code": 1,
+   "id": "identity/recovery-commits-to-used-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A recovery with a recovery key that was not committed to.",
+   "exit_code": 1,
+   "id": "identity/recovery-wrong-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A planned recovery may not leave the composite suite.",
+   "exit_code": 1,
+   "id": "identity/recovery-to-slh-dsa-planned",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A deactivation without a cutoff for a last key.",
+   "exit_code": 1,
+   "id": "identity/deactivation-without-cutoff",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A recovery after a deactivation.",
+   "exit_code": 1,
+   "id": "identity/event-after-deactivation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The class changes from human to organization.",
+   "exit_code": 1,
+   "id": "identity/class-changes",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_AUTH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The new key does not sign.",
+   "exit_code": 1,
+   "id": "identity/rotation-without-possession",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_AUTH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record key tries to rotate.",
+   "exit_code": 1,
+   "id": "identity/rotation-by-record-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_AUTH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Only the new key signs.",
+   "exit_code": 1,
+   "id": "identity/rotation-by-new-key-only",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_AUTH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signer that is not required.",
+   "exit_code": 1,
+   "id": "identity/rotation-extra-signer",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stolen-control-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_AUTH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The stolen control key signs instead of the recovery key.",
+   "exit_code": 1,
+   "id": "identity/recovery-by-control-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_LOG",
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The control signature of a rotation does not verify.",
+   "exit_code": 1,
+   "id": "identity/event-signature-bad",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_LOG",
+    "E_SIG_SLHDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The SLH-DSA signature of a recovery is changed.",
+   "exit_code": 1,
+   "id": "identity/recovery-signature-bad",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_LOG",
+    "E_SIG_SLHDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "SLH-DSA is used with the empty context.",
+   "exit_code": 1,
+   "id": "identity/recovery-empty-context",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "E_SIG_ED25519",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "The Ed25519 component of a key is the neutral element; the bare equation holds.",
+   "exit_code": 1,
+   "id": "identity/ed25519-key-small-order",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "E_SIG_ED25519",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "The Ed25519 component of a key is a point of mixed order; the bare equation holds.",
+   "exit_code": 1,
+   "id": "identity/ed25519-key-mixed-order",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_LOG",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The predecessor of an event is not in the context.",
+   "exit_code": 1,
+   "id": "identity/predecessor-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "pin-rollback"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_PIN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The context has only an old copy of the log (pin rollback).",
+   "exit_code": 1,
+   "id": "identity/rollback-below-pin",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "fork",
+    "stolen-control-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_FORK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Two rotations of one state: a stolen control key races the owner.",
+   "exit_code": 1,
+   "id": "identity/fork",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "fork"
+   ],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_CONFLICT",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The operator pins the owner's branch.",
+   "exit_code": 0,
+   "id": "identity/fork-pinned",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "fork"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUPERSEDED",
+    "L_IDENTITY_CONFLICT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record of the branch that the pin excludes.",
+   "exit_code": 1,
+   "id": "identity/fork-pinned-thief-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The owner recovers with the committed key; the composite control key does not sign.",
+   "exit_code": 0,
+   "id": "identity/recovery",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "stolen-control-key",
+    "recovery-precedence"
+   ],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A recovery wins over the rotation of a stolen control key.",
+   "exit_code": 0,
+   "id": "identity/recovery-beats-rotation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "stolen-control-key",
+    "recovery-precedence"
+   ],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "It wins whatever the length of the thief's branch.",
+   "exit_code": 0,
+   "id": "identity/recovery-beats-long-branch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "stolen-control-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUPERSEDED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record of the thief's branch after the recovery.",
+   "exit_code": 1,
+   "id": "identity/thief-record-after-recovery",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "recovery-precedence"
+   ],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "N_EVENT_SUPERSEDED"
+   ],
+   "context": "context",
+   "description": "The superseded event is what it claims to be: valid with a notice.",
+   "exit_code": 0,
+   "id": "identity/superseded-event",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "stolen-control-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The old control key signs a second rotation after the recovery: no effect.",
+   "exit_code": 0,
+   "id": "identity/rotation-in-closed-epoch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "recovery-precedence"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_FORK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A recovery that supersedes the pinned event is not followed silently.",
+   "exit_code": 1,
+   "id": "identity/recovery-against-pin",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "fork",
+    "reused-recovery-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_FORK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The recovery key was used twice in one epoch.",
+   "exit_code": 1,
+   "id": "identity/two-recoveries",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "fork",
+    "reused-recovery-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_CONFLICT",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The operator pins the right recovery.",
+   "exit_code": 0,
+   "id": "identity/two-recoveries-pinned",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "reused-recovery-key"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_FORK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The used recovery key of a closed epoch signs a second recovery (reuse).",
+   "exit_code": 1,
+   "id": "identity/recovery-key-reused-later",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A verifier that is shown only the thief's recovery and has no pin accepts it (section 13.2).",
+   "exit_code": 0,
+   "id": "identity/stolen-recovery-alone",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A planned recovery replaces the recovery key; old signatures still count.",
+   "exit_code": 0,
+   "id": "identity/recovery-planned",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A damaged copy of an event beside the good one: the good one is used.",
+   "exit_code": 0,
+   "id": "identity/damaged-copy",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_LOG",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Only the damaged copy is there.",
+   "exit_code": 1,
+   "id": "identity/only-damaged-copy",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The target is judged on its own file although the context has a good copy.",
+   "exit_code": 1,
+   "id": "identity/damaged-target",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_POLICY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "After the suite cutoff an unsettled rotation is not accepted.",
+   "exit_code": 1,
+   "id": "identity/suite-cut-off-rotation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A pin settles the log; the record itself still needs evidence.",
+   "exit_code": 1,
+   "id": "identity/suite-cut-off-rotation-pinned",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "algorithm-failure: the identity continues with SLH-DSA keys while the composite suite is prohibited.",
+   "exit_code": 0,
+   "id": "identity/fallback-epoch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The recovery event itself while the composite suite is prohibited.",
+   "exit_code": 0,
+   "id": "identity/fallback-event",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY"
+   ],
+   "context": "context",
+   "description": "A composite key from before the failure needs evidence before history_cutoff, also where the suite is approved.",
+   "exit_code": 1,
+   "id": "identity/fallback-history",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "recovery-precedence"
+   ],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Forged composite rotations are superseded by the recovery.",
+   "exit_code": 0,
+   "id": "identity/forged-rotation-after-failure",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A planned recovery inside a fallback epoch keeps SLH-DSA keys.",
+   "exit_code": 0,
+   "id": "identity/fallback-again",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The owner returns to composite keys.",
+   "exit_code": 0,
+   "id": "identity/fallback-left",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_POLICY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "SLH-DSA is prohibited and the recovery is not pinned.",
+   "exit_code": 1,
+   "id": "identity/recovery-suite-prohibited",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The same with a pin at the recovery.",
+   "exit_code": 0,
+   "id": "identity/recovery-suite-prohibited-pinned",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "The authorising signature of the recovery is of a deprecated suite.",
+   "exit_code": 0,
+   "id": "identity/recovery-suite-deprecated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Proofs of possession do not give the suite notice.",
+   "exit_code": 0,
+   "id": "identity/possession-suite-deprecated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY"
+   ],
+   "context": "context",
+   "description": "A record key was declared compromised; a record without evidence does not count.",
+   "exit_code": 1,
+   "id": "identity/key-compromised",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "backdating"
+   ],
+   "category": "identity",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY"
+   ],
+   "context": "context",
+   "description": "The thief backdates the record: claims never decide.",
+   "exit_code": 1,
+   "id": "identity/key-compromised-backdated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The declared cutoff has not come yet; the report shows it.",
+   "exit_code": 0,
+   "id": "identity/key-cutoff-future",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY"
+   ],
+   "context": "context",
+   "description": "Two cutoffs for one key: the earliest one decides.",
+   "exit_code": 1,
+   "id": "identity/earliest-cutoff",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A cutoff on a superseded branch has no effect (section 5.5).",
+   "exit_code": 0,
+   "id": "identity/cutoff-undone-by-recovery",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY"
+   ],
+   "context": "context",
+   "description": "key-compromise with a history_cutoff ends all earlier keys.",
+   "exit_code": 1,
+   "id": "identity/history-cutoff-compromise",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY"
+   ],
+   "context": "context",
+   "description": "After a deactivation the last keys need evidence before their cutoffs.",
+   "exit_code": 1,
+   "id": "identity/deactivated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The deactivation event itself.",
+   "exit_code": 0,
+   "id": "identity/deactivated-event",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "An agent acts under a grant; the grant introduces its log.",
+   "exit_code": 0,
+   "id": "grant/agent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "The agent also has an anchor.",
+   "exit_code": 0,
+   "id": "grant/agent-anchored",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grant itself.",
+   "exit_code": 0,
+   "id": "grant/grant-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An event of the agent's log is trusted through the grant in the context.",
+   "exit_code": 0,
+   "id": "grant/agent-event-introduced",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A grant that is not valid introduces nothing.",
+   "exit_code": 1,
+   "id": "grant/agent-event-invalid-grant",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_DEP_MISSING",
+    "E_IDENTITY_UNTRUSTED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grant is not in the context.",
+   "exit_code": 1,
+   "id": "grant/grant-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_DEP_NOT_VALID",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The granter has no anchor.",
+   "exit_code": 1,
+   "id": "grant/grant-untrusted",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_DEP_NOT_VALID",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A grant with a bad signature.",
+   "exit_code": 1,
+   "id": "grant/grant-forged",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_DEP_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The reference to the grant names another id.",
+   "exit_code": 1,
+   "id": "grant/grant-other-id",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_DEP_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The cited record is a revocation, not a grant.",
+   "exit_code": 1,
+   "id": "grant/grant-is-revocation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_ISSUER",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A program issues a grant.",
+   "exit_code": 1,
+   "id": "grant/issuer-program",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_GRANTEE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grant names another grantee.",
+   "exit_code": 1,
+   "id": "grant/grantee-other",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_GRANTEE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grant names another inception than the anchor of the grantee.",
+   "exit_code": 1,
+   "id": "grant/grantee-other-inception",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_SCOPE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The kind is not granted.",
+   "exit_code": 1,
+   "id": "grant/scope-kind",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_SCOPE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The action of the stage is not granted.",
+   "exit_code": 1,
+   "id": "grant/scope-action",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_PRINCIPAL",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "on_behalf_of is not the granter of the root grant.",
+   "exit_code": 1,
+   "id": "grant/principal",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_ACTOR_CLASS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A person signs an agent's record as well.",
+   "exit_code": 1,
+   "id": "grant/human-cosigns-agent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_ACTOR_CLASS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grantee is a program that acts as an agent.",
+   "exit_code": 1,
+   "id": "grant/agent-class",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_KEY_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The agent's log is not in the context.",
+   "exit_code": 1,
+   "id": "grant/agent-event-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "An agent acts under a delegated grant.",
+   "exit_code": 0,
+   "id": "grant/delegated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_PRINCIPAL",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "on_behalf_of names the delegating agent instead of the root granter.",
+   "exit_code": 1,
+   "id": "grant/delegated-principal",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXCEEDS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The child has the depth of its parent.",
+   "exit_code": 1,
+   "id": "grant/exceeds-depth",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXCEEDS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The child grants a kind that its parent does not.",
+   "exit_code": 1,
+   "id": "grant/exceeds-kinds",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXCEEDS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The child grants an action that its parent does not.",
+   "exit_code": 1,
+   "id": "grant/exceeds-actions",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXCEEDS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The child has a wider scope.",
+   "exit_code": 1,
+   "id": "grant/exceeds-scope",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXCEEDS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The child has no end although its parent has one.",
+   "exit_code": 1,
+   "id": "grant/exceeds-no-end",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXCEEDS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The parent has depth 0.",
+   "exit_code": 1,
+   "id": "grant/exceeds-no-depth-left",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_DEP_NOT_VALID",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record under a delegated grant that is not within its parent.",
+   "exit_code": 1,
+   "id": "grant/delegated-under-invalid",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_DEP_NOT_VALID",
+    "E_IDENTITY_UNTRUSTED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The root grant was revoked: the delegated grant is not valid any more, which section 7.3 step 1 reports first.",
+   "exit_code": 1,
+   "id": "grant/delegated-root-revoked",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The delegated grant itself after the revocation of its parent.",
+   "exit_code": 1,
+   "id": "grant/delegated-grant-of-revoked-root",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The delegating agent revokes its own grant.",
+   "exit_code": 1,
+   "id": "grant/delegated-revoked-by-agent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXPIRED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grant has expired and there is no evidence.",
+   "exit_code": 1,
+   "id": "grant/expired",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "backdating"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_EXPIRED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The agent backdates its record: the claim changes nothing.",
+   "exit_code": 1,
+   "id": "grant/expired-backdated",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The granter revoked the grant.",
+   "exit_code": 1,
+   "id": "grant/revoked",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "The revocation takes effect after evaluation_time.",
+   "exit_code": 0,
+   "id": "grant/revoked-later",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The revocation itself.",
+   "exit_code": 0,
+   "id": "grant/revocation-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKER",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Another person tries to revoke.",
+   "exit_code": 1,
+   "id": "grant/revocation-by-other",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "A forged revocation by another person revokes nothing.",
+   "exit_code": 0,
+   "id": "grant/revocation-by-other-no-effect",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_DEP_MISSING",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The revoked grant is not in the context.",
+   "exit_code": 1,
+   "id": "grant/revocation-target-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_ENV_SIGNERS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A revocation with a cosigner.",
+   "exit_code": 1,
+   "id": "grant/revocation-two-signers",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKER",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An agent revokes its grant while acting under another one.",
+   "exit_code": 1,
+   "id": "grant/agent-revocation-other-grant",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_REVOCATION_IGNORED",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE",
+    "N_REVOCATION_IGNORED"
+   ],
+   "context": "context",
+   "description": "A revocation in the granter's name with a bad signature: no effect, but a notice.",
+   "exit_code": 0,
+   "id": "grant/revocation-bad-signature",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_REVOCATION_IGNORED",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE",
+    "N_REVOCATION_IGNORED"
+   ],
+   "context": "context",
+   "description": "The state that signed the revocation is not in the context.",
+   "exit_code": 0,
+   "id": "grant/revocation-log-hidden",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_REVOCATION_IGNORED",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE",
+    "N_REVOCATION_IGNORED"
+   ],
+   "context": "context",
+   "description": "The key of the revocation was declared compromised: a thief's revocation is undone.",
+   "exit_code": 0,
+   "id": "grant/revocation-by-compromised-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The key of the revocation has a retired cutoff: the revocation keeps its effect.",
+   "exit_code": 1,
+   "id": "grant/revocation-by-retired-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_REVOCATION_IGNORED",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE",
+    "N_REVOCATION_IGNORED"
+   ],
+   "context": "context",
+   "description": "A recovery supersedes the state that signed the revocation; the owner must sign it again.",
+   "exit_code": 0,
+   "id": "grant/revocation-superseded",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The owner signed the revocation again after the recovery.",
+   "exit_code": 1,
+   "id": "grant/revocation-signed-again",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The key of the revocation has expired: time does not enable the grant again.",
+   "exit_code": 1,
+   "id": "grant/revocation-by-expired-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "consent",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A record that cites a consent.",
+   "exit_code": 0,
+   "id": "consent/cited",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "consent",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The consent itself.",
+   "exit_code": 0,
+   "id": "consent/granted",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "consent",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_CONSENT_UNRESOLVED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The cited consent is not in the context.",
+   "exit_code": 0,
+   "id": "consent/unresolved",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "consent",
+   "codes": [
+    "E_DEP_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The cited record is of another kind.",
+   "exit_code": 1,
+   "id": "consent/not-a-consent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "consent",
+   "codes": [
+    "E_DEP_NOT_VALID",
+    "L_IDENTITY_FRESHNESS",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The cited consent has a bad signature.",
+   "exit_code": 1,
+   "id": "consent/not-valid",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "consent",
+   "codes": [
+    "E_CONSENT_ACTOR",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A program gives consent.",
+   "exit_code": 1,
+   "id": "consent/by-program",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "consent",
+   "codes": [
+    "E_CONSENT_VALIDITY",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "valid_from is later than valid_until.",
+   "exit_code": 1,
+   "id": "consent/window",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "E_CONSENT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The consent was withdrawn.",
+   "exit_code": 1,
+   "id": "consent/revoked",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "E_CONSENT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The consent is left out, its withdrawal is present: still withdrawn.",
+   "exit_code": 1,
+   "id": "consent/revoked-hidden-consent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The withdrawal itself.",
+   "exit_code": 0,
+   "id": "consent/revocation-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "E_CONSENT_REVOKER",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Another person withdraws the consent.",
+   "exit_code": 1,
+   "id": "consent/revoked-by-other",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "That withdrawal has no effect.",
+   "exit_code": 0,
+   "id": "consent/revoked-by-other-no-effect",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "L_REVOCATION_IGNORED",
+    "N_KIND_OPAQUE",
+    "N_REVOCATION_IGNORED"
+   ],
+   "context": "context",
+   "description": "A withdrawal with a bad signature does not count.",
+   "exit_code": 0,
+   "id": "consent/revocation-ignored",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A derived record keeps the sensitivity of its source.",
+   "exit_code": 0,
+   "id": "labels/kept",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "E_LABEL_DOWNGRADE",
+    "L_IDENTITY_FRESHNESS",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A derived record is less sensitive than its source.",
+   "exit_code": 1,
+   "id": "labels/downgrade",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "E_LABEL_DOWNGRADE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A derived record has no sensitivity.",
+   "exit_code": 1,
+   "id": "labels/downgrade-absent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "E_LABEL_DOWNGRADE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The verdict of the source does not matter.",
+   "exit_code": 1,
+   "id": "labels/downgrade-invalid-source",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The relation supersedes does not propagate labels.",
+   "exit_code": 0,
+   "id": "labels/other-relation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_LABEL_UNCHECKED",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_LABEL_UNCHECKED"
+   ],
+   "context": "context",
+   "description": "The source is not in the context.",
+   "exit_code": 0,
+   "id": "labels/unchecked",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A nested licence expression.",
+   "exit_code": 0,
+   "id": "labels/licence",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "labels",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A local-only record as a record target.",
+   "exit_code": 0,
+   "id": "labels/local-only-record",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "reference",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "One reference of each state: v1, found, unverifiable (target not valid), erased, unverifiable (other digest), missing.",
+   "exit_code": 0,
+   "id": "reference/states",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "reference",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The placeholder of the target has no attestation: the state is unverifiable.",
+   "exit_code": 0,
+   "id": "reference/erased-unproved",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "reference",
+   "codes": [
+    "E_DEP_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A target found by digest has another origin than the reference claims.",
+   "exit_code": 1,
+   "id": "reference/mismatch-origin",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "reference",
+   "codes": [
+    "E_DEP_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A target found by digest has another id than the reference claims.",
+   "exit_code": 1,
+   "id": "reference/mismatch-id",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "reference",
+   "codes": [
+    "E_DEP_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A target found by digest has another kind than the reference claims.",
+   "exit_code": 1,
+   "id": "reference/mismatch-kind",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A placeholder with its attestation.",
+   "exit_code": 0,
+   "id": "erasure/placeholder",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "erased"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_DEP_MISSING",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The attestation is not in the context.",
+   "exit_code": 1,
+   "id": "erasure/placeholder-unproved",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_DEP_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The attestation is not an erasure record.",
+   "exit_code": 1,
+   "id": "erasure/placeholder-other-kind",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_ERASE_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The attestation names another record.",
+   "exit_code": 1,
+   "id": "erasure/placeholder-mismatch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_KIND_BODY_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A placeholder is a closed object without signers.",
+   "exit_code": 1,
+   "id": "erasure/placeholder-with-signers",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "L_OFFLINE_CONTEXT",
+    "N_ERASE_OTHER_PARTY"
+   ],
+   "context": "context",
+   "description": "Somebody else attests the erasure.",
+   "exit_code": 0,
+   "id": "erasure/other-party",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "erased"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_ERASE_BASIS",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A program erases without a basis.",
+   "exit_code": 1,
+   "id": "erasure/program-without-basis",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "A program erases under a grant with the action erase.",
+   "exit_code": 0,
+   "id": "erasure/program-with-basis",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_GRANT_SCOPE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grant of a program has only accept.",
+   "exit_code": 1,
+   "id": "erasure/program-without-erase",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_GRANT_SCOPE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The grant of a program has erase but not the kind weave.erasure.",
+   "exit_code": 1,
+   "id": "erasure/program-kind-not-granted",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_GRANT_SCOPE",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An agent needs accept as well as erase.",
+   "exit_code": 1,
+   "id": "erasure/agent-without-accept",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An agent erases on behalf of the origin: not another party.",
+   "exit_code": 0,
+   "id": "erasure/agent-for-origin",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "erased"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An erased record in a container.",
+   "exit_code": 0,
+   "id": "erasure/container",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_ERASE_PLACEHOLDER",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The erasure record has no placeholder.",
+   "exit_code": 1,
+   "id": "erasure/container-no-placeholder",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_ERASE_CONTRADICTION",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The erased record is still in the container.",
+   "exit_code": 1,
+   "id": "erasure/container-original-kept",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "erasure",
+   "codes": [
+    "E_ERASE_CONTRADICTION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Two placeholders name one digest.",
+   "exit_code": 1,
+   "id": "erasure/container-two-placeholders",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A container directory.",
+   "exit_code": 0,
+   "id": "container/directory",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The same container as a zip file.",
+   "exit_code": 0,
+   "id": "container/zip",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": null,
+   "description": "The container carries the identity log; --context is not needed.",
+   "exit_code": 0,
+   "id": "container/with-log",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The manifest and the attestation file end with one LF.",
+   "exit_code": 0,
+   "id": "container/trailing-lf-files",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_CONTAINER_ONLY",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_CONTAINER_ONLY",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An unsigned proposed record is vouched for by the publisher.",
+   "exit_code": 0,
+   "id": "container/unsigned-record",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_SIG_ABSENT",
+    "E_SIG_ED25519",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The manifest signature is bad: the unsigned record is not authenticated.",
+   "exit_code": 1,
+   "id": "container/unsigned-in-unauthenticated",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_CONTAINER_ONLY",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_CONTAINER_ONLY",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A copy of the unsigned record in the context is not authenticated by it; the target's own file is.",
+   "exit_code": 0,
+   "id": "container/unsigned-only-in-context",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The publisher has no anchor.",
+   "exit_code": 1,
+   "id": "container/publisher-untrusted",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_KEY_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "The event cited by the manifest signer is missing.",
+   "exit_code": 1,
+   "id": "container/publisher-event-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A grant introduces an agent for its records, not for a manifest.",
+   "exit_code": 1,
+   "id": "container/grant-does-not-introduce-publisher",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "container",
+   "codes": [
+    "E_SIGNER_KEY",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A record key signs the manifest.",
+   "exit_code": 1,
+   "id": "container/record-key-signs-manifest",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "cross-protocol-replay"
+   ],
+   "category": "container",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The manifest signature was made with the purpose record.",
+   "exit_code": 1,
+   "id": "container/manifest-replays-record-signature",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The manifest key was rotated out.",
+   "exit_code": 0,
+   "id": "container/manifest-key-retired",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "The suite is deprecated.",
+   "exit_code": 0,
+   "id": "container/manifest-suite-deprecated",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Two identities sign the manifest; one of them has a bad signature.",
+   "exit_code": 1,
+   "id": "container/two-publishers",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_SIG_MLDSA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "One bad record makes the container invalid; the others keep their verdicts.",
+   "exit_code": 1,
+   "id": "container/one-invalid-record",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_LABEL_LOCAL_ONLY",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A local-only record is exported.",
+   "exit_code": 1,
+   "id": "container/local-only",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_IDEMPOTENCY_DUPLICATE",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "Two records with one origin and one idempotency key.",
+   "exit_code": 0,
+   "id": "container/idempotency-duplicate",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_RECORD_ENTRY",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The manifest entry names another id than the record.",
+   "exit_code": 1,
+   "id": "container/record-entry",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_JSON_INVALID",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A listed record is not JSON; its entry values are reported.",
+   "exit_code": 1,
+   "id": "container/record-not-json",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_MISSING",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "There is no manifest.json.",
+   "exit_code": 1,
+   "id": "container/manifest-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_JSON_NOT_CANONICAL",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The manifest has whitespace.",
+   "exit_code": 1,
+   "id": "container/manifest-not-canonical",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_FORMAT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The manifest claims version 1 (downgrade).",
+   "exit_code": 1,
+   "id": "container/manifest-v1-format",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "downgrade"
+   ],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_FORMAT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A genuine version 1 container given to version 2 verification: refused, version 1 is not tried.",
+   "exit_code": 1,
+   "id": "container/genuine-v1-container",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An unlisted member.",
+   "exit_code": 1,
+   "id": "container/manifest-unknown-member",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "No record.",
+   "exit_code": 1,
+   "id": "container/manifest-records-empty",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The signers are removed (stripping).",
+   "exit_code": 1,
+   "id": "container/manifest-signers-empty",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_SUITE_UNKNOWN",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A manifest signer of an unregistered suite.",
+   "exit_code": 1,
+   "id": "container/manifest-suite-unknown",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_SIGNER",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The publisher is not among the signers.",
+   "exit_code": 1,
+   "id": "container/manifest-signer-not-publisher",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_ATTESTATION_MISSING",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "There is no attestation file.",
+   "exit_code": 1,
+   "id": "container/attestation-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_JSON_INVALID",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The attestation file is empty.",
+   "exit_code": 1,
+   "id": "container/attestation-not-json",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_ATTESTATION_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An unlisted member in the attestation file.",
+   "exit_code": 1,
+   "id": "container/attestation-unknown-member",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_DIGEST",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The attestation file names another manifest.",
+   "exit_code": 1,
+   "id": "container/manifest-digest",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_MANIFEST_DIGEST",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The manifest was changed after signing.",
+   "exit_code": 1,
+   "id": "container/manifest-changed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "container",
+   "codes": [
+    "E_SIG_MISMATCH",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The manifest signature is removed.",
+   "exit_code": 1,
+   "id": "container/manifest-signature-removed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "stripping"
+   ],
+   "category": "container",
+   "codes": [
+    "E_SIG_VALUE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Only the Ed25519 component is left.",
+   "exit_code": 1,
+   "id": "container/manifest-signature-stripped",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_RECORD_MISSING",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A listed record is missing.",
+   "exit_code": 1,
+   "id": "container/record-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_RECORD_FILE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A signature byte of a record was changed after the export.",
+   "exit_code": 1,
+   "id": "container/record-changed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_RECORD_EXTRA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A record that is not listed.",
+   "exit_code": 1,
+   "id": "container/record-extra",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_JSON_SIZE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A listed record is above its limit.",
+   "exit_code": 1,
+   "id": "container/record-too-large",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A container with a blob.",
+   "exit_code": 0,
+   "id": "container/blob",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_BLOB",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A listed blob is missing.",
+   "exit_code": 1,
+   "id": "container/blob-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_BLOB",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A blob was changed.",
+   "exit_code": 1,
+   "id": "container/blob-changed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_BLOB",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The listed size is wrong.",
+   "exit_code": 1,
+   "id": "container/blob-size",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_BLOB",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A blob that is not listed.",
+   "exit_code": 1,
+   "id": "container/blob-extra",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_PREVIOUS_UNVERIFIED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The previous container is a version 2 one.",
+   "exit_code": 0,
+   "id": "container/previous",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-predecessor"
+   ],
+   "category": "container",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_PREVIOUS_UNVERIFIED",
+    "N_KIND_OPAQUE",
+    "N_PREVIOUS_V1"
+   ],
+   "context": "context",
+   "description": "The previous container is a genuine version 1 one.",
+   "exit_code": 0,
+   "id": "container/previous-v1",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-predecessor"
+   ],
+   "category": "container",
+   "codes": [
+    "E_PREVIOUS_LINK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A version 1 predecessor of another project.",
+   "exit_code": 1,
+   "id": "container/previous-v1-other-project",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "v1-predecessor"
+   ],
+   "category": "container",
+   "codes": [
+    "E_PREVIOUS_LINK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A version 1 predecessor is linked as version 2.",
+   "exit_code": 1,
+   "id": "container/previous-v1-as-v2",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_PREVIOUS_UNEXPECTED",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "previous/manifest.json although there is no link.",
+   "exit_code": 1,
+   "id": "container/previous-unexpected",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_PREVIOUS_MISSING",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "previous/manifest.json is missing.",
+   "exit_code": 1,
+   "id": "container/previous-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_PREVIOUS_LINK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The link has another digest.",
+   "exit_code": 1,
+   "id": "container/previous-other-digest",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_PREVIOUS_LINK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The predecessor is of another publisher.",
+   "exit_code": 1,
+   "id": "container/previous-other-instance",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ENTRY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "readable/ does not exist in version 2.",
+   "exit_code": 1,
+   "id": "container/file-outside-layout",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ENTRY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "blobs/sha256 does not exist in version 2.",
+   "exit_code": 1,
+   "id": "container/v1-blob-directory",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ENTRY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "timestamp-01.tsr is outside the layout.",
+   "exit_code": 1,
+   "id": "container/timestamp-leading-zero",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ZIP",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The last octet of the zip file is missing.",
+   "exit_code": 1,
+   "id": "container/zip-truncated",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ZIP",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The archive has a comment.",
+   "exit_code": 1,
+   "id": "container/zip-comment",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ZIP",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Octets before the first entry.",
+   "exit_code": 1,
+   "id": "container/zip-prefix",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ZIP",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The local header has another name than the central directory.",
+   "exit_code": 1,
+   "id": "container/zip-names-differ",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ZIP",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The CRC-32 of a member is wrong in both headers.",
+   "exit_code": 1,
+   "id": "container/zip-crc",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ENTRY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "Two entries with one name.",
+   "exit_code": 1,
+   "id": "container/zip-duplicate-name",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ENTRY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An entry outside the root.",
+   "exit_code": 1,
+   "id": "container/zip-dot-dot",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_ENTRY",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "An entry that is a symbolic link.",
+   "exit_code": 1,
+   "id": "container/zip-symlink",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_CONTAINER_SIZE",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The declared sizes are above 1 GiB; this is tested before the structure of the entries.",
+   "exit_code": 1,
+   "id": "container/zip-declared-total",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "container",
+   "codes": [
+    "E_WORK_LIMIT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": null,
+   "description": "2,223 records with nine SLH-DSA signers each: 200,071 units of work. The signature values are zero; a verifier refuses the container before it checks any signature.",
+   "exit_code": 1,
+   "heavy": true,
+   "id": "container/work-limit",
+   "input": "container.zip",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A receipt over the manifest, the record files and the signatures.",
+   "exit_code": 0,
+   "id": "evidence/receipt",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Signer algorithm rsa with sha384.",
+   "exit_code": 0,
+   "id": "evidence/receipt-rsa-sha384",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Signer algorithm rsa with sha512.",
+   "exit_code": 0,
+   "id": "evidence/receipt-rsa-sha512",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Signer algorithm p256 with sha256.",
+   "exit_code": 0,
+   "id": "evidence/receipt-p256-sha256",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Signer algorithm p256 with sha384.",
+   "exit_code": 0,
+   "id": "evidence/receipt-p256-sha384",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Signer algorithm p384 with sha256.",
+   "exit_code": 0,
+   "id": "evidence/receipt-p384-sha256",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Signer algorithm p384 with sha384.",
+   "exit_code": 0,
+   "id": "evidence/receipt-p384-sha384",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An ML-DSA-65 receipt (RFC 9882, empty context).",
+   "exit_code": 0,
+   "id": "evidence/receipt-ml-dsa-65",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A receipt with a sha512 imprint over every file.",
+   "exit_code": 0,
+   "id": "evidence/receipt-sha512",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The accuracy moves the bound: 1.5 s and 1 microsecond, rounded up.",
+   "exit_code": 0,
+   "id": "evidence/accuracy",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Digits below a millisecond of genTime are cut off.",
+   "exit_code": 0,
+   "id": "evidence/fraction",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The receipt is not DER.",
+   "exit_code": 1,
+   "id": "evidence/not-der",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An octet after the receipt.",
+   "exit_code": 1,
+   "id": "evidence/trailing-octet",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The status is grantedWithMods.",
+   "exit_code": 1,
+   "id": "evidence/granted-with-mods",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "TSTInfo has version 2.",
+   "exit_code": 1,
+   "id": "evidence/tst-version",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "id-ml-dsa-65 with NULL parameters.",
+   "exit_code": 1,
+   "id": "evidence/ml-dsa-parameters",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An explicit zero in the accuracy (checked last).",
+   "exit_code": 1,
+   "id": "evidence/accuracy-zero-millis",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_IMPRINT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The imprint uses another hash than the attestation file lists.",
+   "exit_code": 1,
+   "id": "evidence/imprint-algorithm",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_IMPRINT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The imprint has another value.",
+   "exit_code": 1,
+   "id": "evidence/imprint-value",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The token has no signer certificate.",
+   "exit_code": 1,
+   "id": "evidence/no-certificate",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "RSA-PSS is refused.",
+   "exit_code": 1,
+   "id": "evidence/rsa-pss",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The digest is SHA-256, the signature algorithm SHA-384.",
+   "exit_code": 1,
+   "id": "evidence/mixed-hashes",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The signer uses SHA-1.",
+   "exit_code": 1,
+   "id": "evidence/sha1",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A P-521 signer key.",
+   "exit_code": 1,
+   "id": "evidence/p521",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "ML-DSA-65 with SHA-256 as digest algorithm.",
+   "exit_code": 1,
+   "id": "evidence/ml-dsa-sha256",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "signingCertificateV2 is missing.",
+   "exit_code": 1,
+   "id": "evidence/no-ess",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "signingCertificateV2 names another certificate.",
+   "exit_code": 1,
+   "id": "evidence/ess-other-certificate",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The messageDigest attribute is wrong.",
+   "exit_code": 1,
+   "id": "evidence/message-digest",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The CMS signature is wrong.",
+   "exit_code": 1,
+   "id": "evidence/cms-signature",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The ML-DSA-65 receipt is signed with a context.",
+   "exit_code": 1,
+   "id": "evidence/ml-dsa-context",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CERT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The certificate has no time-stamping usage.",
+   "exit_code": 1,
+   "id": "evidence/no-eku",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CERT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The key usage does not contain digitalSignature.",
+   "exit_code": 1,
+   "id": "evidence/wrong-key-usage",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CERT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "genTime is outside the validity of the certificate.",
+   "exit_code": 1,
+   "id": "evidence/certificate-expired",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_FILE",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A listed receipt is missing.",
+   "exit_code": 1,
+   "id": "evidence/receipt-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_FILE",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A receipt with another file digest.",
+   "exit_code": 1,
+   "id": "evidence/receipt-exchanged",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_FILE",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A receipt that is not listed; the listed one is invalid as well.",
+   "exit_code": 1,
+   "id": "evidence/receipt-not-listed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_NO_EVIDENCE",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The authority has no anchor: the receipt is unusable, the verdict does not change.",
+   "exit_code": 0,
+   "id": "evidence/tsa-unknown",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_NO_EVIDENCE",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The anchor names another certificate of the same key.",
+   "exit_code": 0,
+   "id": "evidence/tsa-other-certificate",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_NO_EVIDENCE",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The accuracy is above one day.",
+   "exit_code": 0,
+   "id": "evidence/accuracy-too-large",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_NO_EVIDENCE",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The authority is not trusted any more and nothing renews the receipt.",
+   "exit_code": 0,
+   "id": "evidence/tsa-cutoff",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TIME_STALE",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A trusted receipt is later than evaluation_time.",
+   "exit_code": 1,
+   "id": "evidence/stale-evaluation-time",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_NO_EVIDENCE",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The same receipt without an anchor says nothing.",
+   "exit_code": 0,
+   "id": "evidence/stale-untrusted",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A second authority renewed the receipt in time.",
+   "exit_code": 0,
+   "id": "evidence/renewed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "L_TS_NO_EVIDENCE",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The renewal came after the cutoff.",
+   "exit_code": 0,
+   "id": "evidence/renewed-too-late",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_IMPRINT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The second receipt does not cover the first one.",
+   "exit_code": 1,
+   "id": "evidence/renewal-order",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An ML-DSA-65 receipt after its cutoff, renewed by an ML-DSA-65 one: the status stays lattice.",
+   "exit_code": 0,
+   "id": "evidence/lattice-status",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The renewal is classical: the status is classical.",
+   "exit_code": 0,
+   "id": "evidence/lattice-revived-by-classical",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "backdating"
+   ],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE",
+    "N_TIME_CLAIM"
+   ],
+   "context": "context",
+   "description": "recorded_at is not before the evidence bound.",
+   "exit_code": 0,
+   "id": "evidence/time-claim",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "A receipt from before the suite cutoff keeps the signatures.",
+   "exit_code": 0,
+   "id": "evidence/suite-cutoff-with-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "Without a receipt the container is not authenticated.",
+   "exit_code": 1,
+   "id": "evidence/suite-cutoff-without-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "The receipt is later than the cutoff.",
+   "exit_code": 1,
+   "id": "evidence/suite-cutoff-late-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "The upper bound is equal to the cutoff: the evidence is early enough.",
+   "exit_code": 0,
+   "id": "evidence/bound-is-exclusive",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "The upper bound is one millisecond after the cutoff.",
+   "exit_code": 1,
+   "id": "evidence/bound-one-millisecond-late",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "L_TS_CLASSICAL",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The record existed before the key was compromised.",
+   "exit_code": 0,
+   "id": "evidence/compromised-key-with-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "The agent's record existed before its grant expired.",
+   "exit_code": 0,
+   "id": "evidence/grant-expired-with-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "The agent's record existed before the grant was revoked.",
+   "exit_code": 0,
+   "id": "evidence/grant-revoked-with-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL"
+   ],
+   "context": "context",
+   "description": "The receipt is later than the revocation (revocation bypass).",
+   "exit_code": 1,
+   "id": "evidence/grant-revoked-late-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "The delegated grant has evidence from before the revocation of its parent, the new record under it has none: the whole chain is tested for the record.",
+   "exit_code": 1,
+   "id": "evidence/chain-revoked-above-stamped-grant",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The record existed before the consent was withdrawn.",
+   "exit_code": 0,
+   "id": "evidence/consent-revoked-with-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "s-01-sign-after-timestamp"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_IMPRINT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "S-01: a receipt is kept while the manifest is signed again with one more signer.",
+   "exit_code": 1,
+   "id": "evidence/s-01-manifest-signed-later",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "s-01-sign-after-timestamp"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_IMPRINT",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "S-01: another good signature of the same manifest and key replaces the stamped one.",
+   "exit_code": 1,
+   "id": "evidence/s-01-same-key-signed-again",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "L_TS_CLASSICAL",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Evidence of an earlier container keeps a record of a key that was compromised later.",
+   "exit_code": 0,
+   "id": "evidence/carried",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "s-01-sign-after-timestamp"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "L_TS_CLASSICAL"
+   ],
+   "context": "context",
+   "description": "S-01: the record was signed again after the stamp; the carried set does not cover the new file.",
+   "exit_code": 1,
+   "id": "evidence/carried-other-signature",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "L_TS_CLASSICAL",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The carried set covers only the records that it lists.",
+   "exit_code": 1,
+   "id": "evidence/carried-other-record",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "A carried set also covers a file of --context: here a grant of a compromised key.",
+   "exit_code": 0,
+   "id": "evidence/carried-covers-context",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_IDENTITY_UNTRUSTED",
+    "E_SIG_ABSENT",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL"
+   ],
+   "context": "context",
+   "description": "A carried set gives time, not authentication: an unsigned record stays unauthenticated.",
+   "exit_code": 1,
+   "id": "evidence/carried-gives-no-authentication",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_EVIDENCE_SET",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The sets are numbered 1 and 3.",
+   "exit_code": 1,
+   "id": "evidence/carried-gap",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_EVIDENCE_SET",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A set without its attestation file is left out.",
+   "exit_code": 1,
+   "id": "evidence/carried-incomplete",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_EVIDENCE_SET",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A carried set with a sha512 receipt is left out.",
+   "exit_code": 1,
+   "id": "evidence/carried-sha512",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_FILE",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A receipt of a carried set is missing.",
+   "exit_code": 1,
+   "id": "evidence/carried-receipt-missing",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "L_TS_CLASSICAL",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Hash renewal: the sha512 receipt of the new container renews the carried one.",
+   "exit_code": 0,
+   "id": "evidence/carried-renewed-by-sha512",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "L_TS_CLASSICAL",
+    "L_TS_NO_EVIDENCE"
+   ],
+   "context": "context",
+   "description": "A sha384 receipt of the new container does not renew the carried one.",
+   "exit_code": 1,
+   "id": "evidence/carried-not-renewed-by-sha384",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_DIGEST_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_NO_EVIDENCE",
+    "N_KIND_OPAQUE"
+   ],
+   "context": null,
+   "description": "After the digest cutoff a container without a sha512 receipt.",
+   "exit_code": 1,
+   "id": "evidence/digest-cutoff",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": null,
+   "description": "A sha512 receipt from before the digest cutoff.",
+   "exit_code": 0,
+   "id": "evidence/digest-cutoff-renewed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES"
+   ],
+   "context": "context",
+   "description": "A genuine version 1 zip container is sealed and carried as a blob.",
+   "exit_code": 0,
+   "id": "seal/zip",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES",
+    "L_TS_CLASSICAL"
+   ],
+   "context": "context",
+   "description": "The seal with a receipt: the version 1 signatures existed before the bound.",
+   "exit_code": 0,
+   "id": "seal/zip-stamped",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES",
+    "N_SEAL_DETACHED"
+   ],
+   "context": "context",
+   "description": "The sealed bytes are not in the container.",
+   "exit_code": 0,
+   "id": "seal/detached",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES",
+    "N_SEAL_DETACHED"
+   ],
+   "context": "context",
+   "description": "The seal alone: the blob cannot be checked.",
+   "exit_code": 0,
+   "id": "seal/record-target",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES",
+    "N_SEAL_DETACHED"
+   ],
+   "context": "context",
+   "description": "The directory form of vectors/frozen/v1.0/integrity-levels/l2-valid/container is sealed.",
+   "exit_code": 0,
+   "id": "seal/tree",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "E_KIND_BODY_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A tree has no blob.",
+   "exit_code": 1,
+   "id": "seal/tree-with-blob",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "E_SEAL_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES"
+   ],
+   "context": "context",
+   "description": "The seal has the digest of other bytes.",
+   "exit_code": 1,
+   "id": "seal/digest-wrong",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "E_SEAL_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES"
+   ],
+   "context": "context",
+   "description": "The seal has another size.",
+   "exit_code": 1,
+   "id": "seal/size-wrong",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "v1-seal"
+   ],
+   "category": "seal",
+   "codes": [
+    "E_SEAL_MISMATCH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_SEAL_ONLY_BYTES"
+   ],
+   "context": "context",
+   "description": "The sealed blob is not in the manifest.",
+   "exit_code": 1,
+   "id": "seal/blob-not-listed",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "An unknown state of a suite. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-unknown-suite-state",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "The policy gives no state for one suite. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-suite-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "The policy names a suite that is not registered. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-extra-suite",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "A cutoff for an approved suite. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-cutoff-approved",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "evaluation_time is missing. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-no-evaluation-time",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "An unlisted member. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-unknown-member",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "Two anchors for one identity. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-anchor-twice",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "A member name twice in the policy. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/policy-duplicate-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "A context file that fails R1 to R4. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/context-not-well-formed",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  },
+  {
+   "attacks": [],
+   "category": "usage",
+   "codes": [],
+   "context": "context",
+   "description": "--context after the digest cutoff. Exit code 2, no report.",
+   "exit_code": 2,
+   "id": "usage/context-with-digest-cutoff",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": null
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "occurred_at has no milliseconds.",
+  "exit_code": 1,
+  "id": "envelope/occurred-at-no-millis",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The imprint uses another hash than the attestation file lists.",
+  "exit_code": 1,
+  "id": "evidence/imprint-algorithm",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A cutoff for a key that no ancestor lists.",
+  "exit_code": 1,
+  "id": "identity/cutoff-of-unknown-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

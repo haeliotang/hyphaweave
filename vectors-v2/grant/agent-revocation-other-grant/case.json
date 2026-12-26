@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "An agent revokes its grant while acting under another one.",
+  "exit_code": 1,
+  "id": "grant/agent-revocation-other-grant",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

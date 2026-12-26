@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "s-01-sign-after-timestamp"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "S-01: the record was signed again after the stamp; the carried set does not cover the new file.",
+  "exit_code": 1,
+  "id": "evidence/carried-other-signature",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

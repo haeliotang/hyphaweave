@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "An event of the agent's log is trusted through the grant in the context.",
+  "exit_code": 0,
+  "id": "grant/agent-event-introduced",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

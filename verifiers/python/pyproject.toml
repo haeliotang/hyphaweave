@@ -34,7 +34,7 @@ dev = ["pytest==9.2.0"]
 hyphaweave-verify = "hyphaweave_verify.cli:main"
 
 [tool.setuptools]
-packages = ["hyphaweave_verify"]
+packages = ["hyphaweave_verify", "hyphaweave_verify.v2"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

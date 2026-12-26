@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A pin settles the log; the record itself still needs evidence.",
+  "exit_code": 1,
+  "id": "identity/suite-cut-off-rotation-pinned",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

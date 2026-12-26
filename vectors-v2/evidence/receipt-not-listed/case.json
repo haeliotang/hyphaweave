@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A receipt that is not listed; the listed one is invalid as well.",
+  "exit_code": 1,
+  "id": "evidence/receipt-not-listed",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

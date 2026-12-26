@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The recovery event itself while the composite suite is prohibited.",
+  "exit_code": 0,
+  "id": "identity/fallback-event",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "A placeholder with its attestation.",
+  "exit_code": 0,
+  "id": "erasure/placeholder",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "erased"
+}

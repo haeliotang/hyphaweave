@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "s-01-sign-after-timestamp"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "S-01: a receipt is kept while the manifest is signed again with one more signer.",
+  "exit_code": 1,
+  "id": "evidence/s-01-manifest-signed-later",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

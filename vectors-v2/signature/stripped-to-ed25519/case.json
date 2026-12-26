@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "Only the Ed25519 component is left.",
+  "exit_code": 1,
+  "id": "signature/stripped-to-ed25519",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

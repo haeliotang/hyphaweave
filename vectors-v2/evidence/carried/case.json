@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "Evidence of an earlier container keeps a record of a key that was compromised later.",
+  "exit_code": 0,
+  "id": "evidence/carried",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

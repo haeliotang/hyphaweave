@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "Both components are wrong: the ML-DSA-65 check comes first.",
+  "exit_code": 1,
+  "id": "signature/both-flipped",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

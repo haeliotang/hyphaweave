@@ -12,6 +12,7 @@ version = 1
 path = [
     ".gitignore",
     "schemas/**",
+    "security/**",
     "vectors/**",
     "verifiers/python/**",
     "verifiers/rust/**",

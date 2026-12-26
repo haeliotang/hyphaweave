@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A carried set gives time, not authentication: an unsigned record stays unauthenticated.",
+  "exit_code": 1,
+  "id": "evidence/carried-gives-no-authentication",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

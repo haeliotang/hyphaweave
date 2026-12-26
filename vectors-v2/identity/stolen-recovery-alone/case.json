@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A verifier that is shown only the thief's recovery and has no pin accepts it (section 13.2).",
+  "exit_code": 0,
+  "id": "identity/stolen-recovery-alone",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

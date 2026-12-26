@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "usage",
+  "context": "context",
+  "description": "--context after the digest cutoff. Exit code 2, no report.",
+  "exit_code": 2,
+  "id": "usage/context-with-digest-cutoff",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": null
+}

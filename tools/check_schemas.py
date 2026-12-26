@@ -54,6 +54,14 @@ supplementary structural predicates for rules Draft 2020-12 cannot express:
 - the calendar validity (spec §2.8) of the TS members at the top level of the
   key-lifecycle and consent bodies (S2; the TS pattern cannot express it).
 
+6. The files under ``schemas/v2/`` (weave-record/2, draft) are a separate closed
+   list with their own ``$id`` base and their own offline registry: exactly the
+   listed files, no duplicate members, Draft 2020-12 named and satisfied, every
+   ``pattern`` compiles, and every ``$ref`` resolves to a sub-schema inside that
+   set. The two sets never resolve into each other. ``load()`` of the version 1
+   set leaves out this one directory and nothing else; the checks above do not
+   change for version 1 files.
+
 Every other rule JSON Schema cannot express (cross-field equalities, key-id
 derivation, Ed25519 semantics, canonical bytes, ...) belongs to the verifier and
 is listed in ``schemas/README.md``.
@@ -114,6 +122,29 @@ EXPECTED_SCHEMA_RELS = frozenset(
     {ENVELOPE_REL, REF_REL, MANIFEST_REL, ERASED_SCHEMA_REL,
      *KIND_SCHEMA_FILES.values()}
 )
+
+#: The weave-record/2 set: a closed list of its own (see check_v2_schemas).
+V2_DIR = "v2"
+V2_SCHEMA_BASE = "https://inceptless.com/hyphaweave/schemas/v2/"
+V2_EXPECTED_SCHEMA_RELS = frozenset(
+    {
+        "attestation.json",
+        "body-consent-granted.json",
+        "body-consent-revoked.json",
+        "body-erasure.json",
+        "body-grant.json",
+        "body-identity.json",
+        "body-seal.json",
+        "common.json",
+        "envelope.json",
+        "manifest.json",
+        "policy.json",
+        "report.json",
+    }
+)
+#: Files other than schemas that may be in schemas/v2/.
+V2_OTHER_FILES = frozenset({"README.md"})
+DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 
 VECTOR_CATEGORIES = frozenset(
     {
@@ -319,7 +350,11 @@ class SchemaSet:
         problems: list[str] = []
         if not self.dir.is_dir():
             return [f"schemas directory not found: {self.dir}"]
-        paths = sorted(path for path in self.dir.rglob("*.json") if path.is_file())
+        paths = sorted(
+            path
+            for path in self.dir.rglob("*.json")
+            if path.is_file() and path.relative_to(self.dir).parts[0] != V2_DIR
+        )
         if not paths:
             return [f"no schema files found under {self.dir}"]
 
@@ -446,6 +481,100 @@ class SchemaSet:
         if len(errors) > limit:
             messages.append(f"... and {len(errors) - limit} more schema violation(s)")
         return messages
+
+
+# --------------------------------------------------------------------------- #
+# weave-record/2 schema set (schemas/v2/), checked on its own
+# --------------------------------------------------------------------------- #
+
+
+def _walk_patterns(node: Any) -> Iterator[str]:
+    """Yield every "pattern" string found anywhere in a schema document."""
+
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "pattern" and isinstance(value, str):
+                yield value
+            else:
+                yield from _walk_patterns(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _walk_patterns(item)
+
+
+def check_v2_schemas(directory: Path) -> tuple[list[str], dict[str, int]]:
+    """Problems of the closed schema set under ``schemas/v2/``, and its counts."""
+
+    stats = {"files": 0, "refs": 0}
+    if not directory.is_dir():
+        return [f"schemas directory not found: {directory}"], stats
+    problems: list[str] = []
+    docs: dict[str, dict[str, Any]] = {}
+    for path in sorted(directory.rglob("*")):
+        rel = path.relative_to(directory).as_posix()
+        if path.is_symlink():
+            problems.append(f"{V2_DIR}/{rel}: symbolic link")
+            continue
+        if path.is_dir() or rel in V2_OTHER_FILES or path.name == ".DS_Store":
+            continue
+        if rel not in V2_EXPECTED_SCHEMA_RELS:
+            problems.append(
+                f"unexpected file {V2_DIR}/{rel}; registered files are: "
+                f"{', '.join(sorted(V2_EXPECTED_SCHEMA_RELS))}"
+            )
+            continue
+        try:
+            schema = load_json_strict(path)
+        except InputProblem as exc:
+            problems.append(f"{V2_DIR}/{rel}: {exc}")
+            continue
+        if not isinstance(schema, dict):
+            problems.append(f"{V2_DIR}/{rel}: schema root must be a JSON object")
+            continue
+        docs[rel] = schema
+        if schema.get("$schema") != DRAFT_2020_12:
+            problems.append(f"{V2_DIR}/{rel}: $schema is not {DRAFT_2020_12!r}")
+        if schema.get("$id") != V2_SCHEMA_BASE + rel:
+            problems.append(
+                f"{V2_DIR}/{rel}: $id is {schema.get('$id')!r}, "
+                f"expected {V2_SCHEMA_BASE + rel!r}"
+            )
+        try:
+            Draft202012Validator.check_schema(schema)
+        except Exception as exc:  # jsonschema raises SchemaError
+            problems.append(f"{V2_DIR}/{rel}: not a valid Draft 2020-12 schema: {exc}")
+        for pattern in _walk_patterns(schema):
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                problems.append(f"{V2_DIR}/{rel}: pattern {pattern!r} does not compile: {exc}")
+    for rel in sorted(V2_EXPECTED_SCHEMA_RELS.difference(docs)):
+        problems.append(f"missing expected schema file {V2_DIR}/{rel}")
+    stats["files"] = len(docs)
+    if problems:
+        # A partial registry would make every $ref result unreliable.
+        return problems, stats
+
+    # Only the files of this set: a $ref to version 1 or to the network fails.
+    registry: Registry = Registry().with_resources(
+        (V2_SCHEMA_BASE + rel, Resource.from_contents(schema, default_specification=DRAFT202012))
+        for rel, schema in docs.items()
+    )
+    for rel, schema in sorted(docs.items()):
+        resolver = registry.resolver(base_uri=V2_SCHEMA_BASE + rel)
+        for ref in sorted(set(_walk_refs(schema))):
+            stats["refs"] += 1
+            try:
+                target = resolver.lookup(ref).contents
+            except Exception as exc:  # referencing raises several types
+                problems.append(
+                    f"{V2_DIR}/{rel}: $ref {ref!r} does not resolve inside schemas/{V2_DIR}/ "
+                    f"({type(exc).__name__})"
+                )
+                continue
+            if not isinstance(target, (dict, bool)):
+                problems.append(f"{V2_DIR}/{rel}: $ref {ref!r} is not a schema")
+    return problems, stats
 
 
 # --------------------------------------------------------------------------- #
@@ -1909,6 +2038,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.verbose:
         for rel in sorted(schema_set.docs):
             print(f"[schema-check]   schema {rel}")
+
+    v2_problems, v2_stats = check_v2_schemas(args.schemas / V2_DIR)
+    if v2_problems:
+        for problem in v2_problems:
+            print(f"[schema-check] PROBLEM schemas: {problem}", file=sys.stderr)
+        print(f"FAILED: {len(v2_problems)} schema problem(s)", file=sys.stderr)
+        return 1
+    print(
+        f"[schema-check] schemas/{V2_DIR}: {v2_stats['files']} files of the closed list, all "
+        f"valid Draft 2020-12, {v2_stats['refs']} $ref values resolved, $id base {V2_SCHEMA_BASE}"
+    )
 
     vector_checks = VectorChecks(args.vectors, schema_set)
     vector_problems = vector_checks.run()

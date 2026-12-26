@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "cross-protocol-replay"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "The manifest signature was made with the purpose record.",
+  "exit_code": 1,
+  "id": "container/manifest-replays-record-signature",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A rotation changes the suite of the keys.",
+  "exit_code": 1,
+  "id": "identity/rotation-to-other-suite",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The accuracy moves the bound: 1.5 s and 1 microsecond, rounded up.",
+  "exit_code": 0,
+  "id": "evidence/accuracy",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

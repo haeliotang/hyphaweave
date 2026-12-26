@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "reused-recovery-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The used recovery key of a closed epoch signs a second recovery (reuse).",
+  "exit_code": 1,
+  "id": "identity/recovery-key-reused-later",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

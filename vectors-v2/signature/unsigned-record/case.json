@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": null,
+  "description": "A proposed record without signers is not authenticated on its own.",
+  "exit_code": 1,
+  "id": "signature/unsigned-record",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

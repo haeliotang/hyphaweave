@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "The root grant was revoked: the delegated grant is not valid any more, which section 7.3 step 1 reports first.",
+  "exit_code": 1,
+  "id": "grant/delegated-root-revoked",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "S + L: the malleable form of a good Ed25519 component.",
+  "exit_code": 1,
+  "id": "signature/ed25519-s-plus-l",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

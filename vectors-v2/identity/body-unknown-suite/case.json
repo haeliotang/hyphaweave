@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "identity",
+  "context": null,
+  "description": "A key of an unregistered suite in the key state.",
+  "exit_code": 1,
+  "id": "identity/body-unknown-suite",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

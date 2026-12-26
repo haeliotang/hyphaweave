@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "An unsigned proposed record is vouched for by the publisher.",
+  "exit_code": 0,
+  "id": "container/unsigned-record",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

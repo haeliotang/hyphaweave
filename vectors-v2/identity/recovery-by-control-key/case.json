@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stolen-control-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The stolen control key signs instead of the recovery key.",
+  "exit_code": 1,
+  "id": "identity/recovery-by-control-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

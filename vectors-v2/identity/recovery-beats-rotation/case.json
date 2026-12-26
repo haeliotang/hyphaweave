@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "stolen-control-key",
+    "recovery-precedence"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery wins over the rotation of a stolen control key.",
+  "exit_code": 0,
+  "id": "identity/recovery-beats-rotation",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

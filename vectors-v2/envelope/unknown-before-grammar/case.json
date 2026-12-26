@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "An unknown member is reported before a malformed one.",
+  "exit_code": 1,
+  "id": "envelope/unknown-before-grammar",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

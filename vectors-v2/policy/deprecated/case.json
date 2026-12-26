@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "A deprecated suite without a cutoff still counts, with a notice.",
+  "exit_code": 0,
+  "id": "policy/deprecated",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

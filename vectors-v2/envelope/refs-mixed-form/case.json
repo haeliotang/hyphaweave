@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "A version 1 digest with a version 2 origin.",
+  "exit_code": 1,
+  "id": "envelope/refs-mixed-form",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

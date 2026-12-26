@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "reused-recovery-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A second recovery commits to a recovery key that was used before.",
+  "exit_code": 1,
+  "id": "identity/recovery-reuses-commitment",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "The last octet of the ML-DSA-65 hint is changed.",
+  "exit_code": 1,
+  "id": "signature/ml-dsa-hint-flipped",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "usage",
+  "context": "context",
+  "description": "evaluation_time is missing. Exit code 2, no report.",
+  "exit_code": 2,
+  "id": "usage/policy-no-evaluation-time",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": null
+}

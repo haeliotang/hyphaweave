@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "timestamp-01.tsr is outside the layout.",
+  "exit_code": 1,
+  "id": "container/timestamp-leading-zero",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

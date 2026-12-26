@@ -19,6 +19,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # New advisories appear without a change in this repository. A scheduled run
+  # executes only the advisory jobs; every other job has a condition against it.
+  schedule:
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
@@ -26,6 +30,7 @@ permissions:
 jobs:
   gates:
     name: H0 gates (Python 3.12)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -70,6 +75,23 @@ jobs:
       - name: Schema self-check
         run: python tools/check_schemas.py
 
+      - name: Cryptography inventory (CycloneDX CBOM, lock files, policy)
+        run: python tools/crypto_inventory.py --check
+
+      - name: No private keys except the listed public test keys
+        run: |
+          python tools/check_secrets.py --self-test
+          python tools/check_secrets.py
+
+      - name: weave-record/2 known-answer tests of the libraries
+        run: python tools/v2/check_kat.py
+
+      - name: weave-record/2 generator determinism
+        run: python tools/v2/gen_vectors.py --check
+
+      - name: weave-record/2 conformance vectors
+        run: python tools/v2/run_conformance.py --verifier hyphaweave-verify
+
       - name: External data cross-check
         run: python tools/check_external.py
 
@@ -86,6 +108,7 @@ jobs:
   # above they can exceed the 6-hour limit of a GitHub-hosted runner.
   ablation:
     name: H0 source ablation (Python 3.12)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -109,6 +132,7 @@ jobs:
 
   byte-flip:
     name: H0 byte-flip gate (Python 3.12)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -172,8 +196,38 @@ jobs:
             --lockfile requirements.txt:verifiers/python/requirements-ci.txt \
             --lockfile Cargo.lock:verifiers/rust/Cargo.lock
 
+  rust-advisories:
+    name: Rust licences, sources and advisories (cargo-deny, cargo-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Install supply-chain tools
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-deny@0.22.3,cargo-audit@0.23.0
+          fallback: none
+
+      - name: Licence, bans, sources and advisory policy
+        working-directory: verifiers/rust
+        run: cargo deny --locked check
+
+      - name: RustSec advisory audit
+        working-directory: verifiers/rust
+        # No ignored advisories (H1-FIX1 R2: rsa 0.10, p256/p384 0.14).
+        run: cargo audit
+
   rust-msrv:
     name: Rust 1.88 build (minimum supported version)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -193,6 +247,7 @@ jobs:
 
   rust:
     name: H1 Rust verifier (stable toolchain)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # CI uses the default CARGO_HOME and target directory. The .tmp-work/cargo-home
     # setting described in verifiers/rust/ARCHITECTURE.md is a local sandbox
@@ -228,21 +283,6 @@ jobs:
           cargo run --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
           cargo run --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v1.0
 
-      - name: Install supply-chain tools
-        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
-        with:
-          tool: cargo-deny@0.22.3,cargo-audit@0.23.0
-          fallback: none
-
-      - name: Licence, bans, sources and advisory policy
-        working-directory: verifiers/rust
-        run: cargo deny --locked check
-
-      - name: RustSec advisory audit
-        working-directory: verifiers/rust
-        # No ignored advisories (H1-FIX1 R2: rsa 0.10, p256/p384 0.14).
-        run: cargo audit
-
       - name: Rust crash-fuzz gate (deterministic mutants, no panic, no timeout, exit codes 0-2)
         run: |
           cargo build --locked --release --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs
@@ -264,3 +304,10 @@ jobs:
         # script re-checks that precondition and compares every case's report
         # bytes after normalizing the §14.6 verifier identity object.
         run: python verifiers/rust/scripts/compare_reports.py --include-frozen
+
+      - name: weave-record/2 vectors, both verifiers and their reports compared
+        # No normalisation: version 2 reports name no program (section 12).
+        run: |
+          python tools/v2/run_conformance.py \
+            --verifier hyphaweave-verify \
+            --against verifiers/rust/target/release/hyphaweave-verify-rs

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The authorising signature of the recovery is of a deprecated suite.",
+  "exit_code": 0,
+  "id": "identity/recovery-suite-deprecated",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

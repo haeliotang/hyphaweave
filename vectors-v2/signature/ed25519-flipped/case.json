@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "One bit of the Ed25519 component is changed; ML-DSA-65 alone is not enough.",
+  "exit_code": 1,
+  "id": "signature/ed25519-flipped",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

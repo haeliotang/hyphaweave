@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A carried set also covers a file of --context: here a grant of a compromised key.",
+  "exit_code": 0,
+  "id": "evidence/carried-covers-context",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

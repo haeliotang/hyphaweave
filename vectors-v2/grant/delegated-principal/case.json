@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "on_behalf_of names the delegating agent instead of the root granter.",
+  "exit_code": 1,
+  "id": "grant/delegated-principal",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

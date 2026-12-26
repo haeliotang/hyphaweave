@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A planned recovery inside a fallback epoch keeps SLH-DSA keys.",
+  "exit_code": 0,
+  "id": "identity/fallback-again",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}
