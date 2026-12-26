@@ -1,0 +1,735 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/report.json",
+  "title": "weave-record/2 verification report",
+  "description": "Report version 2, written as WR-CJ followed by one LF. Codes are closed by spec/error-codes-2.md. Draft 0.1, provisional, not frozen. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "report_version",
+    "spec",
+    "target",
+    "verdict",
+    "policy",
+    "input",
+    "container",
+    "records",
+    "identities",
+    "summary",
+    "limitations"
+  ],
+  "properties": {
+    "report_version": {
+      "const": "2"
+    },
+    "spec": {
+      "const": "weave-record/2"
+    },
+    "target": {
+      "enum": [
+        "record",
+        "container"
+      ]
+    },
+    "verdict": {
+      "enum": [
+        "valid",
+        "invalid",
+        "unverifiable",
+        "erased"
+      ]
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "digest",
+        "evaluation_time",
+        "version"
+      ],
+      "properties": {
+        "digest": {
+          "$ref": "common.json#/$defs/digest"
+        },
+        "evaluation_time": {
+          "$ref": "common.json#/$defs/ts"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "digest",
+        "size"
+      ],
+      "properties": {
+        "digest": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "container": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/container"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/record"
+      },
+      "minItems": 0,
+      "maxItems": 50000
+    },
+    "identities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/identity"
+      },
+      "uniqueItems": true
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "erased",
+        "invalid",
+        "unverifiable",
+        "valid"
+      ],
+      "properties": {
+        "erased": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000
+        },
+        "invalid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000
+        },
+        "unverifiable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000
+        },
+        "valid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^L_[A-Z0-9]+(?:_[A-Z0-9]+)*$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cutoff",
+        "error",
+        "event",
+        "identity",
+        "key",
+        "key_state",
+        "quantum",
+        "state"
+      ],
+      "properties": {
+        "cutoff": {
+          "$ref": "common.json#/$defs/ts_or_null"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/error_code"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "identity": {
+          "$ref": "common.json#/$defs/identity"
+        },
+        "key": {
+          "$ref": "common.json#/$defs/key_id"
+        },
+        "key_state": {
+          "enum": [
+            "current",
+            "retired",
+            null
+          ]
+        },
+        "quantum": {
+          "$ref": "common.json#/$defs/suite_quantum"
+        },
+        "state": {
+          "enum": [
+            "valid",
+            "invalid",
+            "unverifiable"
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bound",
+            "quantum"
+          ],
+          "properties": {
+            "bound": {
+              "$ref": "common.json#/$defs/ts"
+            },
+            "quantum": {
+              "enum": [
+                "classical",
+                "lattice"
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "gen_time",
+        "hash",
+        "index",
+        "quantum",
+        "set",
+        "state"
+      ],
+      "properties": {
+        "algorithm": {
+          "enum": [
+            "rsa-pkcs1-sha256",
+            "rsa-pkcs1-sha384",
+            "rsa-pkcs1-sha512",
+            "ecdsa-p256-sha256",
+            "ecdsa-p256-sha384",
+            "ecdsa-p384-sha256",
+            "ecdsa-p384-sha384",
+            "ml-dsa-65",
+            null
+          ]
+        },
+        "gen_time": {
+          "$ref": "common.json#/$defs/ts_or_null"
+        },
+        "hash": {
+          "enum": [
+            "sha384",
+            "sha512"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "quantum": {
+          "enum": [
+            "classical",
+            "lattice",
+            null
+          ]
+        },
+        "set": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "state": {
+          "enum": [
+            "good",
+            "expired",
+            "unusable",
+            "invalid"
+          ]
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "digest",
+        "file_digest",
+        "id",
+        "kind",
+        "origin",
+        "stage",
+        "verdict",
+        "error",
+        "notices",
+        "authentication",
+        "quantum",
+        "evidence",
+        "signatures",
+        "refs"
+      ],
+      "properties": {
+        "digest": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/record_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/kind_name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/stage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "valid",
+            "invalid",
+            "unverifiable",
+            "erased"
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/error_code"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/notice_code"
+          },
+          "uniqueItems": true
+        },
+        "authentication": {
+          "enum": [
+            "signed",
+            "container",
+            "none"
+          ]
+        },
+        "quantum": {
+          "enum": [
+            "hybrid",
+            "hash-based",
+            "none"
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "signatures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/signature"
+          },
+          "minItems": 0,
+          "maxItems": 9
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rel",
+              "state"
+            ],
+            "properties": {
+              "rel": {
+                "enum": [
+                  "derived_from",
+                  "handed_off_to",
+                  "receipt_of",
+                  "executed_as",
+                  "assessed_by",
+                  "compensated_by",
+                  "migrated_from",
+                  "reshaped_from",
+                  "supersedes",
+                  "correction_of"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "v1",
+                  "found",
+                  "unverifiable",
+                  "erased",
+                  "missing"
+                ]
+              }
+            }
+          },
+          "minItems": 0,
+          "maxItems": 256
+        }
+      }
+    },
+    "container": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "errors",
+        "notices",
+        "origin",
+        "created_at",
+        "manifest_digest",
+        "previous_manifest",
+        "record_count",
+        "evidence_digest",
+        "authenticated",
+        "signatures",
+        "evidence",
+        "receipts"
+      ],
+      "properties": {
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/error_code"
+          },
+          "uniqueItems": true
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/notice_code"
+          },
+          "uniqueItems": true
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "$ref": "common.json#/$defs/ts_or_null"
+        },
+        "manifest_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "previous_manifest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "digest",
+                "format"
+              ],
+              "properties": {
+                "digest": {
+                  "$ref": "common.json#/$defs/digest"
+                },
+                "format": {
+                  "const": "weave-record/2"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "digest",
+                "format"
+              ],
+              "properties": {
+                "digest": {
+                  "$ref": "common.json#/$defs/v1_digest"
+                },
+                "format": {
+                  "const": "weave-record/1"
+                }
+              }
+            }
+          ]
+        },
+        "record_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000
+        },
+        "evidence_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authenticated": {
+          "type": "boolean"
+        },
+        "signatures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/signature"
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "receipts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/receipt"
+          }
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "identity",
+        "root",
+        "source",
+        "error",
+        "head",
+        "seq",
+        "epoch",
+        "pinned",
+        "conflict"
+      ],
+      "properties": {
+        "identity": {
+          "$ref": "common.json#/$defs/identity"
+        },
+        "root": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "enum": [
+            "policy",
+            "grant",
+            null
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/error_code"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "head": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "epoch": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "conflict": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "target": {
+        "const": "record"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "container": {
+        "type": "null"
+      },
+      "records": {
+        "minItems": 1,
+        "maxItems": 1
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "container": {
+        "type": "object"
+      },
+      "verdict": {
+        "enum": [
+          "valid",
+          "invalid",
+          "unverifiable"
+        ]
+      }
+    }
+  }
+}

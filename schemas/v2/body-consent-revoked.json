@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/body-consent-revoked.json",
+  "title": "weave.consent.revoked body",
+  "description": "Withdrawal of consent. Draft 0.1, provisional, not frozen. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "revokes",
+    "at",
+    "reason"
+  ],
+  "properties": {
+    "revokes": {
+      "$ref": "common.json#/$defs/ref_v2"
+    },
+    "at": {
+      "$ref": "common.json#/$defs/ts"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 1024
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

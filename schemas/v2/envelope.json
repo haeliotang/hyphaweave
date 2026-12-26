@@ -1,0 +1,552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/envelope.json",
+  "title": "weave-record/2 record",
+  "description": "A normal record, or the weave.erased placeholder ($defs/erased). Registered kinds are tied to their body schema. Draft 0.1, provisional, not frozen. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md. A schema failure does not determine the error code; the text does.",
+  "if": {
+    "required": [
+      "kind"
+    ],
+    "properties": {
+      "kind": {
+        "const": "weave.erased"
+      }
+    }
+  },
+  "then": {
+    "$ref": "#/$defs/erased"
+  },
+  "else": {
+    "$ref": "#/$defs/normal"
+  },
+  "$defs": {
+    "normal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "kind",
+        "origin",
+        "id",
+        "stage",
+        "actor",
+        "recorded_at",
+        "body",
+        "signers",
+        "sigs"
+      ],
+      "properties": {
+        "format": {
+          "const": "weave-record/2"
+        },
+        "kind": {
+          "$ref": "common.json#/$defs/kind_name"
+        },
+        "origin": {
+          "$ref": "common.json#/$defs/origin"
+        },
+        "id": {
+          "$ref": "common.json#/$defs/record_id"
+        },
+        "stage": {
+          "$ref": "common.json#/$defs/stage"
+        },
+        "actor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "identity"
+          ],
+          "properties": {
+            "type": {
+              "$ref": "common.json#/$defs/class"
+            },
+            "identity": {
+              "$ref": "common.json#/$defs/identity"
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._+-]*$"
+            },
+            "idempotency_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+            },
+            "on_behalf_of": {
+              "$ref": "common.json#/$defs/identity"
+            },
+            "grant": {
+              "$ref": "common.json#/$defs/ref_v2"
+            }
+          }
+        },
+        "recorded_at": {
+          "$ref": "common.json#/$defs/ts"
+        },
+        "occurred_at": {
+          "$ref": "common.json#/$defs/ts"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rel",
+              "ref"
+            ],
+            "properties": {
+              "rel": {
+                "enum": [
+                  "derived_from",
+                  "handed_off_to",
+                  "receipt_of",
+                  "executed_as",
+                  "assessed_by",
+                  "compensated_by",
+                  "migrated_from",
+                  "reshaped_from",
+                  "supersedes",
+                  "correction_of"
+                ]
+              },
+              "ref": {
+                "oneOf": [
+                  {
+                    "$ref": "common.json#/$defs/ref_v2"
+                  },
+                  {
+                    "$ref": "common.json#/$defs/ref_v1"
+                  }
+                ]
+              }
+            }
+          },
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "sensitivity": {
+              "enum": [
+                "public",
+                "internal",
+                "personal",
+                "local-only"
+              ]
+            },
+            "licence": {
+              "type": "string",
+              "minLength": 1
+            },
+            "consent": {
+              "$ref": "common.json#/$defs/ref_v2"
+            }
+          }
+        },
+        "salt": {
+          "$ref": "common.json#/$defs/salt"
+        },
+        "body": {
+          "type": "object"
+        },
+        "signers": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/signer"
+          },
+          "minItems": 0,
+          "maxItems": 9,
+          "uniqueItems": true
+        },
+        "sigs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/signature"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "labels"
+            ],
+            "properties": {
+              "labels": {
+                "required": [
+                  "sensitivity"
+                ],
+                "properties": {
+                  "sensitivity": {
+                    "enum": [
+                      "personal",
+                      "local-only"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "salt"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "pattern": "^weave\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "weave.identity",
+                  "weave.grant",
+                  "weave.consent.granted",
+                  "weave.consent.revoked",
+                  "weave.erasure",
+                  "weave.seal"
+                ]
+              },
+              "stage": {
+                "const": "accepted"
+              },
+              "labels": {
+                "properties": {
+                  "consent": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "stage"
+            ],
+            "properties": {
+              "stage": {
+                "const": "accepted"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signers": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.identity"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "actor": {
+                "properties": {
+                  "model": false,
+                  "idempotency_key": false,
+                  "on_behalf_of": false,
+                  "grant": false
+                }
+              },
+              "signers": {
+                "items": {
+                  "properties": {
+                    "event": {
+                      "type": "null"
+                    }
+                  }
+                }
+              },
+              "refs": false,
+              "labels": false
+            }
+          },
+          "else": {
+            "properties": {
+              "signers": {
+                "maxItems": 4,
+                "items": {
+                  "properties": {
+                    "event": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "if": {
+              "required": [
+                "actor"
+              ],
+              "properties": {
+                "actor": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "agent"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "actor": {
+                  "required": [
+                    "model",
+                    "idempotency_key",
+                    "on_behalf_of",
+                    "grant"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "actor": {
+                  "properties": {
+                    "model": false,
+                    "idempotency_key": false,
+                    "on_behalf_of": false,
+                    "grant": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "weave.consent.granted",
+                  "weave.consent.revoked"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "actor": {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "human",
+                      "organization"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.grant"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "actor": {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "human",
+                      "organization",
+                      "agent"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.identity"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "body-identity.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.grant"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "body-grant.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.consent.granted"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "body-consent-granted.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.consent.revoked"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "body-consent-revoked.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.erasure"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "body-erasure.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "weave.seal"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "body-seal.json"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "erased": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attestation",
+        "digest",
+        "format",
+        "id",
+        "kind",
+        "origin"
+      ],
+      "properties": {
+        "attestation": {
+          "$ref": "common.json#/$defs/ref_v2"
+        },
+        "digest": {
+          "$ref": "common.json#/$defs/digest"
+        },
+        "format": {
+          "const": "weave-record/2"
+        },
+        "id": {
+          "$ref": "common.json#/$defs/record_id"
+        },
+        "kind": {
+          "const": "weave.erased"
+        },
+        "origin": {
+          "$ref": "common.json#/$defs/origin"
+        }
+      }
+    }
+  }
+}

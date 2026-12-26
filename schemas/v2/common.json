@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/common.json",
+  "title": "weave-record/2 shared definitions",
+  "description": "Shared definitions for the weave-record/2 schemas. Draft 0.1, provisional, not frozen. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "$defs": {
+    "identity": {
+      "type": "string",
+      "pattern": "^weave-id:[0-9a-f]{64}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha384:[0-9a-f]{96}$"
+    },
+    "v1_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "v1_key_id": {
+      "type": "string",
+      "pattern": "^ed25519:[0-9a-f]{32}$"
+    },
+    "composite_key_id": {
+      "type": "string",
+      "pattern": "^mldsa65-ed25519-sha512:[0-9a-f]{96}$"
+    },
+    "recovery_key_id": {
+      "type": "string",
+      "pattern": "^slhdsa-sha2-192s:[0-9a-f]{96}$"
+    },
+    "key_id": {
+      "type": "string",
+      "pattern": "^(?:mldsa65-ed25519-sha512|slhdsa-sha2-192s):[0-9a-f]{96}$"
+    },
+    "composite_public_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{2645}[AQgw]$"
+    },
+    "slh_public_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{64}$"
+    },
+    "salt": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$"
+    },
+    "ts_or_null": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ts"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "project": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "kind_name": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*\\.[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9]*)*$"
+    },
+    "record_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?! )[^\\u0000-\\u001f\\u007f-\\u009f]*(?<! )$"
+    },
+    "stage": {
+      "enum": [
+        "proposed",
+        "accepted",
+        "rejected",
+        "withdrawn",
+        "superseded"
+      ]
+    },
+    "class": {
+      "enum": [
+        "human",
+        "organization",
+        "agent",
+        "program",
+        "device"
+      ]
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project",
+        "instance"
+      ],
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/project"
+        },
+        "instance": {
+          "$ref": "#/$defs/identity"
+        }
+      }
+    },
+    "hints": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[!-~]+$"
+      }
+    },
+    "ref_v2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "origin": {
+          "$ref": "#/$defs/origin"
+        },
+        "id": {
+          "$ref": "#/$defs/record_id"
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind_name"
+        },
+        "hints": {
+          "$ref": "#/$defs/hints"
+        }
+      }
+    },
+    "ref_v1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "origin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "project",
+            "instance"
+          ],
+          "properties": {
+            "project": {
+              "$ref": "#/$defs/project"
+            },
+            "instance": {
+              "$ref": "#/$defs/v1_key_id"
+            }
+          }
+        },
+        "id": {
+          "$ref": "#/$defs/record_id"
+        },
+        "digest": {
+          "$ref": "#/$defs/v1_digest"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind_name"
+        },
+        "hints": {
+          "$ref": "#/$defs/hints"
+        }
+      }
+    },
+    "ref_v2_or_null": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ref_v2"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "signer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "identity",
+        "key"
+      ],
+      "properties": {
+        "event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "key": {
+          "$ref": "#/$defs/key_id_syntax"
+        }
+      }
+    },
+    "signature": {
+      "description": "Shape only. Number of entries, suite, key and length of value are judged by rules 2 to 4 of section 4.3.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "error_code": {
+      "type": "string",
+      "pattern": "^E_[A-Z0-9]+(?:_[A-Z0-9]+)*$"
+    },
+    "notice_code": {
+      "type": "string",
+      "pattern": "^N_[A-Z0-9]+(?:_[A-Z0-9]+)*$"
+    },
+    "suite_quantum": {
+      "enum": [
+        "hybrid",
+        "hash-based"
+      ]
+    },
+    "key_id_syntax": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}:[0-9a-f]{96}$"
+    }
+  }
+}

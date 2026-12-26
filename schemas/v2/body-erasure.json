@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/body-erasure.json",
+  "title": "weave.erasure body",
+  "description": "Attestation of an erasure. Draft 0.1, provisional, not frozen. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "erased",
+    "reason",
+    "reason_note",
+    "basis",
+    "executed_at"
+  ],
+  "properties": {
+    "erased": {
+      "$ref": "common.json#/$defs/ref_v2"
+    },
+    "reason": {
+      "enum": [
+        "data-subject-request",
+        "legal",
+        "safety",
+        "mistaken-inclusion",
+        "retention-expired",
+        "other"
+      ]
+    },
+    "reason_note": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 1024
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "basis": {
+      "$ref": "common.json#/$defs/ref_v2_or_null"
+    },
+    "executed_at": {
+      "$ref": "common.json#/$defs/ts_or_null"
+    }
+  }
+}

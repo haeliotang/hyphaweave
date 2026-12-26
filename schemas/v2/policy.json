@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/policy.json",
+  "title": "weave-policy/1 local policy",
+  "description": "The only trust input of a weave-record/2 verifier. It is supplied by the operator, never by the input under verification. Draft 0.1, provisional, not frozen. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "evaluation_time",
+    "suites",
+    "digest_cutoff",
+    "anchors",
+    "tsa"
+  ],
+  "properties": {
+    "format": {
+      "const": "weave-policy/1"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "evaluation_time": {
+      "$ref": "common.json#/$defs/ts"
+    },
+    "suites": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mldsa65-ed25519-sha512",
+        "slhdsa-sha2-192s"
+      ],
+      "properties": {
+        "mldsa65-ed25519-sha512": {
+          "$ref": "#/$defs/suite_state"
+        },
+        "slhdsa-sha2-192s": {
+          "$ref": "#/$defs/suite_state"
+        }
+      }
+    },
+    "digest_cutoff": {
+      "$ref": "common.json#/$defs/ts_or_null"
+    },
+    "anchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "head",
+          "identity",
+          "inception"
+        ],
+        "properties": {
+          "head": {
+            "anyOf": [
+              {
+                "$ref": "common.json#/$defs/digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "identity": {
+            "$ref": "common.json#/$defs/identity"
+          },
+          "inception": {
+            "$ref": "common.json#/$defs/digest"
+          }
+        }
+      },
+      "minItems": 0,
+      "maxItems": 10000,
+      "uniqueItems": true
+    },
+    "tsa": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "certificate",
+          "cutoff"
+        ],
+        "properties": {
+          "certificate": {
+            "$ref": "common.json#/$defs/digest"
+          },
+          "cutoff": {
+            "$ref": "common.json#/$defs/ts_or_null"
+          }
+        }
+      },
+      "minItems": 0,
+      "maxItems": 256,
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "suite_state": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cutoff",
+            "state"
+          ],
+          "properties": {
+            "cutoff": {
+              "type": "null"
+            },
+            "state": {
+              "enum": [
+                "approved",
+                "prohibited"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cutoff",
+            "state"
+          ],
+          "properties": {
+            "cutoff": {
+              "$ref": "common.json#/$defs/ts_or_null"
+            },
+            "state": {
+              "const": "deprecated"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
