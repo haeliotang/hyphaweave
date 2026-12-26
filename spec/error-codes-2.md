@@ -42,7 +42,7 @@ As in v1 §1.9.
 | `E_JSON_LONE_SURROGATE` | inv | an escape of an unpaired surrogate |
 | `E_JSON_NOT_CANONICAL` | inv | `-0`, or bytes that are not the canonical file form |
 
-### 2.2 Envelope (R2, R3)
+### 2.2 Envelope (R2–R4)
 
 | code | verdict | condition |
 |---|---|---|
@@ -59,7 +59,7 @@ As in v1 §1.9.
 | `E_ENV_LABELS` | inv | any defect in the shape of `labels`, `consent` on a registered kind, or `labels` in a `weave.identity` record |
 | `E_ENV_SALT` | inv | `salt` is malformed, or absent although the sensitivity requires it |
 | `E_ENV_BODY` | inv | `body` is not an object |
-| `E_ENV_SIGNERS` | inv | `signers` breaks the shape rules of §4.3 |
+| `E_ENV_SIGNERS` | inv | `signers` breaks the shape rules of §4.3, or a revocation has not exactly one signer (R4) |
 | `E_ENV_SIGS` | inv | `sigs` is not an array of closed `{key, value}` objects with string values |
 
 ### 2.3 Suites, keys and signatures (R3–R6, R10, I3, G3, G4, manifest)
@@ -90,7 +90,7 @@ As in v1 §1.9.
 | `E_IDENTITY_SUCCESSION` | inv | an event breaks a rule relative to its predecessor or ancestors (§5.4) |
 | `E_IDENTITY_AUTH` | inv | the signers of an event are not exactly the required set |
 | `E_IDENTITY_UNTRUSTED` | unv | neither an anchor nor a grant gives a root for the identity (§5.6) |
-| `E_IDENTITY_LOG` | unv | the root event, the predecessor or the connection of an event to the root is missing |
+| `E_IDENTITY_LOG` | unv | the root event, an ancestor or the connection of an event to the root is missing |
 | `E_IDENTITY_PIN` | unv | the pinned head is not in the log |
 | `E_IDENTITY_FORK` | unv | competing events are not decided, or the log contradicts the pinned head |
 | `E_IDENTITY_POLICY` | unv | an unsettled event is authorised by a suite that the policy does not accept |
@@ -181,7 +181,7 @@ A notice never changes a verdict. Record notices are reported only for records w
 | `N_KIND_OPAQUE` | record | the kind is not registered |
 | `N_NO_HUMAN_SIGNATURE` | record | the stage is `accepted`, the kind is not `weave.identity`, and no signer has the class `human` |
 | `N_EVENT_SUPERSEDED` | record | a `weave.identity` record is not on the path of its resolved log |
-| `N_REVOCATION_IGNORED` | record | the context has a revocation of a grant of the record's authorising chain, or of its cited consent, that satisfies the revoker rule but does not count (§7.3) |
+| `N_REVOCATION_IGNORED` | record | the context has a revocation of a grant of the record's authorising chain, or of its cited consent, that satisfies the revoker rule but does not count (§7.3, §7.6) |
 | `N_ERASE_OTHER_PARTY` | record | a placeholder whose attestation is not by, or on behalf of, its `origin.instance` |
 | `N_CONTAINER_ONLY` | record | `authentication` is `container` and the record is not a placeholder |
 | `N_CONSENT_UNRESOLVED` | record | the target of `labels.consent` is not in the context |

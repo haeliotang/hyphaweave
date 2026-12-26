@@ -378,6 +378,49 @@
             "required": [
               "kind"
             ],
+            "anyOf": [
+              {
+                "properties": {
+                  "kind": {
+                    "const": "weave.consent.revoked"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "weave.grant"
+                  },
+                  "body": {
+                    "required": [
+                      "action"
+                    ],
+                    "properties": {
+                      "action": {
+                        "const": "revoke"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "signers": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
             "properties": {
               "kind": {
                 "const": "weave.grant"

@@ -274,6 +274,9 @@ record), sorted by `key`:
 - In a `weave.identity` record `event` is `null` and `identity` is `actor.identity` in every entry.
 - In every other record `event` is a digest string, no `identity` occurs twice, and if the array is
   not empty one entry has `identity == actor.identity`.
+- A `weave.grant` with action `revoke` and a `weave.consent.revoked` record have exactly one signer, their
+  actor (tested at R4). Otherwise a missing log or a later compromise of a cosigner would undo the
+  revocation (§7.3).
 
 Violations are `E_ENV_SIGNERS`. `sigs` is an array of closed objects `{"key","value"}`, both strings
 (`E_ENV_SIGS`). Any number of entries and any string values have the right shape; the following rules
@@ -373,8 +376,9 @@ revocations, `refs`) uses one copy, the first in this order:
 
 1. copies whose signatures verify, that is every signer passes S1 (for `weave.identity`: the event
    passes I1–I3), before all others; a record without signers belongs here;
-2. smaller evidence bound (§9.5), `null` last;
-3. smaller file digest.
+2. for a record without signers, the target's own file: only it can be authenticated (§8.6);
+3. smaller evidence bound (§9.5), `null` last;
+4. smaller file digest.
 
 The verdict of a looked-up record is the verdict of that copy. A damaged copy in a hostile container
 therefore cannot hide a good one from `--context`. All copies have the same content, so keys, bodies
@@ -451,18 +455,19 @@ Checked in this order after the body schema:
 ### 5.4 Succession and authorisation
 
 Let `p` be the event named by `prev`: a well-formed `weave.identity` record with that digest and the
-same `actor.identity`. The **available ancestors** are the events reached from the event through `prev`
-in the context, `p` included. A key id **occurs** in an event when it is the `key` of an entry of `keys`,
+same `actor.identity`. The **ancestors** of an event are the events reached from it through `prev`,
+`p` included; all of them must be in the context (I1), so that a missing one never makes a genuine event
+invalid. A key id **occurs** in an event when it is the `key` of an entry of `keys`,
 the value of `recovery`, or `recovery_key.key`. **Succession** rules, all `E_IDENTITY_SUCCESSION`:
 
 - `seq == p.seq + 1`; `class == p.class`; `p.type` is not `deactivation`;
 - rotation and deactivation: `epoch == p.epoch` and `recovery == p.recovery`;
 - rotation: all keys have the suite of `p`'s control key; a key that is also in `p.keys` has an
-  identical entry there; every other key of `keys` occurs in no available ancestor;
+  identical entry there; every other key of `keys` occurs in no ancestor;
 - recovery: `epoch == p.epoch + 1` and `recovery_key.key == p.recovery`; neither `recovery` nor any key
-  of `keys` occurs in an available ancestor; if the keys are SLH-DSA keys, `reason` is
+  of `keys` occurs in an ancestor; if the keys are SLH-DSA keys, `reason` is
   `algorithm-failure` or `p`'s control key is an SLH-DSA key;
-- every key of `cutoffs` is a `record` or `manifest` key of an available ancestor;
+- every key of `cutoffs` is a `record` or `manifest` key of an ancestor;
 - deactivation: every `record` and `manifest` key of `p.keys` has an entry in `cutoffs`.
 
 **Signers.** The set of keys in `signers` MUST be exactly (`E_IDENTITY_AUTH`):
@@ -501,12 +506,14 @@ suite needs a new format version.
 A deactivation leaves no key that could declare a cutoff later, so it declares one for each last key.
 An `at` far in the future means no effect, but then a key that leaks later still signs acceptably under
 the old events. Cutoffs for keys removed earlier can be added. The reason `retired` keeps the owner's
-earlier revocations in force (§7.3).
+earlier revocations in force (§7.3); after `compromised` those without earlier evidence lose their effect
+and no key is left to sign them again.
 
 **What a recovery undoes.** A recovery supersedes everything the owner signed under events after its
-`prev`, revocations included; a `compromised` cutoff has the same effect on revocations without earlier
-evidence (§7.3). The owner MUST sign again every grant revocation and consent revocation that is still
-wanted, at once, under the new state. Until then records show `N_REVOCATION_IGNORED`.
+`prev`, revocations and `cutoffs` included. The recovery MUST therefore repeat every cutoff of a superseded
+event that is still wanted: a key listed at or before `prev` otherwise signs acceptably again. A
+`compromised` cutoff or a `history_cutoff` also ends revocations without earlier evidence (§7.3). The owner MUST
+sign again every grant revocation and consent revocation that is still wanted, at once, under the new state. Until then records show `N_REVOCATION_IGNORED`.
 
 After a recovery the used recovery key MUST be destroyed. It is never committed to again (§5.4), and
 a second recovery signed with it is a conflict (§5.6), not an update.
@@ -745,8 +752,8 @@ valid parent.
 
 A **revocation of `L`** is a `weave.grant` record of the context with action `revoke` whose
 `revoke.grant.digest` is the digest of `L` and that satisfies the revoker rule of §7.2 for `L`. It
-**counts** when its verdict is not `invalid`, every signer passes S1 and S2 (§11.4), and no signer's key
-is disowned. A key is **disowned** when `pass(C)` fails with the evidence bound of the revocation, where
+**counts** when its verdict is not `invalid`, its signer passes S1 and S2 (§11.4), and the signer's key is
+not disowned. A key is **disowned** when `pass(C)` fails with the evidence bound of the revocation, where
 `C` is the cutoff of the key (§5.8) computed without the `cutoffs` entries whose reason is `retired`. A
 revocation that does not count has no effect except the notice `N_REVOCATION_IGNORED` on `R`. (Test the
 definition before the verdict; this keeps the evaluation free of cycles.)
@@ -797,8 +804,9 @@ consent withdraws it: `actor.identity` of the revocation equals `actor.identity`
 (`E_CONSENT_REVOKER`). A record with `labels.consent` needs `pass(at)`, with its own evidence bound, for
 every `weave.consent.revoked` record of the context that names that consent, satisfies this revoker rule
 and counts in the sense of §7.3; otherwise it is unverifiable (`E_CONSENT_REVOKED`). One that does not
-count gives `N_REVOCATION_IGNORED`. The consent window is a claim for readers and is not compared with
-the record, as in v1.
+count gives `N_REVOCATION_IGNORED`. If the consent itself is not in the context, the revoker rule cannot be
+tested and is taken as satisfied, so leaving out the consent does not hide its revocation. The
+consent window is a claim for readers and is not compared with the record, as in v1.
 
 ### 7.7 Erasure
 
@@ -1151,14 +1159,14 @@ A record has at most one error: that of the first failing step.
 | R1 | JSON and canonical form (v1 §1.8, §1.9), size |
 | R2 | envelope members (§4.1); for `weave.erased` §4.4 |
 | R3 | signers and sigs, rules 1–4 of §4.3 |
-| R4 | kind: `E_KIND_UNREGISTERED`, body schema, then for `weave.identity` §5.3 |
+| R4 | kind: `E_KIND_UNREGISTERED`, body schema, then for `weave.identity` §5.3, for a revocation exactly one signer (`E_ENV_SIGNERS`, §4.3) |
 | R5 | container: record digest, `id` and `kind` are those of the manifest entry (`E_RECORD_ENTRY`); record target: `E_WORK_LIMIT`, then `E_DIGEST_CUTOFF` |
 
 Then, for a **placeholder**, §7.7. For **`weave.identity`**:
 
 | step | check |
 |---|---|
-| I1 | `prev` is `null` or the predecessor is in the context (`E_IDENTITY_LOG`, unverifiable) |
+| I1 | `prev` is `null`, or `p` (§5.4) and every further ancestor, back to an event whose `prev` is `null`, is in the context (`E_IDENTITY_LOG`, unverifiable) |
 | I2 | succession (`E_IDENTITY_SUCCESSION`), then the signer set (`E_IDENTITY_AUTH`) |
 | I3 | all signatures (§3.5) |
 | I4 | the state of the log for the root of §5.6 (a), (c) or (d) |
@@ -1414,3 +1422,5 @@ Computed from the constructions above with non-secret dummy inputs.
    this must be confirmed with the RFC's test vectors.
 8. The v1 `owner` of automated keys has no successor (§1.5). For programs and devices nothing in the
    format names the responsible party.
+9. Only the identity that gave a consent can withdraw it (§7.6). If that identity is lost or deactivated,
+   the format has no withdrawal; the exporter must then act outside it.
