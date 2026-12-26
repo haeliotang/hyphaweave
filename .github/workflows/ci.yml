@@ -7,6 +7,11 @@
 # runs locally from the repository root (see CONTRIBUTING.md). Dependency
 # versions are pinned by verifiers/python/constraints.txt; Python 3.12 is
 # covered by this workflow when it runs.
+#
+# Supply chain: Python packages are installed only from
+# verifiers/python/requirements-ci.txt, with hash checking. Cargo commands use
+# the committed Cargo.lock (--locked). Third-party actions are pinned to a full
+# commit SHA; the comment after it names the release that the SHA was taken from.
 name: CI
 
 on:
@@ -24,18 +29,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install reference verifier and tooling
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -c verifiers/python/constraints.txt -e "verifiers/python[dev]"
-          python -m pip install reuse==5.0.2
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
 
       - name: Generator determinism
         run: |
@@ -66,12 +73,6 @@ jobs:
       - name: External data cross-check
         run: python tools/check_external.py
 
-      - name: True source ablation
-        run: python tools/anti_verification.py
-
-      - name: Byte-flip gate (every byte of every positive vector)
-        run: python tools/byte_flip_gate.py
-
       - name: Crash fuzz gate (deterministic malformed-input batch + corpus, exit codes 0-2)
         run: python tools/crash_fuzz.py
 
@@ -81,6 +82,115 @@ jobs:
       - name: REUSE lint
         run: reuse lint
 
+  # The two slowest gates run in jobs of their own: in one job with the gates
+  # above they can exceed the 6-hour limit of a GitHub-hosted runner.
+  ablation:
+    name: H0 source ablation (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install reference verifier and tooling
+        run: |
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
+
+      - name: True source ablation
+        run: python tools/anti_verification.py
+
+  byte-flip:
+    name: H0 byte-flip gate (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install reference verifier and tooling
+        run: |
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
+
+      - name: Byte-flip gate (every byte of every positive vector)
+        run: python tools/byte_flip_gate.py
+
+  python-advisories:
+    name: Python advisories (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the hash-checked requirements
+        run: python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+
+      - name: Audit the pinned requirements
+        # Reads the versions and hashes from the file; resolves nothing.
+        run: python -m pip_audit --require-hashes --disable-pip -r verifiers/python/requirements-ci.txt
+
+  osv-advisories:
+    name: OSV advisories (Python and Rust lock files)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: osv-scanner@2.8.1
+          fallback: none
+
+      - name: Scan both lock files against the OSV database
+        run: |
+          osv-scanner scan source \
+            --lockfile requirements.txt:verifiers/python/requirements-ci.txt \
+            --lockfile Cargo.lock:verifiers/rust/Cargo.lock
+
+  rust-msrv:
+    name: Rust 1.88 build (minimum supported version)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust 1.88.0 toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: "1.88.0"
+
+      - name: Build the workspace with the locked dependencies
+        run: |
+          rustc --version
+          cargo build --locked --manifest-path verifiers/rust/Cargo.toml --workspace
+
   rust:
     name: H1 Rust verifier (stable toolchain)
     runs-on: ubuntu-latest
@@ -89,11 +199,14 @@ jobs:
     # workaround only and must not be used here.
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           components: rustfmt, clippy
 
       - name: Rust formatting
@@ -102,27 +215,28 @@ jobs:
         run: cargo fmt --manifest-path verifiers/rust/Cargo.toml --all --check
 
       - name: Rust lints (clippy, warnings are errors)
-        run: cargo clippy --manifest-path verifiers/rust/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --locked --manifest-path verifiers/rust/Cargo.toml --all-targets -- -D warnings
 
       - name: Rust library without the test-hooks feature (lints, warnings are errors)
-        run: cargo clippy --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify --lib -- -D warnings
+        run: cargo clippy --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify --lib -- -D warnings
 
       - name: Rust unit and integration tests
-        run: cargo test --manifest-path verifiers/rust/Cargo.toml --workspace
+        run: cargo test --locked --manifest-path verifiers/rust/Cargo.toml --workspace
 
       - name: Rust verifier over the conformance vectors
         run: |
-          cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
-          cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v1.0
+          cargo run --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
+          cargo run --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v1.0
 
       - name: Install supply-chain tools
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
-          tool: cargo-deny,cargo-audit
+          tool: cargo-deny@0.22.3,cargo-audit@0.23.0
+          fallback: none
 
       - name: Licence, bans, sources and advisory policy
         working-directory: verifiers/rust
-        run: cargo deny check
+        run: cargo deny --locked check
 
       - name: RustSec advisory audit
         working-directory: verifiers/rust
@@ -131,18 +245,19 @@ jobs:
 
       - name: Rust crash-fuzz gate (deterministic mutants, no panic, no timeout, exit codes 0-2)
         run: |
-          cargo build --release --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs
+          cargo build --locked --release --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs
           python3 verifiers/rust/scripts/crash_fuzz.py --binary verifiers/rust/target/release/hyphaweave-verify-rs --count 2000 --jobs 2
 
       - name: Set up Python for the reference verifier (gate 3 black box)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install reference verifier (used as a black box only)
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -c verifiers/python/constraints.txt -e "verifiers/python[dev]"
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
 
       - name: Two-implementation report comparison (gate 3)
         # Runs only after the Rust verifier passed the vector steps above; the

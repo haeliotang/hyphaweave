@@ -19,6 +19,8 @@ rsa.workspace = true
 p256.workspace = true
 p384.workspace = true
 signature.workspace = true
+ml-dsa.workspace = true
+slh-dsa.workspace = true
 
 [features]
 # The §14.7 test-only check-skip hook (R3). Off by default: a default build

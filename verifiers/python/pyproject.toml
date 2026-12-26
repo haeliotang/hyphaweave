@@ -21,13 +21,14 @@ classifiers = [
 # Pinned exactly: the verifier output must be reproducible on any machine that
 # installs these versions. See verifiers/python/README.md for the purpose of each.
 dependencies = [
-  "cryptography==46.0.5",
+  "cryptography==51.0.1",
+  "pycryptodome==4.8.0",
   "jsonschema==4.23.0",
   "asn1crypto==1.5.1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==8.4.2"]
+dev = ["pytest==9.2.0"]
 
 [project.scripts]
 hyphaweave-verify = "hyphaweave_verify.cli:main"
