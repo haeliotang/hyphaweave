@@ -83,6 +83,9 @@ jobs:
           python tools/check_secrets.py --self-test
           python tools/check_secrets.py
 
+      - name: Source ablation catalogue matches the source (the run is a job of its own)
+        run: python tools/anti_verification.py --self-test
+
       - name: weave-record/2 known-answer tests of the libraries
         run: python tools/v2/check_kat.py
 

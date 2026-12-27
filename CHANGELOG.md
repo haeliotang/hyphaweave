@@ -24,6 +24,8 @@ All notable changes to this repository are recorded here, newest first.
 - New runtime dependency of the Python verifier: `pycryptodome` 4.8.0 (SLH-DSA).
 - CI: hash-checked Python installs, `--locked` Cargo commands, actions pinned to commits, advisory scans for
   Python and Rust, a Rust 1.88 build, and the slowest gates in jobs of their own.
+- `tools/anti_verification.py`: four anchors follow the functions that version 2 now shares; the mutations and
+  the vectors that must notice them are the same. CI checks the anchors before the slow run.
 
 ### Security
 
