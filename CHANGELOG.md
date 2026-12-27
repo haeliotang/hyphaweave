@@ -40,6 +40,8 @@ All notable changes to this repository are recorded here, newest first.
   killed, and lists it apart, when the verifier stops at an assertion of its fixed point without a verdict;
   each such code must also be pinned by a probe in `tests/probes.rs`, and five are. Both gates failed before.
   CI now runs the three gates in a job of their own.
+- `docs/positioning.md` is adopted (version 1.0 of that document, non-normative): its status, milestone,
+  licensing, risk and open-question text now matches version 1.0 of the format.
 
 ### Fixed
 

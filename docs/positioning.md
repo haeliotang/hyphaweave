@@ -1,18 +1,18 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# Hyphaweave: positioning (draft, non-normative)
+# Hyphaweave: positioning (non-normative)
 
 | Field | Value |
 | --- | --- |
-| Document status | `DRAFT` — candidate; not reviewed, not adopted |
-| Version | 0.1 (English adaptation of the 2026-11-09 positioning draft) |
-| Date | 2026-11-10 |
+| Document status | **Adopted** (Inceptless decisions 2026-12-26 #1 and #2) |
+| Version | 1.0 (first adopted version; adapted from the 2026-11-09 positioning draft) |
+| Date | 2026-12-26 |
 | Basis | `weave-record/1` decision draft v0.1 (2026-11-07) and correction v0.1.1 |
 | Normativity | **Non-normative.** This document does not modify any project's protocol, gates or storage, and it is not an authorization to build, publish or implement anything. |
-| Decision owner | The founder. The project name is decided; the recommendations below are not. |
+| Decision owner | The founder. |
 
-> This is a positioning draft, not an architecture decision record and not a
+> This is a positioning document, not an architecture decision record and not a
 > specification. The record format itself is defined by the `weave-record/1`
 > decision draft and, in this repository, by [`../spec/weave-record-1.md`](../spec/weave-record-1.md).
 > If the two disagree, the decision draft wins.
@@ -48,11 +48,11 @@ Two principles run through everything:
 
 ## 3. Scope: three parts
 
-| Part | Content | Status at H0 |
+| Part | Content | Status |
 | --- | --- | --- |
-| **Records** — `weave-record/1` | Specification and schemas for the envelope, references, containers, erasure and authorization; conformance vectors; offline manual verification steps; two independent reference verifiers (Python and Rust) | Draft v0.1 decided 2026-11-07; **Python reference verifier implemented in this repository; a Rust verifier exists on a separate branch and has not yet caught up with the current revision; J1/J2 acceptance has not happened** |
-| **Keys and consent** | Record kinds `weave.key.declared / rotated / revoked`, `weave.consent.granted / revoked`, `weave.grant`; local trust rules (trust on first use, no central CA) | Kinds decided; the human-key foundation is still a dependency and is not provided by this repository |
-| **Offline transport** | A shared component (framing, fragment reassembly, deduplication, TTL relay queue, QR text packages) that carries arbitrary `weave-record/1` containers | **Not part of H0.** It is not extracted or shipped here yet |
+| **Records** — `weave-record/1` | Specification and schemas for the envelope, references, containers, erasure and authorization; conformance vectors; offline manual verification steps; two independent reference verifiers (Python and Rust) | **Version 1.0, stable** (announced 2026-12-05). Both verifiers are in this repository and implement version 1.0; J1 and J2 acceptance passed |
+| **Keys and consent** | Record kinds `weave.key.declared / rotated / revoked`, `weave.consent.granted / revoked`, `weave.grant`; local trust rules (trust on first use, no central CA) | Kinds specified in version 1.0; the human-key foundation is a dependency and is not provided by this repository |
+| **Offline transport** | A shared component (framing, fragment reassembly, deduplication, TTL relay queue, QR text packages) that carries arbitrary `weave-record/1` containers | **Not extracted or shipped here**, and not scheduled |
 
 Records are the core; the other two depend on them. Keys and consent are
 themselves records, and transport only moves record containers.
@@ -84,12 +84,14 @@ themselves records, and transport only moves record containers.
 - **No exception channel for agents.** Strictest-label propagation and the
   `local-only` export refusal apply to agents exactly as they do to humans.
 
-## 6. First milestone
+## 6. First milestone (completed 2026-12)
 
-Following the decision draft's implementation order:
+H0, J1, J2 and H1 are complete. The steps, in the decision draft's
+implementation order:
 
 1. **Prerequisite.** Inceptless makes human keys real (outside this
-   repository); the agent rules depend on it.
+   repository); the agent rules depend on it. A first implementation was merged
+   there on 2026-11-11.
 2. **H0 (this repository).** The five-part specification, schemas and
    conformance vectors, plus the Python reference verifier.
 3. **J1.** A first project pair round-trips records through `weave-record/1`:
@@ -102,9 +104,9 @@ Following the decision draft's implementation order:
 
 J1 and J2 both passing is what makes the format valid. Both passed (J1 on
 2026-11-25, J2 on 2026-12-05), and `weave-record/1` version 1.0 was announced by
-Inceptless decision 2026-12-05 #2. The offline transport
-component is not part of this milestone; it is extracted only after J1 works,
-so that the format and the transport are not changed at the same time.
+Inceptless decision 2026-12-05 #2. The offline transport component was not part
+of this milestone, so that the format and the transport were not changed at the
+same time; it has not been extracted and is not scheduled.
 
 ## 7. Evaluation metrics
 
@@ -113,9 +115,9 @@ so that the format and the transport are not changed at the same time.
 - An outsider can manually verify a container using only the specification and
   no implementation (target: yes; `spec/offline-verification.md` is the guide,
   and an independent reviewer executed it against the L0 example during H0
-  review).
+  review; an outsider has not yet checked version 1.0).
 - How many lines of adapter code and how much internal change a project needs
-  to adopt the format (the "smallest internal change" promise is tested here).
+  to adopt the format (the "smallest internal change" promise is tested here; not measured yet).
 - A container written a decade ago still verifies with the current verifier
   (the "never abandon old versions" promise, tested with the frozen v1.0
   regression vector set).
@@ -141,7 +143,7 @@ so that the format and the transport are not changed at the same time.
 
 Following decision K2 and the 2026-11-10 licensing decision: specification and
 documentation prose are CC-BY-4.0; code, schemas and conformance vectors are
-Apache-2.0; brand assets, if any are ever added, are reserved under
+Apache-2.0; the brand assets in `assets/` are reserved under
 `LicenseRef-Inceptless-Brand`. The Apache-2.0 patent grant matters for a format
 that wants others to implement it independently and confidently. See
 [`../LICENSING.md`](../LICENSING.md). Contributions require the Inceptless CLA
@@ -152,27 +154,23 @@ that wants others to implement it independently and confidently. See
 | Risk | Mitigation |
 | --- | --- |
 | The specification exists but no project actually adopts it | J1 and J2 are acceptance conditions; both round trips passed before version 1.0 |
-| A single maintainer, so "independent implementation" would be a hollow claim | The second verifier is written by a different implementer, preferably an outsider, from the specification and vectors only; the README states honestly who implemented what |
+| A single maintainer, so "independent implementation" would be a hollow claim | The second (Rust) verifier was written by a separate implementer within the same project, from the specification and vectors only; it is not an outside implementation, and one by an outsider is still wanted |
 | Human keys are delayed and the agent rules stay theoretical | The human-key foundation is a prerequisite; revision 1 reports `accepted` records that carry no signature from a declared human key with the `N_NO_HUMAN_SIGNATURE` notice (a notice, not a rejection) |
 | Scope creep into an identity system or a sync network | The non-goals are fixed; new parts require a written proposal |
 | Renaming the project changes the format name in already-written records | Project name and format identifier are separate: the project is Hyphaweave, the format identifier is always `weave-record/1` |
 
 ## 11. Open questions
 
-The concrete open questions for this milestone — in particular the
-implementation-shape choices that were `PROVISIONAL` in the specification until
-version 1.0 —
-are tracked in [`open-questions.md`](open-questions.md). When the two documents
-differ, that file and the decision log govern.
+The questions decided for version 1.0, the implementation-shape choices that
+were `PROVISIONAL` until then and the remaining open points are recorded in
+[`open-questions.md`](open-questions.md). When the two documents differ, that
+file governs; the decision log governs over both.
 
-The repository is public now, so publication timing is no longer an open
-question; this positioning draft did not decide it.
+The repository is public; this document did not decide the publication timing.
 
-## 12. Adoption flow
+## 12. Adoption
 
-1. The founder resolves the open questions that block adoption.
-2. An independent reviewer checks this document and the decision draft against
-   each other.
-3. A separate adoption record is entered in the decision log.
-4. Adoption is not the same as building the repository; building is a separate
-   decision.
+An independent reviewer within the project checked this document against the
+decision draft, and it was adopted on 2026-12-26. Adoption does not change the
+specification and does not authorize building, publishing or implementing
+anything.
