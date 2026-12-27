@@ -23,6 +23,7 @@ As of 2026-12-27, most serious first.
 | 14 | The policy file and the channel for the first event digest are the only root of trust; signatures of retired keys keep counting unless the owner sets a cutoff | choice of the draft | operator discipline; Appendix B, 2 |
 | 15 | The new CI has never run on GitHub | nothing was pushed | a push |
 | 16 | `cryptography` 49 and later has no wheel for macOS on x86_64 | upstream | build from source there |
+| 17 | Two slow Rust gates for version 1 fail, on the base commit `27eef8b` in the same way: the byte-flip gate for records misses one exemption that `vectors/GATE-3-EXCEPTIONS.md` lists, and the ablation gate stops at an assertion, so the committed cases are not shown to pin every Rust check | they are not in CI, so nobody noticed; found on 2026-12-27 | repair both tests and run them in CI |
 
 ## Claims this project must not make
 
