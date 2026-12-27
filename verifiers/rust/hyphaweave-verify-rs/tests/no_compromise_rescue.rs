@@ -3,7 +3,9 @@
 
 //! `--no-compromise-rescue`: a receipt is no evidence for a signature (S-01).
 //! The option is stricter than the specification and off by default; these
-//! tests mirror `verifiers/python/tests/test_no_compromise_rescue.py`.
+//! tests mirror `verifiers/python/tests/test_no_compromise_rescue.py`. The
+//! attacks of S-01 and S-19 are built and run against both verifiers by
+//! `tools/security_demos.py` (CI, Rust job).
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -93,7 +95,38 @@ fn keyset_record_is_not_rescued() {
 fn no_change_without_a_compromised_key() {
     let default = case("integrity-levels", "l2-valid", false);
     assert_eq!(default.0, 0);
-    assert_eq!(default, case("integrity-levels", "l2-valid", true));
+    assert!(!default.1.contains("strict_options"));
+    let strict = case("integrity-levels", "l2-valid", true);
+    let marker = "  \"strict_options\": [\n    \"no-compromise-rescue\"\n  ],\n";
+    assert!(strict.1.contains(marker));
+    assert_eq!(default, (strict.0, strict.1.replace(marker, "")));
+}
+
+#[test]
+fn strict_revocations_is_named_and_refused_for_vectors() {
+    let case = vectors().join("integrity-levels/l2-valid");
+    let output = run(&[
+        "container".to_owned(),
+        case.join("container").display().to_string(),
+        "--keys".to_owned(),
+        vectors().join("keys/keyset").display().to_string(),
+        "--tsa-trust".to_owned(),
+        case.join("tsa.crt.pem").display().to_string(),
+        "--strict-revocations".to_owned(),
+        OPTION.to_owned(),
+    ]);
+    assert_eq!(output.status.code(), Some(0));
+    let report = String::from_utf8(output.stdout).expect("UTF-8 report");
+    assert!(report.contains(
+        "\"strict_options\": [\n    \"no-compromise-rescue\",\n    \"strict-revocations\"\n  ]"
+    ));
+    let output = run(&[
+        "vectors".to_owned(),
+        vectors().display().to_string(),
+        "--strict-revocations".to_owned(),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
 }
 
 #[test]

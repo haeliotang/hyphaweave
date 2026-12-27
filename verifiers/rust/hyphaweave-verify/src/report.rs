@@ -270,6 +270,9 @@ pub struct VerifierInfo {
 pub struct Report {
     /// Test-only skipped-check codes (§14.7); empty unless the hook is active.
     pub checks_disabled: Vec<Code>,
+    /// Options in use that are stricter than the specification. Not a member
+    /// of the specification's report (§14.6): printed only when not empty.
+    pub strict_options: Vec<&'static str>,
     /// Report version, `"1"`.
     pub report_version: String,
     /// Specification identifier, `"weave-record/1"`.

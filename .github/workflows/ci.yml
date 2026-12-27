@@ -357,6 +357,12 @@ jobs:
         # bytes after normalizing the §14.6 verifier identity object.
         run: python verifiers/rust/scripts/compare_reports.py --include-frozen
 
+      - name: S-01 and S-19 demonstrations and the stricter options, both verifiers
+        run: |
+          python tools/security_demos.py --sweep \
+            --verifier hyphaweave-verify \
+            --verifier "$PWD/verifiers/rust/target/release/hyphaweave-verify-rs"
+
       - name: weave-record/2 vectors, both verifiers and their reports compared
         # No normalisation: version 2 reports name no program (section 12).
         run: |

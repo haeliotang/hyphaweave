@@ -31,7 +31,7 @@ from typing import Callable, Protocol
 
 from . import encoding
 from .errors import WeaveError
-from .times import timestamp_sort_key
+from .times import parse_timestamp, timestamp_sort_key
 
 
 @dataclass(frozen=True)
@@ -768,11 +768,20 @@ def check_revoked_semantics(
 
 
 def _timestamp_ms(value: str) -> int:
-    """Convert a TS literal to integer milliseconds (S2 comparison unit)."""
-    from datetime import datetime, timezone
+    """Convert a TS literal to integer milliseconds since 1970 (S2 comparison unit).
 
-    parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
-        tzinfo=timezone.utc
-    )
-    return int(parsed.timestamp() * 1000)
+    Integer arithmetic in the proleptic Gregorian calendar over the whole range of
+    §2.8, years 0000 to 9999. ``datetime`` has no year 0000 and was used here before:
+    a revocation effective in that year stopped the verifier without a report.
+    """
+    year, month, day, hour, minute, second, millisecond = parse_timestamp(value)
+    # Days from 1970-01-01 (the civil-from-days algorithm, months counted from March).
+    shifted_year = year - (1 if month <= 2 else 0)
+    era = shifted_year // 400
+    year_of_era = shifted_year - era * 400
+    day_of_year = (153 * (month + (9 if month <= 2 else -3)) + 2) // 5 + day - 1
+    day_of_era = year_of_era * 365 + year_of_era // 4 - year_of_era // 100 + day_of_year
+    days = era * 146097 + day_of_era - 719468
+    return ((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + millisecond
+
 

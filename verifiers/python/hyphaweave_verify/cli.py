@@ -42,6 +42,22 @@ EXIT_HOOK_DISABLED = 3
 # ---------------------------------------------------------------------------
 
 
+_STRICT_REVOCATIONS_HELP = (
+    "stricter than the specification: the time a key revocation claims decides nothing "
+    "and no revocation disables another; every revocation whose own checks pass takes effect"
+)
+
+
+def _strict_options(namespace: argparse.Namespace) -> list[str]:
+    """The stricter-than-specification options in use, as the report names them."""
+    names = []
+    if getattr(namespace, "no_compromise_rescue", False):
+        names.append("no-compromise-rescue")
+    if getattr(namespace, "strict_revocations", False):
+        names.append("strict-revocations")
+    return names
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
@@ -65,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     record = subparsers.add_parser("record", help="verify one record file")
     record.add_argument("file", help="path to the record JSON file")
     record.add_argument("--keys", metavar="DIR", help="directory of key-lifecycle records")
+    record.add_argument("--strict-revocations", action="store_true", help=_STRICT_REVOCATIONS_HELP)
     record.add_argument("--json", action="store_true", help="emit JSON (the default)")
 
     container = subparsers.add_parser("container", help="verify a container directory or zip")
@@ -72,6 +89,9 @@ def build_parser() -> argparse.ArgumentParser:
     container.add_argument("--keys", metavar="DIR", help="directory of key-lifecycle records")
     container.add_argument("--tsa-trust", metavar="PEM", help="TSA trust anchors (PEM bundle)")
     container.add_argument("--previous", metavar="DIR", help="previous container")
+    container.add_argument(
+        "--strict-revocations", action="store_true", help=_STRICT_REVOCATIONS_HELP
+    )
     container.add_argument(
         "--no-compromise-rescue",
         action="store_true",
@@ -106,6 +126,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if namespace.command is None:
         parser.print_usage(sys.stderr)
         return EXIT_USAGE
+    strict_options = _strict_options(namespace)
+    verifier.STRICT_REVOCATIONS.set("strict-revocations" in strict_options)
     try:
         skipper = CheckSkipper.from_env(bool(namespace.test_hooks))
         if namespace.command == "record":
@@ -120,6 +142,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as error:
         print("%s: I/O error: %s" % (PROGRAM, error.strerror or error), file=sys.stderr)
         return EXIT_USAGE
+    if strict_options:
+        # Not a member of the specification's report (§14.6): present only when an
+        # option that is stricter than the specification was used.
+        report["strict_options"] = strict_options
     output = report_module.serialize(report)
     sys.stdout.buffer.write(output)
     sys.stdout.buffer.flush()

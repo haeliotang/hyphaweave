@@ -2341,8 +2341,13 @@ impl World {
         let mut decided: Vec<KeyRev> = Vec::new();
         let mut possible: Vec<KeyRev> = Vec::new();
         let mut worlds: Option<SettledWorld> = None;
+        // `--strict-revocations`: every rung, and a revocation target, is
+        // judged in the world without revocations; the world of the other
+        // records is settled once, after the last rung.
+        let strict_order = self.options.strict_revocations;
+        let mut joined = false;
         for (order, rung) in &rungs {
-            if cutoff.is_some_and(|cutoff| order >= cutoff) {
+            if cutoff.is_some_and(|cutoff| strict_order || order >= cutoff) {
                 break;
             }
             let settled = match worlds.take() {
@@ -2354,6 +2359,10 @@ impl World {
             if outcome.is_valid() {
                 if let Some(revocation) = outcome.key_revocation.clone() {
                     decided.push(revocation);
+                    if strict_order {
+                        joined = true;
+                        worlds = Some(settled);
+                    }
                     continue;
                 }
             }
@@ -2386,8 +2395,12 @@ impl World {
                 codes.join(",")
             ));
             possible.push(revocation);
+            if strict_order {
+                joined = true;
+                worlds = Some(settled);
+            }
         }
-        match worlds {
+        match worlds.filter(|_| !joined) {
             Some(settled) => settled.strict,
             None => {
                 self.settle_ladder_world(outcomes, &rung_set, &decided, &possible)

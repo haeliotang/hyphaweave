@@ -117,6 +117,7 @@ pub fn verify_vectors(directory: &Path, options: &VerifyOptions) -> Result<Repor
     };
     Ok(Report {
         checks_disabled: options.checks_disabled(),
+        strict_options: Vec::new(),
         report_version: REPORT_VERSION.to_owned(),
         spec: SPEC.to_owned(),
         target: Target::Vectors,
@@ -700,6 +701,7 @@ mod tests {
     ) -> Report {
         Report {
             checks_disabled: Vec::new(),
+            strict_options: Vec::new(),
             report_version: "1".to_owned(),
             spec: "weave-record/1".to_owned(),
             target,

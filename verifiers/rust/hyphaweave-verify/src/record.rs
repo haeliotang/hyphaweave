@@ -79,6 +79,7 @@ pub fn verify_record_target(bytes: &[u8], options: &VerifyOptions) -> Result<Rep
     };
     Ok(Report {
         checks_disabled: options.checks_disabled(),
+        strict_options: options.strict_options(),
         report_version: crate::REPORT_VERSION.to_owned(),
         spec: crate::SPEC.to_owned(),
         target: Target::Record,

@@ -90,8 +90,11 @@ def test_no_change_without_a_compromised_key():
     case = VECTORS / "integrity-levels" / "l2-valid"
     arguments = ["container", str(case / "container"), "--keys", str(KEYSET)]
     arguments += ["--tsa-trust", str(case / "tsa.crt.pem")]
-    assert _run(arguments) == _run([*arguments, OPTION])
-    assert _run(arguments)[0] == 0
+    code, default = _run(arguments)
+    strict_code, strict = _run([*arguments, OPTION])
+    assert strict.pop("strict_options") == ["no-compromise-rescue"]
+    assert "strict_options" not in default
+    assert (code, default) == (strict_code, strict) and code == 0
 
 
 def test_never_better_on_any_compromise_case():

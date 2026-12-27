@@ -1087,6 +1087,7 @@ impl<'a> Run<'a> {
         let limitations = limitations::compute(&records, Some(&self.container), facts);
         Report {
             checks_disabled: self.options.checks_disabled(),
+            strict_options: self.options.strict_options(),
             report_version: crate::REPORT_VERSION.to_owned(),
             spec: crate::SPEC.to_owned(),
             target: Target::Container,

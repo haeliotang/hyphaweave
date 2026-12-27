@@ -60,6 +60,12 @@ pub struct VerifyOptions {
     /// `E_KEY_COMPROMISED`, in the container and in the keyset. Stricter than
     /// the specification; never the default (security/advisories, S-01).
     pub no_compromise_rescue: bool,
+    /// `--strict-revocations`: every revocation record is judged in the world
+    /// without any revocation, so the time a revocation claims decides nothing
+    /// and no revocation disables another; all that are valid there take
+    /// effect. Stricter than the specification; never the default
+    /// (security/advisories, S-19).
+    pub strict_revocations: bool,
 }
 
 impl VerifyOptions {
@@ -67,6 +73,20 @@ impl VerifyOptions {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The options in use that are stricter than the specification, as the
+    /// report names them in `strict_options`; empty in normal operation.
+    #[must_use]
+    pub fn strict_options(&self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        if self.no_compromise_rescue {
+            names.push("no-compromise-rescue");
+        }
+        if self.strict_revocations {
+            names.push("strict-revocations");
+        }
+        names
     }
 
     /// True when the named check is disabled by the test-only hook. Always

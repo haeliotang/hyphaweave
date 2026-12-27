@@ -2001,6 +2001,11 @@
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
+            "location": "tools/security_demos.py",
+            "symbol": "hashlib.sha512",
+            "additionalContext": "role=tool; library=hashlib; references=2"
+          },
+          {
             "location": "verifiers/python/hyphaweave_verify/ed25519.py",
             "symbol": "hashlib.sha512",
             "additionalContext": "role=verifier; library=hashlib; references=1"
@@ -3942,7 +3947,7 @@
     },
     {
       "name": "hyphaweave:import:hashlib",
-      "value": "tools/byte_flip_gate.py, tools/check_external.py, tools/check_frozen.py, tools/check_secrets.py, tools/crash_fuzz.py, tools/crypto_inventory.py, tools/edcraft.py, tools/gen_vectors.py, tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/recordlib.py, tools/v2/ablate.py, tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/diff_fuzz.py, tools/v2/extract_external.py, tools/v2/tsa.py, tools/wcj.py, verifiers/python/hyphaweave_verify/cli.py, verifiers/python/hyphaweave_verify/container.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/hyphaweave_verify/encoding.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/cli.py, verifiers/python/hyphaweave_verify/v2/container.py, verifiers/python/hyphaweave_verify/v2/encoding.py, verifiers/python/hyphaweave_verify/v2/evidence.py, verifiers/python/hyphaweave_verify/v2/receipts.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/hyphaweave_verify/vectors_runner.py, verifiers/python/hyphaweave_verify/verifier.py, verifiers/python/hyphaweave_verify/zipread.py, verifiers/python/tests/test_container.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_encoding.py, verifiers/python/tests/test_l2_timestamps.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/test_v2_container.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
+      "value": "tools/byte_flip_gate.py, tools/check_external.py, tools/check_frozen.py, tools/check_secrets.py, tools/crash_fuzz.py, tools/crypto_inventory.py, tools/edcraft.py, tools/gen_vectors.py, tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/recordlib.py, tools/security_demos.py, tools/v2/ablate.py, tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/diff_fuzz.py, tools/v2/extract_external.py, tools/v2/tsa.py, tools/wcj.py, verifiers/python/hyphaweave_verify/cli.py, verifiers/python/hyphaweave_verify/container.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/hyphaweave_verify/encoding.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/cli.py, verifiers/python/hyphaweave_verify/v2/container.py, verifiers/python/hyphaweave_verify/v2/encoding.py, verifiers/python/hyphaweave_verify/v2/evidence.py, verifiers/python/hyphaweave_verify/v2/receipts.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/hyphaweave_verify/vectors_runner.py, verifiers/python/hyphaweave_verify/verifier.py, verifiers/python/hyphaweave_verify/zipread.py, verifiers/python/tests/test_container.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_encoding.py, verifiers/python/tests/test_l2_timestamps.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/test_v2_container.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
     },
     {
       "name": "hyphaweave:import:ml_dsa",

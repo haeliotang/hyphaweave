@@ -51,6 +51,9 @@ pub fn to_bytes(report: &Report) -> Vec<u8> {
 pub(crate) fn report_value(report: &Report) -> Value {
     let mut object = Object::new();
     object.insert("checks_disabled", code_array(&report.checks_disabled));
+    if !report.strict_options.is_empty() {
+        object.insert("strict_options", code_array(&report.strict_options));
+    }
     object.insert("report_version", Value::Str(report.report_version.clone()));
     object.insert("spec", Value::Str(report.spec.clone()));
     object.insert("target", Value::Str(report.target.as_str().to_owned()));

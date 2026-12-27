@@ -264,6 +264,7 @@ fn output_is_ascii_with_one_trailing_lf() {
 fn base_report(target: Target, verdict: Verdict) -> Report {
     Report {
         checks_disabled: Vec::new(),
+        strict_options: Vec::new(),
         report_version: hyphaweave_verify::REPORT_VERSION.to_owned(),
         spec: hyphaweave_verify::SPEC.to_owned(),
         target,

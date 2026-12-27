@@ -19,6 +19,7 @@ against a :class:`Context` iterated to a deterministic fixed point.
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import os
 import stat
@@ -2306,6 +2307,15 @@ def _settle_worlds(
     )
 
 
+#: The operator's ``--strict-revocations``. Stricter than the specification and
+#: never its default (security/advisories, S-19): every revocation record is judged
+#: in the world without any revocation, so the time a revocation claims decides
+#: nothing and no revocation disables another; all that are valid there take effect.
+STRICT_REVOCATIONS: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "strict_revocations", default=False
+)
+
+
 def _verify_on_ladder(
     keyset_views: list[RecordView],
     views: list[RecordView],
@@ -2377,15 +2387,22 @@ def _verify_on_ladder(
             possible_rungs=frozenset(revocation.record_digest for _, revocation in possible),
         )
 
+    strict_order = STRICT_REVOCATIONS.get()
+    joined = False
     for rung in rungs:
-        if cutoff is not None and not _ladder_order(rung) < cutoff:
+        if cutoff is not None and (strict_order or not _ladder_order(rung) < cutoff):
+            # --strict-revocations: a revocation target is judged, like every
+            # other revocation, in the world without revocations.
             break
         if worlds is None:
             worlds = settle()
         attempt_record(rung, worlds.strict)
         if rung.verdict == "valid" and rung.key_revocation is not None:
             decided.append((_ladder_order(rung), rung.key_revocation))
-            worlds = None
+            if strict_order:
+                joined = True
+            else:
+                worlds = None
             continue
         revocation = _lenient_revocation(rung, worlds.lenient)
         if revocation is None:
@@ -2400,6 +2417,11 @@ def _verify_on_ladder(
             continue
         _probe("X undecided-rung %s %s" % (_short(rung.loaded.digest), ",".join(rung.errors)))
         possible.append((_ladder_order(rung), revocation))
+        if strict_order:
+            joined = True
+        else:
+            worlds = None
+    if joined:
         worlds = None
     if worlds is None:
         worlds = settle()

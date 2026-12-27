@@ -33,8 +33,8 @@ const USAGE: &str = "\
 hyphaweave-verify-rs -- independent verifier for weave-record/1
 
 Usage:
-  hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--json]
-  hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--json]
+  hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--strict-revocations] [--json]
+  hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--strict-revocations] [--json]
   hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--json]
   hyphaweave-verify-rs record <file> --policy <file> [--context <dir>]
   hyphaweave-verify-rs container <dir|zip> --policy <file> [--context <dir>]
@@ -53,6 +53,10 @@ Options:
                         timestamp receipt rescues a signature by a key with a
                         key-compromise revocation (E_KEY_COMPROMISED). A
                         receipt covers content, not signatures
+  --strict-revocations  record and container; stricter than the specification:
+                        the time a key revocation claims decides nothing and
+                        no revocation disables another; every revocation whose
+                        own checks pass takes effect
   --json                accepted for compatibility; JSON is the only output
   --policy <file>       verify weave-record/2 (draft, provisional) under this
                         local policy; no other option of version 1 is allowed
@@ -115,6 +119,7 @@ fn run() -> Result<ExitCode, UsageError> {
     let mut previous: Option<PathBuf> = None;
     let mut context: Option<PathBuf> = None;
     let mut no_compromise_rescue = false;
+    let mut strict_revocations = false;
     let tokens = &argv[1..];
     let mut index = 0;
     while index < tokens.len() {
@@ -124,6 +129,10 @@ fn run() -> Result<ExitCode, UsageError> {
         match token {
             // The only output form (§14.6); accepted without effect.
             "--json" => index += 1,
+            "--strict-revocations" => {
+                strict_revocations = true;
+                index += 1;
+            }
             "--no-compromise-rescue" => {
                 no_compromise_rescue = true;
                 index += 1;
@@ -177,7 +186,13 @@ fn run() -> Result<ExitCode, UsageError> {
         ));
     }
     let mut options = VerifyOptions::new();
+    if strict_revocations && matches!(command, Command::Vectors(_)) {
+        return Err(UsageError(
+            "--strict-revocations is an option of the record and container commands".to_owned(),
+        ));
+    }
     options.no_compromise_rescue = no_compromise_rescue;
+    options.strict_revocations = strict_revocations;
     if test_hooks {
         options.skip_checks = skip_checks()?;
     }
