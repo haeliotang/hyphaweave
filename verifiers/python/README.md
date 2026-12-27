@@ -189,7 +189,14 @@ The prose below is explanatory documentation, not report content.
   specification: no timestamp receipt rescues a signature by a key that has a valid
   `key-compromise` revocation (§9.4), in the container or in the keyset; such a signature is
   `E_KEY_COMPROMISED`. A receipt covers the content of a container, not its signatures. The
-  report has no member that names the option. The conformance vectors are judged without it.
+  conformance vectors are judged without it.
+* `--strict-revocations` (record and container commands, off by default): every key revocation is
+  judged without any other revocation in force, so the time a revocation claims decides nothing and no
+  revocation disables another (§9.5). Stricter than the specification: more signatures fail, and the only records
+  that fare better are revocations that another revocation had disabled.
+* A report made with one of these two options names it in a member `strict_options`, which the
+  specification's report does not have and which is absent otherwise
+  ([`security/advisories/`](../../security/advisories/)).
 * L2 timestamps require an explicit `--tsa-trust` anchor matching the signer leaf
   certificate's SHA-256 fingerprint. Without it a timestamp is
   `present-unverified`, the container is at most `unverifiable`

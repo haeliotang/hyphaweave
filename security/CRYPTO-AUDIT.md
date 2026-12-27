@@ -10,32 +10,23 @@ reading unless the text says that something was run. Status is as of 2026-12-27.
 Machine-readable inventory: [`crypto-inventory.json`](crypto-inventory.json) (CycloneDX 1.6, generated and checked by
 `tools/crypto_inventory.py`).
 
-## The finding that affects version 1 today
+## The two findings that affect version 1 today
 
-**S-01, critical: a version 1 timestamp does not cover signatures.** The receipt covers the manifest digest. The
+**S-01, high: a version 1 timestamp does not cover signatures.** The receipt covers the manifest digest. The
 manifest names records by digests that leave out `sigs`, and the manifest signature is not covered either. Section
 9.4 lets a trusted receipt from before a compromise rescue a signature by the compromised key. An attacker who
-prepares content and has it timestamped *before* stealing a key can sign it *afterwards*, and the old receipt then
-counts as evidence for the new signature.
+prepares content and has it timestamped *before* getting a key can sign it *afterwards*, and the old receipt then
+counts as evidence for the new signature. The first reading rated this critical; because the content must be
+stamped before the compromise, the rating is high.
 
-**Demonstrated on 2026-12-27** with public test keys: in the vector
-`key-lifecycle/compromise-rescued-by-timestamp` the signature of the compromised key was replaced by a different
-one, made now with another nonce; manifest and receipt stayed as they were. Both version 1 verifiers report
-`valid`, exit 0. Limits: for a record in a container the attacker must have had the exact content, naming the victim's key,
-timestamped by a trusted authority before the compromise, and the revocation must not itself be needed inside the container. The
-second reader therefore considered "high" for version 1 taken alone. Three version 2 cases test the same class
-of attack (`evidence/s-01-*` and `evidence/carried-other-signature`); none is accepted.
+**S-19, high: revocations are ordered by the time they claim** (section 9.5). The holder of a stolen key can write
+a revocation that is ordered before the owner's and so disable it. It needs no preparation and no timestamp.
 
-The receipt of a container also rescues signatures of **keyset** records (§9.4, outcome 1), which it does not
-cover at all, so there not even the content has to be known in advance. **Demonstrated on 2026-12-28:** in
-`key-lifecycle/receipt-rescues-keyset-owner-cosignature` a key declaration made and signed after the compromise
-with the compromised owner key replaced the one in the keyset; both verifiers report `valid`, and `unverifiable`
-without the owner's signature or without trust in the receipt. The attacker must get the record into the keyset
-that the operator uses.
-
-Version 1 is frozen and was not changed. Until a decision is made, a version 1 receipt should be read as "this
-content existed", never as "this signature existed". `SECURITY.md` asks for private coordination of such reports,
-and this repository is public: **publishing this branch publishes this finding.**
+Both were demonstrated with public test keys in both verifiers (`tools/security_demos.py`), and a second reviewer,
+asked to refute them, confirmed both with inputs of its own and corrected the first descriptions. Details, limits
+and what to do: [`advisories/`](advisories/). Version 1 is frozen and its default verdicts were not changed; the
+verifiers have two options that are stricter than the specification. `SECURITY.md` asks for private coordination
+of such reports, and this repository is public: **publishing this branch publishes these findings.**
 
 ## Findings
 
@@ -44,7 +35,7 @@ still open in version 1**, on which all real data rests.
 
 | Id | Severity | Finding | Status |
 |---|---|---|---|
-| S-01 | critical | timestamps do not cover signatures | open in version 1; solved in version 2 (§9.2) |
+| S-01 | high | timestamps do not cover signatures. Demonstrated; see above | option `--no-compromise-rescue` in version 1; solved in version 2 (§9.2) |
 | S-02, P-01, R-4 | critical | all authentication rests on Ed25519, RSA and ECDSA | open in version 1; solved in version 2 for records and manifests |
 | S-03, P-03, R-5 | critical | unknown algorithms are ignored, so an added post-quantum signature could be stripped | solved in version 2 (closed registry, signers in signed content) |
 | S-04 | high | replacing signatures inside a container is not visible | solved in version 2 for record signatures (file digests); a replaced manifest signature shows only with a receipt |
@@ -59,7 +50,8 @@ still open in version 1**, on which all real data rests.
 | S-14 | medium | manifest signer not bound to the publisher | solved in version 2 (§8.3); the actor of an unsigned record is still only a claim, reported as `authentication: container` |
 | S-15, S-17 | medium | delegation, signature set | solved in version 2 (§7.3, §4.3) |
 | S-18 | medium | mixing versions | solved in version 2 (§1.2, §4.5, §10) |
-| S-19 | high | revocations are ordered by their *claimed* time (v1 §9.5): the thief of a key can backdate a revocation of a key that signed the owner's revocation (stolen key of class `human` or `organization`), or a retirement of the stolen key itself (any class, if that key co-signed the owner's revocation), and so disable that revocation. **Demonstrated on 2026-12-28** in both verifiers: with the owner's `key-compromise` revocation in the keyset, a container of the thief with a backdated revocation and a new record is `valid`, exit 0; without the backdated revocation, or with one that claims a later time, it is `invalid` (`E_KEY_COMPROMISED`). No timestamp is involved. See [`advisories/`](advisories/) | solved in version 2 (no claimed times); open in version 1 |
+| S-19 | high | revocations are ordered by their *claimed* time (v1 §9.5); a stolen key can disable its own revocation. Demonstrated; see above | option `--strict-revocations` in version 1; solved in version 2 for identities (no claimed times) |
+| R-15 | medium | the Python verifier computed the millisecond value of a revocation's `effective_at` through a float: about one value in a hundred was one millisecond too small, which moves the §9.4 bound by that millisecond against the specification and the Rust verifier (by calculation; no receipt at such a bound was built), and a revocation effective in the year 0000 stopped it without a report where the Rust verifier answers. Found by the second reviewer and while repairing | fixed: integer arithmetic |
 | R-2 | medium | Python accepts more ECDSA curves in receipts than Rust | open in version 1; version 2 names the curves |
 | R-1 | medium | RSA exponents that the specification allows are refused, at different limits, by the two libraries | open in version 1; version 2 sets a common limit |
 | R-3 | low | unused bits of an EC public key are not checked | **changed by the dependency upgrade:** `cryptography` 46.0.5 accepted such a key, 51.0.1 refuses it (run on the key loader). So the Python verifier now refuses a version 1 receipt with it and the Rust verifier does not. Version 2 requires 0 |
@@ -70,6 +62,16 @@ still open in version 1**, on which all real data rests.
 | R-14 | low | the shipped Rust command contains the disclosed check-skip hook | unchanged in version 1; not available with `--policy` |
 | W-01 to W-04 | high for migration | the writer library knows only version 1 and Ed25519, no rotation, key file too small | open, another repository |
 | W-05, W-06 | low | key derivation memory is not fully wiped | open, another repository |
+
+## Review of version 2 for the same family of flaws (2026-12-28)
+
+A second AI reviewer, given the two version 1 findings, looked in the draft for trust that rests on a claimed time or
+order, built 17 inputs and ran both verifiers on each; the reports were identical. It found no way to have a
+forged signature accepted after the owner has answered a compromise as the text asks. It found four places where
+the text itself lets something pass or fail on a claim; they are points 10 to 13 of Appendix B of the
+specification, and the two gravest were run again by the author of this audit. The event log is ordered only by
+hashes, event types and the operator's pins. Not examined: the Rust source line by line, ASN.1 parsing of
+receipts, zip reading, renewal with SHA-512, ML-DSA receipts, fallback epochs, erasure.
 
 ## Disagreements of the two version 1 verifiers found while attacking version 2
 

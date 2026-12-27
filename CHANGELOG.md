@@ -18,6 +18,12 @@ All notable changes to this repository are recorded here, newest first.
 - `--no-compromise-rescue` in both version 1 verifiers (container command, off by default): no timestamp
   receipt rescues a signature by a key with a `key-compromise` revocation. Stricter than the specification;
   no default verdict changes.
+- `--strict-revocations` in both version 1 verifiers (record and container commands, off by default): every key
+  revocation is judged without any other in force, so a claimed time decides nothing and no revocation disables
+  another. A report made with either option names it in a new member `strict_options`, absent otherwise.
+- `tools/security_demos.py` builds the attacks of the findings S-01 and S-19 from the public test keys and checks,
+  for any version 1 verifier, that each is accepted by default and refused with its option. CI runs it on both.
+- Draft `weave-record/2`, Appendix B: four more points to decide before freezing (10 to 13), from a review.
 
 ### Changed
 
@@ -31,8 +37,16 @@ All notable changes to this repository are recorded here, newest first.
   the vectors that must notice them are the same. CI checks the anchors before the slow run.
 - Rust gates of version 1 (`tests/gates.rs`): the byte-flip gate for records has the exemption
   `sig/proposed-empty-sigs` that `vectors/GATE-3-EXCEPTIONS.md` lists, and the ablation gate counts a code as
-  killed, and lists it apart, when the verifier stops at its monotonicity assertion without a verdict. Both
-  failed before. CI now runs the three gates in a job of their own.
+  killed, and lists it apart, when the verifier stops at an assertion of its fixed point without a verdict;
+  each such code must also be pinned by a probe in `tests/probes.rs`, and five are. Both gates failed before.
+  CI now runs the three gates in a job of their own.
+
+### Fixed
+
+- Python verifier: the millisecond value of a revocation's `effective_at` is exact. It was computed through a
+  float and was one millisecond too small for about one value in a hundred, which moved the §9.4 bound
+  `genTime + accuracy < T` by that millisecond; and a revocation effective in the year 0000 (allowed by §2.8)
+  stopped the verifier without a report. No vector changes; the Rust verifier was right.
 
 ### Security
 

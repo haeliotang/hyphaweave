@@ -1,89 +1,99 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# DRAFT, not published: a version 1 timestamp does not prove when a signature was made
+# Not yet published: a version 1 timestamp does not prove when a signature was made
 
 | | |
 |---|---|
-| Identifier | S-01 (advisory number: to be assigned) |
-| Status | **draft for the founder; not reviewed, not published** |
+| Identifier | S-01 (advisory number: to be assigned at publication) |
+| Status | text and rating decided by the founder on 2026-12-28; **not published**; to be published with release 1.0.3, together with S-19 |
 | Affected | `weave-record/1` version 1.0, section 9.4 (compromise rescue); both verifiers, every release up to 1.0.2 |
-| Not affected | any verification in which no signing key has a valid `key-compromise` revocation; the draft `weave-record/2` |
+| Not affected | any verification in which no key has a valid `key-compromise` revocation; the draft `weave-record/2` |
 | Kind | design of the format, not an implementation error: both verifiers follow the specification |
-| Severity | our rating: high. No CVSS score was calculated. [to decide] |
-| Found | 2026-12-27, in an internal audit made by AI agents; no report from outside, no known use |
+| Severity | high (our rating; no CVSS score was calculated) |
+| Found | 2026-12-27, in an internal audit made by AI agents. No report from outside, no known use; when this was written, no project had a key with a `key-compromise` revocation |
+| Mitigation | `--no-compromise-rescue` and `--strict-revocations` in release 1.0.3, used together |
 
 ## Summary
 
 When a key is revoked with the reason `key-compromise`, version 1 still accepts a signature by that key if a
 trusted timestamp receipt is older than the compromise (section 9.4, "rescued"). The receipt covers the manifest
-digest. The manifest names each record by a digest that leaves out the record's signatures, and the receipt does
-not cover the manifest signature either. So the receipt proves that the **content** existed before the
-compromise. It does not prove that the **signature** did.
+digest (section 12.2, check 4). The manifest names each record by a digest that leaves out the record's
+signatures (section 2.2), and the receipt does not cover the manifest signature either. So the receipt proves that
+the **content** existed before the compromise. It does not prove that any **signature** did.
 
-A person who holds the compromised key can therefore sign, after the compromise, content that was timestamped
-before it, and both verifiers report `valid`.
+A person who gets the key later can therefore sign content that was timestamped before the compromise, and both
+verifiers report `valid`.
 
 ## What an attacker needs
 
-1. The exact record content, naming the victim's key as its actor, listed in a manifest that a trusted timestamp
-   authority stamped before the effective time of the revocation. The attacker can prepare this without the key.
-2. The victim's private key, at any later time.
+1. Content that names the victim's key as its actor, listed in a manifest that a timestamp authority trusted by
+   the verifying party stamped before the effective time of the revocation. No key is needed for this step: the
+   attacker writes the content, has it stamped, and waits.
+2. The victim's private key, at any later time. With it the attacker signs the records and, if the manifest
+   names the victim too, the manifest.
 3. A verification in which the revocation is known and the receipt is trusted.
 
-What the attacker gains: a record that the victim never signed is reported as signed by the victim's key before
-the compromise. What the attacker cannot do: change content after the receipt, or use a receipt for content it
-does not list.
+What the attacker gains: records the victim never signed are reported as signed by the victim's key before the
+compromise. This includes key declarations that name the victim as owner, rotations and grants, and so records
+signed by other keys that rest on them. What the attacker cannot do: change content after the receipt, use a
+receipt whose time is at or after the compromise, or use a receipt for content it does not list.
 
-**Second case, keyset records.** The receipt of a container also rescues signatures on records of the keyset
-(`--keys`), which the receipt does not cover at all (section 9.4, S5-FIX1/X). There the content need not exist
-before the compromise: the holder of the stolen key can make a new record at any time, for example a key
-declaration that names the victim as the owner of another key, and records signed by that other key are then
-`valid`. The keyset is chosen by the person who verifies, so the attacker must get the record into that keyset.
+Two related cases:
+
+- **Keyset records.** The receipt of a container also rescues signatures on records of the keyset (`--keys`),
+  which the receipt does not cover at all (section 9.4, S5-FIX1/X). A keyset record signed with the stolen key at
+  any time is rescued when the container under verification has a receipt older than the compromise. The keyset
+  is chosen by the verifying party, and whoever can write to it can do more harm without any stolen key, so
+  this case adds little on its own.
+- **Previous container.** The signature of a compromised key on the manifest of a `--previous` container is
+  judged by the time that manifest claims (`created_at`, section 11.5), not by a receipt. A signature made later
+  on a manifest that claims an earlier time is accepted. Its content is fixed by the digest in the next
+  manifest. This was found by the second reviewer and was not run again by the author of the audit.
 
 ## Demonstration
 
-With the public test keys of this repository, on 2026-12-27, release 1.0.2: in the vector
-`key-lifecycle/compromise-rescued-by-timestamp` the signature of the compromised key on
-`record-before-compromise` was replaced by a different valid signature made on that day. Manifest and receipt were
-not touched. The Python and the Rust verifier both report `valid`, exit code 0; the
-verdicts and notices are the same as for the untouched vector, and no notice or limitation in them names the rescue.
+`tools/security_demos.py` builds the cases from the public test keys and runs any version 1 verifier on them. With
+release 1.0.2 of both verifiers:
 
-Keyset case, 2026-12-28, same releases: in the vector `key-lifecycle/receipt-rescues-keyset-owner-cosignature`
-the container says that the key `human-1` is compromised from 2026-12-01, and its receipt is from 2026-11-01. The
-keyset declaration of `program-1` was replaced by a new declaration with another identifier and the time
-2026-12-28, signed on that day with the keys `human-1` and `program-1`. The container was not touched. Both
-verifiers report the container and the note signed by `program-1` as `valid`, exit code 0. Controls, the same in
-both verifiers: without any declaration of `program-1`, with the new declaration but without the signature of
-`human-1`, and with the new declaration but without trust in the receipt, the note is `unverifiable`
-(`E_KEY_UNKNOWN`).
+| Case | Verdict |
+|---|---|
+| Content written and stamped on 2026-11-01 without a key; the key is revoked as compromised from 2026-12-01; record and manifest signed with the key afterwards | **`valid`, exit code 0** |
+| The same with a receipt at the time of the compromise | `invalid` |
+| A committed vector in which the signature of the compromised key is replaced by another one, made later | **`valid`, exit code 0** |
+| A keyset declaration signed with the stolen owner key after the compromise; the container has an older receipt | **`valid`, exit code 0** |
+| The same declaration without the stolen key's signature | `unverifiable` |
 
-## What to do now
+Nothing in the reports names the rescue.
+
+## What to do
 
 - Read a version 1 receipt as "this content existed at that time", never as "this signature existed at that
   time".
-- If one of your keys was compromised: do not rely on a `valid` verdict for records of that key which you did not
-  hold, with their signatures, before the compromise. Compare such records byte for byte with a copy from before
-  it.
-- Take keyset records only from sources you trust, and after a compromise do not add records signed by the
-  compromised key to a keyset.
+- Verify with release 1.0.3 and the options `--no-compromise-rescue` and `--strict-revocations` together when a
+  context holds, or may come to hold, a `key-compromise` revocation. The first option alone can be evaded
+  through S-19. The first option does not cover the `--previous` case.
 - When you publish a container, keep a timestamp receipt over the SHA-256 of the complete container file, outside
   the container. That receipt covers the signatures. The version 1 verifiers do not read it; it is evidence for a
   dispute.
-- Revoke a compromised key as soon as you know. This problem does not make revocation weaker; it limits what a
-  receipt can prove afterwards.
+- Revoke a compromised key as soon as you know.
 
-## Fix
+## What the option does
 
-Version 1.0 is frozen and its verdicts do not change. [to decide: see the mitigation plan.] The draft
-`weave-record/2` stamps a value that covers the signatures (section 9.2) and can seal an existing version 1
-container (section 10); three of its test cases try this attack and none is accepted. It is a draft and must not
-be used for real records yet.
+With `--no-compromise-rescue` no receipt is evidence for section 9.4: every signature by a key with a valid
+`key-compromise` revocation is `E_KEY_COMPROMISED`, in the container and in the keyset. Signatures that were truly
+made before the compromise fail too. It is off by default, because version 1.0 is frozen and a conforming verifier
+must accept what the specification accepts. A report made with it has the member `strict_options`. A verdict can
+get better with the option in one case: when a revocation signed with a compromised key was itself rescued and
+made honest records fail, they pass again.
+
+The draft `weave-record/2` stamps a value that covers the signatures (section 9.2) and can seal an existing
+version 1 container (section 10). It is a draft and must not be used for real records yet.
 
 ## Limits of this advisory
 
-The audit and its checks were made by AI agents; nobody outside the project has confirmed the finding or the
-rating.
+The audit, the option and two reviews of this text were made by AI agents; the second reviewer was asked to refute
+the finding and confirmed it with inputs of its own. Nobody outside the project has examined it.
 
 ## Contact
 

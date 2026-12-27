@@ -1483,3 +1483,19 @@ Computed from the constructions above with non-secret dummy inputs.
    format names the responsible party.
 9. Only the identity that gave a consent can withdraw it (§7.6). If that identity is lost or deactivated,
    the format has no withdrawal; the exporter must then act outside it.
+10. A recovery with the reason `key-compromise` may leave `history_cutoff` null and `cutoffs` empty (§5.3), and
+    signatures of retired keys count (§5.8). A record signed after the recovery with the compromised key, with
+    no evidence of time, is then `valid` with the notice `N_KEY_RETIRED`. Found by a review on 2026-12-28 and
+    reproduced in both verifiers. Proposed: a `key-compromise` recovery must declare a cutoff for the keys it
+    replaces. This is point 2 again, with a result that the reader of a `valid` verdict does not expect.
+11. A grant revocation counts when its signer has lost the right to give the grant, has rotated the key away
+    without a cutoff, or uses a suite past its cutoff, and `revoke.at` is a time the signer claims (§7.3).
+    Reproduced: after the grantor revoked an agent's grant, a revocation signed with the agent's key and
+    claiming the year 2000 makes records under a sub-grant `unverifiable` (`E_GRANT_REVOKED`), although they have
+    evidence of time. Nothing forged is accepted, but the grantor cannot disown the agent's key and has no
+    remedy. The claimed time here is the one place where version 2 still orders by a claim.
+12. A consent can be withdrawn by any anchored `human` or `organization` identity when the consent record is not
+    in the context: the rule on who may withdraw is then "taken as met" (§7.6). Reproduced; with the consent
+    present the withdrawal by a stranger has no effect.
+13. A deactivation is not final: a recovery that forks from before it undoes it (§5.5), unless the operator
+    pins the head. The text does not ask that the recovery key be destroyed at deactivation.

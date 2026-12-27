@@ -1,69 +1,87 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# DRAFT, not published: a stolen key can disable its own revocation in version 1
+# Not yet published: a stolen key can disable its own revocation in version 1
 
 | | |
 |---|---|
-| Identifier | S-19 (advisory number: to be assigned) |
-| Status | **draft for the founder; not reviewed, not published** |
+| Identifier | S-19 (advisory number: to be assigned at publication) |
+| Status | text and rating decided by the founder on 2026-12-28; **not published**; to be published with release 1.0.3, together with S-01 |
 | Affected | `weave-record/1` version 1.0, section 9.5 (order of revocations); both verifiers, every release up to 1.0.2 |
-| Not affected | the draft `weave-record/2`. No kind of version 1 revocation was found that resists |
+| Not affected | the draft `weave-record/2` |
 | Kind | design of the format: both verifiers follow the specification |
-| Severity | our rating: high. No CVSS score was calculated. [to decide] |
-| Found | 2026-12-27 by reading, demonstrated 2026-12-28, in an internal audit made by AI agents; no known use |
+| Severity | high (our rating; no CVSS score was calculated). Graver than S-01: it needs no preparation and no timestamp |
+| Found | 2026-12-27 by reading, demonstrated 2026-12-28, in an internal audit made by AI agents. No known use; when this was written, no project had a key with a `key-compromise` revocation |
+| Mitigation | `--strict-revocations` in release 1.0.3 |
 
 ## Summary
 
 Version 1 decides revocations one after another in the order of the time each record claims (`recorded_at`, then
-digest). A revocation signed by a key that an earlier one revoked has no effect. The time is a claim of the signer.
-A person who holds a stolen key can therefore write a revocation that claims an earlier time than the owner's,
-and the owner's revocation loses its effect. Two ways were shown:
+digest, section 9.5). A revocation signed by a key that an earlier one revoked has no effect. The time is a claim
+of the signer. A person who holds a stolen key can therefore write a revocation that is ordered before the
+owner's, and the owner's revocation loses its effect. Records signed with the stolen key are then `valid`.
 
-- with a stolen key of class `human` or `organization`: revoke a key that signed the owner's revocation. One such
-  signer is enough, also when the revocation has several signatures;
-- with a stolen key of any class: retire the stolen key itself at an earlier claimed time. The owner's revocation,
-  if the stolen key is among its signers, is then invalid, and records that claim a time before the retirement
-  are `valid`.
+Two ways were shown:
+
+- **Revoke the revoker.** The stolen key is declared `human` or `organization` in the verification context. The
+  attacker revokes a key that signed the owner's revocation, with any reason, and claims an earlier time, or the
+  same time and a record whose digest is smaller. One such signer is enough, also when the owner's revocation
+  has several signatures. A stolen `device` key cannot do this.
+- **Retire the stolen key first.** The owner's revocation is co-signed by the stolen key itself. The attacker
+  retires that key at an earlier claimed time; the owner's revocation is then invalid, and records that claim a
+  time before the retirement are `valid`. This works for a key of any class.
 
 ## What an attacker needs
 
-1. A stolen key that the verification context knows.
+1. A stolen key as described above.
 2. The attacker's revocation reaches the verification, in the container or in the keyset.
 
-No timestamp is involved, and a receipt does not help: the order uses claimed times only.
+No timestamp is involved, and a receipt does not help: the order uses claimed times only. A revocation that the
+attacker disabled is not shown in the report of a container when it sits in the keyset.
+
+One arrangement resists: when the keyset declaration of the stolen key has a `valid_from`, and the owner's
+revocation claims a time before it, the attacker cannot claim an earlier time with that key. This was found by the
+second reviewer; it is not a general remedy.
 
 ## Demonstration
 
-With the public test keys, 2026-12-28, release 1.0.2. The keyset holds a `key-compromise` revocation of `human-2`
-signed by `org-1`, effective 2026-11-04. A container signed with `human-2` holds a record signed with `human-2`.
+`tools/security_demos.py` builds the cases from the public test keys. With release 1.0.2 of both verifiers, the
+keyset holding a `key-compromise` revocation of `human-2` signed by `org-1`, effective 2026-11-04, and the
+container signed with `human-2`:
 
-| Container also holds | Python | Rust |
-|---|---|---|
-| nothing else | `invalid`, `E_KEY_COMPROMISED` | the same |
-| a revocation of `org-1` signed with `human-2`, claiming 2026-11-02 | **`valid`, exit code 0** | the same |
-| the same revocation, claiming 2026-11-05 | `invalid`, `E_KEY_COMPROMISED` | the same |
+| Container holds a record signed with `human-2` and | Verdict |
+|---|---|
+| nothing else | `invalid`, `E_KEY_COMPROMISED` |
+| a revocation of `org-1` signed with `human-2`, claiming 2026-11-02 | **`valid`, exit code 0** |
+| the same revocation, claiming 2026-11-05 | `invalid`, `E_KEY_COMPROMISED` |
 
-Second run: the owner's revocation is signed by `org-1` and by `human-2` itself. A container with a record that
-claims 2026-11-01 and a retirement of `human-2`, signed with `human-2` and claiming 2026-11-02, is `valid`, exit
-code 0, in both verifiers; so is one with a backdated revocation of `org-1` instead.
+With the owner's revocation signed by `org-1` and by `human-2`: a container with a record that claims 2026-11-01
+and a retirement of `human-2` signed with `human-2`, claiming 2026-11-02, is **`valid`, exit code 0**.
 
-## What to do now
+## What to do
 
-- After a compromise, do not rely on verdicts for records of the compromised key at all. Look at every
-  `weave.key.revoked` record of the context, and treat one that is reported invalid as a warning, not as
-  settled.
-- No way to write a version 1 revocation that resists this was found.
+- Verify with release 1.0.3 and the option `--strict-revocations` when a context holds, or may come to hold,
+  revocations by more than one signer.
+- Without the option, do not rely on verdicts for records of a key that someone has tried to revoke: look at
+  every `weave.key.revoked` record of the context yourself, the keyset's included.
 
-## Fix
+## What the option does
 
-Version 1.0 is frozen and its verdicts do not change. [to decide.] The draft `weave-record/2` has no claimed
-times in its identity log and is not affected.
+With `--strict-revocations` every key revocation is judged with no other revocation in force, and all that pass
+their own checks take effect. The time a revocation claims then decides nothing, and no revocation disables
+another: in the cases above the owner's revocation and the attacker's both count, and the records of the stolen
+key are `E_KEY_COMPROMISED`. The price: whoever holds a key that may revoke, a stolen one included, can revoke
+other keys and make honest records fail; that was possible before with a backdated revocation. More signatures
+fail with the option than without it. It is off by default, because version 1.0 is frozen and a conforming
+verifier must judge as the specification says. A report made with it has the member `strict_options`.
+
+The draft `weave-record/2` has no claimed times in its identity log. A review found one place where it still
+orders by a claim, the time in a grant revocation (its Appendix B, point 11); there nothing forged is accepted.
 
 ## Limits of this advisory
 
-The audit and its checks were made by AI agents; nobody outside the project has confirmed the finding or the
-rating.
+The audit, the option and two reviews of this text were made by AI agents; the second reviewer was asked to refute
+the finding and confirmed it with inputs of its own. Nobody outside the project has examined it.
 
 ## Contact
 

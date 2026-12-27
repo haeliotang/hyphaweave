@@ -7,7 +7,7 @@ As of 2026-12-27, most serious first.
 
 | # | Risk | Why it remains | What would close it |
 |---|---|---|---|
-| 1 | Version 1 timestamps do not prove when a signature was made (S-01, demonstrated) | version 1 is frozen | a decision: notice to users, and sealing in version 2 |
+| 1 | Version 1 timestamps do not prove when a signature was made (S-01, demonstrated) | version 1 is frozen; the default cannot change | `--no-compromise-rescue`, which the operator must choose; sealing in version 2 |
 | 2 | All real data is version 1 and rests on Ed25519 | version 2 is a draft; no writer | adoption, writer library, migration of each project |
 | 3 | No independent review | everything here, including its reviews, was made by AI agents | an external cryptographic and code audit |
 | 4 | One text, one kind of author: a wrong rule can be in both verifiers and the oracle | no outside implementation | review of the specification; a verifier by another team |
@@ -23,8 +23,9 @@ As of 2026-12-27, most serious first.
 | 14 | The policy file and the channel for the first event digest are the only root of trust; signatures of retired keys keep counting unless the owner sets a cutoff | choice of the draft | operator discipline; Appendix B, 2 |
 | 15 | The new CI has never run on GitHub | nothing was pushed | a push |
 | 16 | `cryptography` 49 and later has no wheel for macOS on x86_64 | upstream | build from source there |
-| 17 | For 5 of 115 error codes the Rust ablation gate of version 1 shows only that the verifier stops without a verdict when the check is removed, not which case notices it | the fixed point is not monotone without them | targeted probes, as for the other survivors |
-| 18 | In version 1 the holder of a stolen key can disable its revocation by a backdated revocation (S-19, demonstrated) | version 1 is frozen; found on 2026-12-28 | a decision, as for S-01 |
+| 17 | In version 1 the holder of a stolen key can disable its revocation by a backdated revocation (S-19, demonstrated) | version 1 is frozen; the default cannot change | `--strict-revocations`, which the operator must choose; version 2 |
+| 18 | The two stricter options are not the default, so a verifier run without them still accepts both attacks | conformance to the frozen specification | operators use the options; version 2 |
+| 19 | Draft version 2 lets a `key-compromise` recovery keep the compromised key's later signatures valid unless the owner declares a cutoff, and three smaller points (Appendix B, 10 to 13) | open points of the draft | decisions before freezing |
 
 ## Claims this project must not make
 
