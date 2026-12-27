@@ -16,7 +16,7 @@
 //!   manifest digests exclude the signature structures, and an auxiliary
 //!   counter-signature is not load-bearing). A flip that breaks the algorithm
 //!   name grammar, or that cannot be read back as UTF-8, is **not** exempt;
-//! - the two deliberately unsigned positive records and the ignored-entry cases
+//! - the three deliberately unsigned positive records and the ignored-entry cases
 //!   of `vectors/GATE-3-EXCEPTIONS.md`;
 //! - `weave.erased` placeholders: a structurally sound placeholder is `erased`
 //!   by design and carries no signature;
@@ -337,9 +337,10 @@ fn is_alg_name(text: &str) -> bool {
 /// Cases documented in `vectors/GATE-3-EXCEPTIONS.md` whose bytes are not
 /// cryptographically bound (deliberately unsigned positives and ignored
 /// unknown-algorithm signature entries).
-const BYTE_FLIP_EXCEPTIONS: [&str; 5] = [
+const BYTE_FLIP_EXCEPTIONS: [&str; 6] = [
     "digest/record-unsigned",
     "stage/valid-proposed-unsigned",
+    "sig/proposed-empty-sigs",
     "sig/unknown-alg-optional",
     "sig/unknown-alg-with-known-valid",
     "sig/unknown-alg",
@@ -559,6 +560,13 @@ fn byte_flip_container_positives() {
 // Ablation gate
 // ---------------------------------------------------------------------------
 
+/// The assertions of the §5.3 fixed point in `context.rs`.
+const FIXED_POINT_GUARDS: [&str; 3] = [
+    "a pass lost a positive fact",
+    "windows not narrowing",
+    "negative reads not narrowing",
+];
+
 fn vectors_report_with_skip(code: &str) -> hyphaweave_verify::VectorCounts {
     let mut options = VerifyOptions::new();
     options.skip_checks.insert(code.to_owned());
@@ -574,20 +582,40 @@ fn vectors_report_with_skip(code: &str) -> hyphaweave_verify::VectorCounts {
 #[ignore = "gate run: minutes; execute with --release --include-ignored"]
 fn ablation_every_code_turns_corpus_red() {
     let mut killed = 0u64;
+    let mut stopped: Vec<&'static str> = Vec::new();
     let mut survivors: Vec<&'static str> = Vec::new();
     for code in ALL_ERROR_CODES {
-        let counts = vectors_report_with_skip(code);
-        if counts.mismatched > 0 {
-            killed += 1;
-        } else {
-            survivors.push(code);
+        // With some checks disabled the passes of §5.3 are no longer monotone and
+        // the verifier stops at one of its own assertions instead of giving a verdict.
+        // The corpus is not green then, so the code counts as killed; such codes
+        // are listed apart, because no changed verdict was compared for them.
+        // Any other panic is an error of the run.
+        match std::panic::catch_unwind(|| vectors_report_with_skip(code)) {
+            Ok(counts) if counts.mismatched > 0 => killed += 1,
+            Ok(_) => survivors.push(code),
+            Err(payload) => {
+                let text = payload
+                    .downcast_ref::<&str>()
+                    .map(|text| (*text).to_owned())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_default();
+                if !FIXED_POINT_GUARDS.iter().any(|guard| text.contains(guard)) {
+                    std::panic::resume_unwind(payload);
+                }
+                stopped.push(code);
+            }
         }
     }
     println!(
-        "ablation: {} codes, {killed} killed by the corpus, {} survivors",
+        "ablation: {} codes, {killed} killed by a mismatch of the corpus, {} stopped by an \
+         assertion of the fixed point, {} survivors",
         ALL_ERROR_CODES.len(),
+        stopped.len(),
         survivors.len()
     );
+    for code in &stopped {
+        println!("  stopped by the assertion (no verdict): {code}");
+    }
     // Codes never emitted by this verifier are documented survivors; every other
     // survivor must be pinned by a targeted probe in `tests/probes.rs`, which
     // runs in the default `cargo test` (R4).
@@ -627,5 +655,5 @@ fn ablation_every_code_turns_corpus_red() {
         unpinned.is_empty(),
         "unpinned ablation survivors: {unpinned:?}"
     );
-    assert!(killed + survivors.len() as u64 == ALL_ERROR_CODES.len() as u64);
+    assert!(killed + (stopped.len() + survivors.len()) as u64 == ALL_ERROR_CODES.len() as u64);
 }

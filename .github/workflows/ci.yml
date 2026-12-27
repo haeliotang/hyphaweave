@@ -277,6 +277,26 @@ jobs:
           rustc --version
           cargo build --locked --manifest-path verifiers/rust/Cargo.toml --workspace
 
+  rust-gates:
+    name: H1 Rust byte-flip and ablation gates
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Every byte of every positive vector, and every error code
+        run: >
+          cargo test --locked --release --manifest-path verifiers/rust/Cargo.toml
+          -p hyphaweave-verify --test gates -- --include-ignored --nocapture
+
   rust:
     name: H1 Rust verifier (stable toolchain)
     if: github.event_name != 'schedule'
