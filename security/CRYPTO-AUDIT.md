@@ -26,8 +26,12 @@ timestamped by a trusted authority before the compromise, and the revocation mus
 second reader therefore considered "high" for version 1 taken alone. Three version 2 cases test the same class
 of attack (`evidence/s-01-*` and `evidence/carried-other-signature`); none is accepted.
 
-By reading only: the receipt of a container also rescues signatures of **keyset** records (§9.4, outcome 1), which it does
-not cover at all, so there not even the content has to be known in advance.
+The receipt of a container also rescues signatures of **keyset** records (§9.4, outcome 1), which it does not
+cover at all, so there not even the content has to be known in advance. **Demonstrated on 2026-12-28:** in
+`key-lifecycle/receipt-rescues-keyset-owner-cosignature` a key declaration made and signed after the compromise
+with the compromised owner key replaced the one in the keyset; both verifiers report `valid`, and `unverifiable`
+without the owner's signature or without trust in the receipt. The attacker must get the record into the keyset
+that the operator uses.
 
 Version 1 is frozen and was not changed. Until a decision is made, a version 1 receipt should be read as "this
 content existed", never as "this signature existed". `SECURITY.md` asks for private coordination of such reports,
@@ -55,7 +59,7 @@ still open in version 1**, on which all real data rests.
 | S-14 | medium | manifest signer not bound to the publisher | solved in version 2 (§8.3); the actor of an unsigned record is still only a claim, reported as `authentication: container` |
 | S-15, S-17 | medium | delegation, signature set | solved in version 2 (§7.3, §4.3) |
 | S-18 | medium | mixing versions | solved in version 2 (§1.2, §4.5, §10) |
-| second reader | high | revocations are ordered by their *claimed* time (v1 §9.5): the thief of a trusted key can backdate a revocation of the owner's key and so disable the owner's own revocation. By reading only | solved in version 2 (no claimed times); open in version 1 |
+| S-19 | high | revocations are ordered by their *claimed* time (v1 §9.5): the thief of a key can backdate a revocation of a key that signed the owner's revocation (stolen key of class `human` or `organization`), or a retirement of the stolen key itself (any class, if that key co-signed the owner's revocation), and so disable that revocation. **Demonstrated on 2026-12-28** in both verifiers: with the owner's `key-compromise` revocation in the keyset, a container of the thief with a backdated revocation and a new record is `valid`, exit 0; without the backdated revocation, or with one that claims a later time, it is `invalid` (`E_KEY_COMPROMISED`). No timestamp is involved. See [`advisories/`](advisories/) | solved in version 2 (no claimed times); open in version 1 |
 | R-2 | medium | Python accepts more ECDSA curves in receipts than Rust | open in version 1; version 2 names the curves |
 | R-1 | medium | RSA exponents that the specification allows are refused, at different limits, by the two libraries | open in version 1; version 2 sets a common limit |
 | R-3 | low | unused bits of an EC public key are not checked | **changed by the dependency upgrade:** `cryptography` 46.0.5 accepted such a key, 51.0.1 refuses it (run on the key loader). So the Python verifier now refuses a version 1 receipt with it and the Rust verifier does not. Version 2 requires 0 |

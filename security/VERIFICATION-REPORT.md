@@ -36,16 +36,22 @@ Run on the earlier commit `8309e38`; the verifier sources, vectors and Rust test
 | Build with Rust 1.88 | pass |
 | Version 1 byte flips (Python) | pass: 633,595 changes, 0 survivors, 6,210 exempt as documented |
 | Rust byte flips, containers | pass: 459,785 changes |
-| **Rust byte flips, records** | **fails**: 115 changes in `sig/proposed-empty-sigs` |
-| **Rust ablation, version 1** | **fails**: stops at the assertion "a pass lost a positive fact" |
 
-The two failures are older than this work: the base commit fails in the same way, with the same 115 changes. The first
-is an exemption listed in `vectors/GATE-3-EXCEPTIONS.md` and missing from the test. The second means that the committed
-cases are not shown to pin every Rust check of version 1. Neither test was changed.
+Two Rust gates of version 1 failed on `8309e38`, and in the same way on the base commit `27eef8b`, so they are
+older than this work. They were repaired on 2026-12-28 and pass on the work tree of that day:
 
-The first run of the version 1 ablation, on `8309e38`, failed too, and that was caused by this work: four anchors no
-longer matched functions that version 2 now shares. `4658b24` repairs the anchors. The changes they make and the
-cases that must notice them are the same, and CI now checks the anchors first.
+| Check | Result |
+|---|---|
+| Rust byte flips, records | pass: 31,361 changes, 1,049 exempt as documented. The exemption `sig/proposed-empty-sigs`, listed in `vectors/GATE-3-EXCEPTIONS.md`, was missing from the test |
+| Rust ablation, version 1 | pass: 115 codes; 108 change a verdict of the committed cases; for 5 the verifier stops at an assertion of its fixed point and gives no verdict, which is counted as noticed and listed apart; 2 survivors as documented |
+
+The first run of the version 1 ablation (Python), on `8309e38`, failed too, and that was caused by this work: four
+anchors no longer matched functions that version 2 now shares. `4658b24` repairs the anchors. The changes they make
+and the cases that must notice them are the same, and CI now checks the anchors first.
+
+Also on the work tree of 2026-12-28, after the option `--no-compromise-rescue` was added: Python tests 1,095 passed,
+1 skipped; Rust tests 244 passed; version 1 and frozen reports byte-identical to the base commit in both verifiers;
+614 version 2 cases, 0 failed.
 
 Reported by the AI agents that attacked the verifiers, and not repeated: 102 hand-written forgeries, 840 random
 scenarios and 1,248 re-signed mutants, on which both verifiers agreed after the fixes; 6,000 further differential
@@ -61,7 +67,7 @@ inputs with seed 20261227.
 | G3 post-quantum key establishment | NOT APPLICABLE | this repository has no encryption, key exchange or transport |
 | G4 post-quantum signatures | PARTIAL | verification works; draft, no writer, no real record signed, no post-quantum timestamp authority tested |
 | G5 continuity of protocol, data and history | PARTIAL | version 1 verdicts unchanged and sealing tested; no real project migrated; S-01 open |
-| G6 adversarial verification | PARTIAL | version 2 attacks and ablations pass; S-01 and two Rust gates of version 1 are open; no outside review |
+| G6 adversarial verification | PARTIAL | version 2 attacks and ablations pass; S-01 and S-19 are open in version 1; no outside review |
 | G7 platforms, languages, performance | PARTIAL | Python and Rust agree on one machine; Linux, x86 and phones not run |
 | G8 supply chain and CI | PARTIAL | pins, hashes and scans pass locally; the new CI has never run on GitHub |
 | G9 clean reproduction | VERIFIED | new clone, on the same machine only |
@@ -74,8 +80,4 @@ any external audit.
 ## Repeat it
 
 Set up as in [CONTRIBUTING.md](../CONTRIBUTING.md); every command is in
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml). The Rust gates that are not in CI, in `verifiers/rust`:
-
-```bash
-cargo test --locked --release --test gates -p hyphaweave-verify -- --include-ignored --nocapture
-```
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
