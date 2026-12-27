@@ -58,10 +58,15 @@ Read this before using anything in this repository:
   reports are byte-identical on every case (the gate-3 allow list is empty). Passing the
   same vectors is necessary but not sufficient evidence that the format is implementable
   from the text alone.
+- **A draft of version 2 exists.** `weave-record/2` (draft 0.1, not adopted, not frozen) adds hybrid
+  post-quantum signatures, identities that survive a change of keys and algorithms, and timestamps that
+  cover signatures. Both verifiers check it only with `--policy`. Nothing in version 1 changes, and none of
+  its acceptance carries over. Do not use the draft for real records. See
+  [`security/PQC-MIGRATION-REPORT.md`](security/PQC-MIGRATION-REPORT.md).
 - **Public; installed from this repository.** The repository is public. The
   verifiers have not been released to PyPI and are installed from this
   repository. The workflow in `.github/workflows/ci.yml` runs the
-  same commands as the local gates below; this README does not claim that a
+  local gates below and more; this README does not claim that a
   particular GitHub Actions run passed.
 - **H0 scope only.** There is no offline transport package, no project export or
   import adapter, and no network service in this repository.
@@ -123,6 +128,8 @@ the format.
 | [`spec/kinds/`](spec/kinds/) | One page per registered `weave.*` kind. |
 | [`spec/error-codes.md`](spec/error-codes.md) | Closed registry of verifier error codes and notices. |
 | [`spec/offline-verification.md`](spec/offline-verification.md) | Step-by-step manual verification of an L0 container with common tools only (`sha256sum`, `openssl`, a JSON viewer). |
+| [`spec/weave-record-2.md`](spec/weave-record-2.md), [`schemas/v2/`](schemas/v2/), [`vectors-v2/`](vectors-v2/) | **Draft** of version 2: text, schemas, test cases. |
+| [`security/`](security/) | Cryptographic architecture, policy, inventory, audit, threat model, migration, residual risks, verification report. |
 | [`schemas/`](schemas/) | JSON Schema 2020-12 for the envelope, references, manifests and registered kinds. |
 | [`vectors/`](vectors/) | Positive and negative conformance vectors, the v1.0 frozen regression set, deliberately public test keys, and provenance for official external test data. |
 | [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 1.0.2 and the `hyphaweave-verify` command line. |
@@ -232,8 +239,9 @@ python tools/check_spec_examples.py
 reuse lint
 ```
 
-These are the same commands as the Python job of
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml). The three last gates
+These are the version 1 gates for Python. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs them
+too, with the gates for the inventory, for secrets and for the version 2 draft; the complete list is in
+[`CONTRIBUTING.md`](CONTRIBUTING.md). The three last gates
 before `check_spec_examples.py` start parallel workers; on a machine that also
 runs other work, add `--jobs 2` to each (see [`tools/README.md`](tools/README.md)).
 This README does not claim that a particular gate run passed; run the commands

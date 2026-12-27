@@ -21,7 +21,8 @@ Hyphaweave 定义 `weave-record/1`：一种在相互独立的系统之间交换�
 - **1.0 版，已稳定。** `weave-record/1` 现为 1.0 版（Inceptless 决定 2026-12-05 #2、2026-12-06 #1）。自此版起适用规范 §0.3 的兼容承诺；冻结回归集 `vectors/frozen/v1.0/` 的用例及其结论永不改变。
 - **已验收。** `weave-record/1` 已通过相互独立的项目之间的 J1（Koinoweave → Traceweave，2026-11-25）与 J2（Axioweave → Koinoweave，2026-12-05）往返验收，由接收方核验容器。往返验收及其适配器在各项目自己的仓库里，不在本仓库。
 - **两个实现：Python 参考实现与 Rust；两个实现都已跟进修订 3（含 S2 一轮及其修订 S2-FIX1 至 S2-FIX6 与补充 S2-FIX2b）。** Python 参考核验器在 `verifiers/python/`；第二个独立实现（H1 里程碑，`verifiers/rust/`）只依据规范与一致性测试向量写成，它的修订 H1-FIX1 至 H1-FIX2B 实现了规范修订 3 及其后的 S1 各轮；它记下的发现（`docs/h1-findings.md`）促成了修订 3 的 S2 一轮（决定 2026-11-15 #8）及其修订 S2-FIX1、S2-FIX2（决定 2026-11-15 #18、#22）、补充 S2-FIX2b（决定 2026-11-15 #32）、S2-FIX3（决定 2026-11-16 #1）与 S2-FIX4、S2-FIX5、S2-FIX6（决定 2026-11-16 #4、#9、#13），两个核验器现在都已实现（Rust 跟进片 H1-S2 至 H1-S5，决定 2026-11-15 #20 与 2026-11-16 #10、#13、#14），以及 blob 错误码的 S3 一轮（决定 2026-11-16 #44）及其修订 S3-FIX1、S3-FIX2（决定 2026-11-17 #5 与 2026-11-18 #2、#3），以及签名层两处分歧的 S4 一轮（决定 2026-11-18 #4）、吊销层与 zip 符号链接的 S5 一轮（决定 2026-11-18 #20）及其修订 S5-FIX1（决定 2026-11-19 #7 (10:20)）、S5-FIX2（决定 2026-11-20 #10）、S5-FIX3（决定 2026-11-21 #3）与 S5-FIX4（决定 2026-11-23 #3），以及三值吊销阶梯与 H1 余下各族的 S6 一轮（决定 2026-11-28 #5），以及 1.0 版的 V1 一轮（决定 2026-12-06 #1），以及 v1.0.1（决定 2026-12-09 #13、#20），以及 v1.0.2（决定 2026-12-12 #16、2026-12-13 #1）：各自通过全部 974 条主向量与 202 条冻结回归向量，两份报告在每个用例上逐字节相同（闸门 3 允许清单为空）。通过同一套向量是必要条件，但不足以证明「只看规范就能实现这个格式」。
-- **已公开，从本仓库安装。** 仓库是公开的。核验器尚未发布到 PyPI，只能从本仓库安装。`.github/workflows/ci.yml` 运行的命令与本 README 下方的本地闸门相同；本 README 不声称某次 GitHub Actions 运行已经通过。
+- **已有第 2 版草案。** `weave-record/2`（草案 0.1，未采纳、未冻结）加入混合后量子签名、可跨密钥和算法延续的身份，以及覆盖签名的时间戳。两个核验器只在给出 `--policy` 时才核验它。第 1 版不变，它的验收也不延续到第 2 版。请勿用草案保存真实记录。见 [`security/PQC-MIGRATION-REPORT.md`](security/PQC-MIGRATION-REPORT.md)。
+- **已公开，从本仓库安装。** 仓库是公开的。核验器尚未发布到 PyPI，只能从本仓库安装。`.github/workflows/ci.yml` 运行本 README 下方的本地闸门及其他检查；本 README 不声称某次 GitHub Actions 运行已经通过。
 - **范围仅限 H0。** 本仓库没有离线传输件，没有各项目的导出/导入适配器，也没有任何网络服务。
 - **经过独立复核后的修订。** 本快照包含 H0 修订 1（决定 2026-11-10 #34）、修订 2（决定 2026-11-10 #42）与修订 3（决定 2026-11-11 #2），以及修订 3 之后的五轮修订 S1-FIX1 至 S1-FIX5（决定 2026-11-11 #5、#12、#14、#16 与 2026-11-12 #1、#2、#3）和 S2 一轮及其修订 S2-FIX1 至 S2-FIX6 与补充 S2-FIX2b（决定 2026-11-15 #8、#18、#22、#32 与 2026-11-16 #1、#4、#9、#13），以及 blob 错误码的 S3 一轮及其修订 S3-FIX1、S3-FIX2（决定 2026-11-16 #44、2026-11-17 #5 与 2026-11-18 #2、#3），以及 S4 一轮（决定 2026-11-18 #4）、S5 一轮（决定 2026-11-18 #20）、S6 一轮（决定 2026-11-28 #5）与 1.0 版的 V1 一轮（决定 2026-12-06 #1）：独立复核发现了线协议语义缺陷，修订改变了格式规则、错误码表、信任根模型、资源上限、核验器与测试向量。修订 3 回应第二个（Rust）实现的复核——该实现在自己的分支上依据较早的文本运行；随后的 S1 各轮修掉了后续复核在修订后文本与 Python 核验器里发现的缺陷；S2 一轮收口了第二个实现记下的含糊处与 Python 缺陷（其中一处有安全含义：被泄露钥签名的密钥声明，在唯一能救援它的回执失效时仍被判为有效）；S3 一轮让每种 blob 违规只有一个码，S3-FIX1 收掉了复核与差分模糊测试找出的两个核验器之间的其余分歧（其中一处有安全含义：Rust 核验器对名为 `../x/` 或 `/abs/` 的 zip 目录项跳过了路径安全检查，判容器有效）；S3-FIX2 又收掉了 S3-FIX1 窄核找出的一处（Rust 核验器把带 DOS 目录属性、名字不以 `/` 结尾的零数据项当成目录项，于是接受了没有 blob 清单却含 `blobs/sha256` 的 zip），并让 `N_READABLE_PRESENT` 与 zip 中央目录里各项的先后无关（参考核验器原本就如此）；S4 一轮收掉了差分模糊测试找出的签名层两处旧分歧：哪些声明让一把钥算「声明为 human」（`N_NO_HUMAN_SIGNATURE`，改的是参考核验器），以及一条吊销记录在 Rust 核验器里的结论取决于它计算密钥状态的先后；S5 一轮收掉了吊销层的旧分歧：参考核验器让容器里的吊销作用到 keyset 声明的签名上，Rust 核验器按 `(recorded_at, 记录摘要)` 逐条判定吊销、每条只对照排在它前面的吊销所形成的密钥状态，并只从通过 §9.4 的声明建立信任与有效期窗口；两个核验器都把 Unix 模式为符号链接的 zip 项当符号链接，不论生成它的主机。V1 一轮定下了此前仍标为 PROVISIONAL 的实现形状，追认了此前标为可推翻的裁定，定下了容器 `records/` 中哪些文件属于核验上下文，让两个核验器在时间戳续期链的顺序与 `vectors` 目标无法运行的用例上一致，并把回归集定为正式冻结的 `vectors/frozen/v1.0/`。详见 [`CHANGELOG.md`](CHANGELOG.md)。
 
@@ -35,6 +36,8 @@ Python 核验器是参考实现，不是产品：它的用途是让规范可被�
 | [`spec/kinds/`](spec/kinds/) | 每个已登记 `weave.*` 种类一页。 |
 | [`spec/error-codes.md`](spec/error-codes.md) | 封闭的错误码与通知登记表。 |
 | [`spec/offline-verification.md`](spec/offline-verification.md) | 只用常见工具（`sha256sum`、`openssl`、JSON 查看器）手工核验一个 L0 容器的步骤。 |
+| [`spec/weave-record-2.md`](spec/weave-record-2.md)、[`schemas/v2/`](schemas/v2/)、[`vectors-v2/`](vectors-v2/) | 第 2 版**草案**：正文、schema、测试用例。 |
+| [`security/`](security/) | 密码架构、策略、清单、审计、威胁模型、迁移、残余风险、验证报告（英文）。 |
 | [`schemas/`](schemas/) | 信封、引用、清单与已登记种类的 JSON Schema 2020-12。 |
 | [`vectors/`](vectors/) | 正、反一致性测试向量，1.0 版冻结回归集，故意公开的测试密钥，以及官方外部测试数据的来源记录。 |
 | [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 1.0.2 与 `hyphaweave-verify` 命令行。 |
@@ -107,7 +110,7 @@ python tools/check_spec_examples.py
 reuse lint
 ```
 
-这些命令与 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 Python job 相同。`check_spec_examples.py` 之前的三道闸门会开并行 worker；机器上同时还有别的负载时，给它们各加 `--jobs 2`（见 [`tools/README.md`](tools/README.md)）。本 README 不声称某一次闸门运行已经通过；请在你的检出上运行这些命令自行核对。仓库里唯一记录过的闸门数字是修订 1 快照的那一份，在 [`CHANGELOG.md`](CHANGELOG.md) 的「Verifying this snapshot」一节。
+这些是第 1 版的 Python 闸门。[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 也运行它们，另有资产清单、密钥扫描与第 2 版草案的闸门；完整清单见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。`check_spec_examples.py` 之前的三道闸门会开并行 worker；机器上同时还有别的负载时，给它们各加 `--jobs 2`（见 [`tools/README.md`](tools/README.md)）。本 README 不声称某一次闸门运行已经通过；请在你的检出上运行这些命令自行核对。仓库里唯一记录过的闸门数字是修订 1 快照的那一份，在 [`CHANGELOG.md`](CHANGELOG.md) 的「Verifying this snapshot」一节。
 
 如果要在不信任任何实现的前提下手工核验一个容器，请按 [`spec/offline-verification.md`](spec/offline-verification.md) 操作：它只用 `sha256sum`、`openssl` 与一个 JSON 查看器，并用 `vectors/` 里的一个 L0 容器实例完整走一遍。
 

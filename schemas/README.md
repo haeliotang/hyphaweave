@@ -134,9 +134,10 @@ structure; the verifier decides what it can verify.
   stays non-empty (1–16 entries).
 - Unknown-algorithm signatures are **structurally valid but semantically ignored**:
   H0 verifiers do not reject a record just because one signature entry names an
-  algorithm they do not implement, and they report that entry as ignored. This is the
-  forward-compatibility slot for future algorithms (for example post-quantum
-  signatures).
+  algorithm they do not implement, and they report that entry as ignored. This slot does
+  **not** make version 1 ready for post-quantum signatures: ML-DSA and SLH-DSA signatures
+  exceed the 2048 bytes above, and an ignored entry can be removed without a trace. They
+  need `weave-record/2` (draft, `v2/`).
 - A structural violation of the signature condition above is `E_ENV_SIGS` (not a
   separate algorithm error). In H0 `E_ENV_SIG_ALG` is never emitted but is still
   recognised.

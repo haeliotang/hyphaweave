@@ -11,6 +11,12 @@ reference verifier and the independent Rust verifier. The format passed the J1/J
 acceptance round trips; the repository is **public**, and nothing here runs as a
 network service. There is no warranty (see `LICENSING.md`).
 
+The repository also contains `weave-record/2`, a draft with hybrid post-quantum
+signatures. It is not adopted. What it covers and what it does not is in
+[`security/`](security/), above all in
+[`security/RESIDUAL-RISKS.md`](security/RESIDUAL-RISKS.md). Nothing here has had an
+independent security audit, and no module has a FIPS validation.
+
 ## Reporting a vulnerability
 
 Send reports to **support@inceptless.com** — the only contact address for this
@@ -59,11 +65,8 @@ reward.
 
 ## Out of scope (not vulnerabilities)
 
-- The draft, not-stable status of `weave-record/1` v0.1 or any API shown as
-  draft; the specification is expected to change before v1.0.
-- The fact that there is currently only one implementation, so the format does
-  not yet have independent implementations. This is documented, expected at
-  H0, and tracked as the H1 milestone.
+- The draft, not-stable status of `weave-record/2`. Reports about its design or its
+  verification are welcome; it must not be used for real records yet.
 - Documentation typos, wording preferences and non-security bugs.
 - The absence of a network service, account system, storage service or sync
   layer: the project deliberately has none.

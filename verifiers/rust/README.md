@@ -224,13 +224,15 @@ DER itself.
 
 | crate | version | purpose | licence |
 |---|---|---|---|
-| `sha2` | 0.10.9 | SHA-256 for the byte constructions and digests (§2.2–§2.5) | MIT OR Apache-2.0 |
+| `sha2` | 0.10.9 | SHA-256, SHA-384 and SHA-512 for the byte constructions and digests (§2.2–§2.5) | MIT OR Apache-2.0 |
 | `curve25519-dalek` | 5.1.0 | Edwards point/scalar arithmetic for the strict §3 profile (not its convenience verifier) | BSD-3-Clause |
 | `miniz_oxide` | 0.8.9 | raw DEFLATE decoding for zip-form containers (§11.9); the zip structure itself is parsed by the verifier | MIT OR Zlib OR Apache-2.0 |
 | `rsa` | 0.10.0 | RSA PKCS#1 v1.5 signature verification for timestamp signers (§12.2, X6) | MIT OR Apache-2.0 |
 | `p256` | 0.14.0 | ECDSA P-256 verification for timestamp signers (§12.2, X6) | Apache-2.0 OR MIT |
 | `p384` | 0.14.0 | ECDSA P-384 verification for timestamp signers (§12.2, X6) | Apache-2.0 OR MIT |
 | `signature` | 3.0.0 | signature-trait glue between the verifier and `rsa`/`ecdsa` | Apache-2.0 OR MIT |
+| `ml-dsa` | 0.1.3 | ML-DSA-65 verification for `weave-record/2` (draft) | Apache-2.0 OR MIT |
+| `slh-dsa` | 0.2.0 | SLH-DSA-SHA2-192s verification for `weave-record/2` (draft) | Apache-2.0 OR MIT |
 
 ### Transitive dependencies
 
@@ -261,7 +263,7 @@ crates' metadata and every one is accepted by `deny.toml`.
 | `der` | 0.8.3 | DER decoding of `SubjectPublicKeyInfo` inside `rsa`/`spki` only; receipts and certificates are walked by the verifier's own `der` module | Apache-2.0 OR MIT |
 | `digest` | 0.10.7 | hashing trait layer | MIT OR Apache-2.0 |
 | `digest` | 0.11.3 | hashing trait layer | MIT OR Apache-2.0 |
-| `ecdsa` | 0.17.0 | ECDSA verification plumbing | Apache-2.0 OR MIT |
+| `ecdsa` | 0.17.1 | ECDSA verification plumbing | Apache-2.0 OR MIT |
 | `elliptic-curve` | 0.14.3 | elliptic-curve arithmetic plumbing | Apache-2.0 OR MIT |
 | `ff` | 0.14.0 | finite-field trait layer | MIT/Apache-2.0 |
 | `fiat-crypto` | 0.3.0 | generated field arithmetic (`curve25519-dalek` fiat backend; not built on the host) | MIT OR Apache-2.0 OR BSD-1-Clause |
@@ -269,7 +271,9 @@ crates' metadata and every one is accepted by `deny.toml`.
 | `group` | 0.14.0 | group trait layer | MIT/Apache-2.0 |
 | `hmac` | 0.13.0 | HMAC for RFC 6979 deterministic nonces (signing only, unused) | MIT OR Apache-2.0 |
 | `hybrid-array` | 0.4.15 | fixed-size array types (RustCrypto 0.11+) | MIT OR Apache-2.0 |
+| `keccak` | 0.2.2 | permutation inside `shake`; pinned, because 0.2.3 needs Rust 1.89 | Apache-2.0 OR MIT |
 | `libc` | 0.2.191 | platform shim | MIT OR Apache-2.0 |
+| `module-lattice` | 0.2.7 | lattice arithmetic of `ml-dsa` | Apache-2.0 OR MIT |
 | `num-traits` | 0.2.19 | numeric trait layer | MIT OR Apache-2.0 |
 | `pem-rfc7468` | 1.0.0 | PEM support inside `spki`/`pkcs8` (trust anchors are decoded by the verifier itself) | Apache-2.0 OR MIT |
 | `pkcs1` | 0.8.0 | PKCS#1 key types for `rsa` | Apache-2.0 OR MIT |
@@ -283,12 +287,14 @@ crates' metadata and every one is accepted by `deny.toml`.
 | `rustc_version` | 0.4.1 | build-script compiler probe | MIT OR Apache-2.0 |
 | `sec1` | 0.8.1 | EC point encoding support | Apache-2.0 OR MIT |
 | `semver` | 1.0.28 | build-script version parsing | MIT OR Apache-2.0 |
-| `serde` | 1.0.229 | optional serialisation in RustCrypto (not built on the host) | MIT OR Apache-2.0 |
-| `serde_core` | 1.0.229 | optional serialisation (not built on the host) | MIT OR Apache-2.0 |
-| `serde_derive` | 1.0.229 | optional serialisation (not built on the host) | MIT OR Apache-2.0 |
+| `serde` | 1.0.230 | optional serialisation in RustCrypto (not built on the host) | MIT OR Apache-2.0 |
+| `serde_core` | 1.0.230 | optional serialisation (not built on the host) | MIT OR Apache-2.0 |
+| `serde_derive` | 1.0.230 | optional serialisation (not built on the host) | MIT OR Apache-2.0 |
 | `serdect` | 0.4.3 | optional constant-time serialisation (not built on the host) | Apache-2.0 OR MIT |
 | `sha2` | 0.11.1 | SHA-2 (0.10 for the verifier; 0.11 inside `rsa`/`ecdsa` digests) | MIT OR Apache-2.0 |
+| `shake` | 0.1.0 | SHAKE for `ml-dsa` and `slh-dsa` | MIT OR Apache-2.0 |
 | `spki` | 0.8.1 | `SubjectPublicKeyInfo` decoding inside `rsa`/`p256`/`p384` | Apache-2.0 OR MIT |
+| `sponge-cursor` | 0.1.0 | sponge state for `shake` | MIT OR Apache-2.0 |
 | `subtle` | 2.6.1 | constant-time comparison helpers | BSD-3-Clause |
 | `syn` | 2.0.119 | procedural-macro parser (not built on the host) | MIT OR Apache-2.0 |
 | `syn` | 3.0.10 | procedural-macro parser (not built on the host) | MIT OR Apache-2.0 |
@@ -296,6 +302,8 @@ crates' metadata and every one is accepted by `deny.toml`.
 | `unicode-ident` | 1.0.27 | identifier parsing for `syn` (not built on the host) | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | `version_check` | 0.9.5 | build-script compiler probe | MIT/Apache-2.0 |
 | `wnaf` | 0.14.1 | windowed scalar multiplication (`p256`, `p384`) | Apache-2.0 OR MIT |
+| `zerocopy` | 0.8.66 | byte views inside `slh-dsa` | BSD-2-Clause OR Apache-2.0 OR MIT |
+| `zerocopy-derive` | 0.8.66 | derive support for `zerocopy` | BSD-2-Clause OR Apache-2.0 OR MIT |
 | `zeroize` | 1.9.1 | zeroing support in RustCrypto types | Apache-2.0 OR MIT |
 
 ### Supply-chain policy

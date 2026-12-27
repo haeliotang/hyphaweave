@@ -262,8 +262,10 @@ The prose below is explanatory documentation, not report content.
 
 Pinned exactly in `pyproject.toml`:
 
-* `cryptography==46.0.5` — Ed25519 signature verification (after the explicit
-  profile pre-checks) and X.509 certificate inspection for RFC 3161 tokens;
+* `cryptography==51.0.1` — Ed25519 signature verification (after the explicit
+  profile pre-checks), X.509 certificate inspection for RFC 3161 tokens, and
+  ML-DSA-65 for the draft `weave-record/2`;
+* `pycryptodome==4.8.0` — SLH-DSA-SHA2-192s for the draft `weave-record/2`;
 * `asn1crypto==1.5.1` — DER parsing of `TimeStampResp`/CMS tokens;
 * `jsonschema==4.23.0` — dependency of the repository's schema self-check tooling
   and kept pinned for reproducible environments.

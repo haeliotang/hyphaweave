@@ -7,8 +7,28 @@ All notable changes to this repository are recorded here, newest first.
 
 ## Unreleased
 
+### Added
+
+- **Draft `weave-record/2` (0.1, not adopted, not frozen).** Specification, schemas, error codes, 614
+  test cases with external known-answer tests, and support in both verifiers behind `--policy`: hybrid
+  signatures (ML-DSA-65 with Ed25519, RFC 10073), hash-based recovery (SLH-DSA-SHA2-192s), SHA-384,
+  identities with an event log, local algorithm policy, timestamps that cover signatures. See
+  `docs/adr/0001-cryptographic-agility-and-weave-record-2.md` and `security/`.
+- Cryptographic inventory and secret scan (`tools/crypto_inventory.py`, `tools/check_secrets.py`).
+
+### Changed
+
+- No version 1 rule, schema or vector changes, and the reports on all version 1 vectors are byte-identical. One
+  behaviour outside the vectors changes with the newer `cryptography`: the Python verifier refuses a timestamp
+  signer's EC key that declares unused bits, which it accepted before; the Rust verifier still accepts it.
+- New runtime dependency of the Python verifier: `pycryptodome` 4.8.0 (SLH-DSA).
+- CI: hash-checked Python installs, `--locked` Cargo commands, actions pinned to commits, advisory scans for
+  Python and Rust, a Rust 1.88 build, and the slowest gates in jobs of their own.
+
 ### Security
 
+- `cryptography` 46.0.5 -> 51.0.1 (published advisories; no affected feature is known to be used here).
+  From version 49 on it has no wheel for macOS on x86_64.
 - Lockfile only (`verifiers/rust/Cargo.lock`): `ecdsa` 0.17.0 -> 0.17.1 (RUSTSEC-2026-0675, P-521 prehash nonce reuse) and `serde` / `serde_core` / `serde_derive` 1.0.229 (yanked) -> 1.0.230. No source change.
 
 ## v1.0.2: references to a record both erased and live in the keyset (§10.1, Q34), and the absent attestation claim — 2026-12-13
