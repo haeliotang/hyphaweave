@@ -324,6 +324,11 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "tools/v2/bench.py",
+            "symbol": "Ed25519PrivateKey",
+            "additionalContext": "role=tool; library=cryptography; references=4"
+          },
+          {
             "location": "verifiers/python/tests/test_v2_evidence.py",
             "symbol": "Ed25519PrivateKey, ed25519",
             "additionalContext": "role=test; library=cryptography; references=2"
@@ -480,6 +485,11 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "tools/v2/bench.py",
+            "symbol": "MLDSA65PrivateKey, MLDSA65PrivateKey.generate",
+            "additionalContext": "role=tool; library=cryptography; references=3"
+          },
+          {
             "location": "tools/v2/build.py",
             "symbol": "ParamSet.ML_DSA_65",
             "additionalContext": "role=tool; library=pycryptodome; references=1"
@@ -583,6 +593,11 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "tools/v2/bench.py",
+            "symbol": "MLDSA65PrivateKey, MLDSA65PrivateKey.generate",
+            "additionalContext": "role=tool; library=cryptography; references=3"
+          },
           {
             "location": "tools/v2/build.py",
             "symbol": "ParamSet.ML_DSA_65",
@@ -2272,6 +2287,11 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "tools/v2/bench.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=2"
+          },
+          {
             "location": "tools/v2/build.py",
             "symbol": "ParamSet.SLH_DSA_SHA2_192s",
             "additionalContext": "role=tool; library=pycryptodome; references=1"
@@ -2356,6 +2376,11 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "tools/v2/bench.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=2"
+          },
           {
             "location": "tools/v2/build.py",
             "symbol": "ParamSet.SLH_DSA_SHA2_192s",
@@ -3865,11 +3890,11 @@
     },
     {
       "name": "hyphaweave:import:Crypto.PublicKey",
-      "value": "tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/tsa.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/v2_material.py"
+      "value": "tools/v2/bench.py, tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/tsa.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:Crypto.Signature",
-      "value": "tools/v2/build.py, tools/v2/cases_core.py, tools/v2/cases_more.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/tsa.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/v2_material.py"
+      "value": "tools/v2/bench.py, tools/v2/build.py, tools/v2/cases_core.py, tools/v2/cases_more.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/tsa.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:asn1crypto",
@@ -3897,11 +3922,11 @@
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.asymmetric.ed25519",
-      "value": "verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_s1_rulings.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_semantics.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
+      "value": "tools/v2/bench.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_s1_rulings.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_semantics.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.asymmetric.mldsa",
-      "value": "verifiers/python/hyphaweave_verify/v2/suites.py"
+      "value": "tools/v2/bench.py, verifiers/python/hyphaweave_verify/v2/suites.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.serialization",

@@ -1476,8 +1476,9 @@ Computed from the constructions above with non-secret dummy inputs.
 5. Interoperability of `ml-dsa-65` receipts has not been tested with any public TSA.
 6. A new identity cannot start in a fallback epoch; if the composite suite has failed, only identities
    created earlier can continue (§5.3).
-7. The Ed25519 component is stricter than RFC 10073; an RFC-conforming signer always passes, but
-   this must be confirmed with the RFC's test vectors.
+7. The Ed25519 component is stricter than RFC 10073. The example signature of the RFC passes in both
+   verifiers' profile (`vectors-v2/external/`); that every conforming signer passes is an argument from
+   how honest signatures are made, not a test result.
 8. The v1 `owner` of automated keys has no successor (§1.5). For programs and devices nothing in the
    format names the responsible party.
 9. Only the identity that gave a consent can withdraw it (§7.6). If that identity is lost or deactivated,

@@ -46,6 +46,7 @@ nuisance.
 | `v2/run_conformance.py` | security | Runs one verifier command, or two against each other, over `vectors-v2/`: exit codes and exact report octets. |
 | `v2/diff_fuzz.py` | security | Runs two verifier commands on the same mutants of `vectors-v2/` and compares exit codes and report octets. `--seed` and `--count` fix the mutants, `--replay SEED:CLASS:N` repeats one. Slow; CI runs a small fixed number. |
 | `v2/ablate.py` | security | Removes one check after another from a copy of each verifier (`v2/ablate_catalogue.py`) and demands that a vector or a test notices. `--list` checks only that the catalogue fits the sources. |
+| `v2/bench.py` | measurement | Not a gate. Measures key generation, signing and verification of each suite in the pinned Python libraries, and wall time, CPU time and peak memory of whole verifier processes. The numbers hold only for the machine and load it records. |
 | `anti_verification.py` | QA | Gate 3: true source-level ablation of verifier checks over the whole vector suite. |
 | `byte_flip_gate.py` | QA | Gate 3(a): flips every input byte of every positive case; documented exemptions live in `vectors/GATE-3-EXCEPTIONS.md` (for `.tsr` receipts only four named DER fields, by byte range; S1-FIX4 W8). |
 | `crash_fuzz.py` | QA | Gate 3(c): deterministic crash fuzzing over six input classes (fixed CI seed, `--seed` for any other deterministic batch), plus a replay of the committed 154-input regression corpus under `tools/crash_corpus/`. A non-{0,1,2} exit code or a `Traceback` on stderr is a gate failure. |
