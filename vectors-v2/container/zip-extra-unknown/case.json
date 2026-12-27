@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z4: complete extra fields of an unknown kind in both headers.",
+  "exit_code": 0,
+  "id": "container/zip-extra-unknown",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

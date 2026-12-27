@@ -85,7 +85,8 @@ class _Node:
 
 _UNIVERSAL_INTEGER, _UNIVERSAL_OCTETS = (0, 2), (0, 4)
 _UNIVERSAL_SEQUENCE = (0, 16)
-_CONTEXT_0, _CONTEXT_1 = (2, 0), (2, 1)
+_CONTEXT_0 = (2, 0)
+_DIRECTORY_NAME = (2, 4)
 
 
 def _algorithm(node: _Node) -> tuple[bytes, bytes]:
@@ -163,17 +164,72 @@ def _signer_info(receipt: bytes) -> _SignerInfo:
     )
 
 
+def _issuer_and_serial(component: bytes) -> tuple[bytes, bytes] | None:
+    """``(serialNumber octets, issuer encoding)`` by framing, or ``None``.
+
+    Only the parts up to the issuer are looked at, so that a malformed rest does not
+    hide the component that ``sid`` names (§9.4).
+    """
+    try:
+        outer = _Node.parse(component)
+        fields = outer.children()[0]
+        if outer.tag != _UNIVERSAL_SEQUENCE or fields.tag != _UNIVERSAL_SEQUENCE:
+            return None
+        parts = fields.children()
+        if parts[0].tag == _CONTEXT_0:  # version
+            parts = parts[1:]
+        if parts[0].tag != _UNIVERSAL_INTEGER:
+            return None
+        return parts[0].content, parts[2].encoded
+    except (V2Error, der_schema.DerViolation, IndexError):
+        return None
+
+
+def _has_key_identifier(component: bytes, wanted: bytes) -> bool:
+    """Whether a component passes v1 1e and carries this subjectKeyIdentifier."""
+    try:
+        facts = timestamps.check_certificate_1e(component, "certificate")
+        for kind, _critical, value in facts.extensions:
+            if kind == der_schema._ID_SUBJECT_KEY_IDENTIFIER:
+                inner = _Node.parse(value)
+                if inner.tag == _UNIVERSAL_OCTETS and inner.content == wanted:
+                    return True
+    except (WeaveError, V2Error, der_schema.DerViolation, IndexError):
+        pass
+    return False
+
+
+def _signer_certificate(walk: der_schema.WalkContext) -> bytes | None:
+    """The component of ``certificates`` that ``sid`` names (§9.4)."""
+    sid = _Node.parse(walk.signer_identifiers[0])
+    if sid.tag == _CONTEXT_0:
+        return next((c for c in walk.certificates if _has_key_identifier(c, sid.content)), None)
+    issuer, serial = sid.children()
+    wanted = (serial.content, issuer.encoded)
+    return next((c for c in walk.certificates if _issuer_and_serial(c) == wanted), None)
+
+
 def _check_ess(value: _Node, certificate: bytes) -> bool:
     """T6: the first ESSCertIDv2 names the signer certificate."""
     certificates = value.children()[0].children()
     if not certificates:
         return False
     parts = certificates[0].children()
+    serial, issuer = _issuer_and_serial(certificate)
     name: str | None = "sha256"  # the DEFAULT of ESSCertIDv2.hashAlgorithm
     if parts[0].tag == _UNIVERSAL_SEQUENCE:
         name = _hash_name(parts[0])
         parts = parts[1:]
-    return name is not None and hashlib.new(name, certificate).digest() == parts[0].content
+    if name is None or hashlib.new(name, certificate).digest() != parts[0].content:
+        return False
+    if len(parts) == 1:
+        return True
+    # issuerSerial: SEQUENCE { issuer GeneralNames, serialNumber INTEGER }.
+    names, number = parts[1].children()
+    return number.content == serial and any(
+        general.tag == _DIRECTORY_NAME and general.content == issuer
+        for general in names.children()
+    )
 
 
 def _check_attributes(signer: _SignerInfo, content: bytes, certificate: bytes) -> bytes:
@@ -186,12 +242,14 @@ def _check_attributes(signer: _SignerInfo, content: bytes, certificate: bytes) -
         _ID_CONTENT_TYPE: lambda value: value.content == _ID_TST_INFO,
         _ID_MESSAGE_DIGEST: lambda value: value.content == message_digest,
     }
-    found = set()
+    found: set[bytes] = set()
     for attribute in signer.signed_attributes.children():
         kind, values = attribute.children()
         check = checks.get(kind.content)
         if check is None:
             continue
+        if kind.content in found:
+            raise V2Error("E_TS_CMS", "a signed attribute occurs twice")
         found.add(kind.content)
         entries = values.children()
         if len(entries) != 1 or not check(entries[0]):
@@ -203,7 +261,7 @@ def _check_attributes(signer: _SignerInfo, content: bytes, certificate: bytes) -
 
 
 def _generalized_time(content: bytes) -> tuple[int, datetime.datetime | None]:
-    """``(milliseconds, datetime for the v1 validity check)``; T9 for no such time."""
+    """``(milliseconds, datetime for the v1 validity check)``."""
     text = content.decode("ascii")
     fraction = text[15:-1] if "." in text else ""
     fields = [int(text[0:4])] + [int(text[i : i + 2]) for i in range(4, 14, 2)]
@@ -215,6 +273,19 @@ def _generalized_time(content: bytes) -> tuple[int, datetime.datetime | None]:
         return value, None
     micros = int((fraction + "000000")[:6])
     return value, datetime.datetime(*fields, micros, tzinfo=datetime.timezone.utc)
+
+
+def _exact_time(tag: int, content: bytes) -> tuple[str, str]:
+    """A DER time as ``(YYYYMMDDHHMMSS, fraction digits)``, which compare exactly.
+
+    DER has no trailing zero in a fraction, so the order of the digit strings is the
+    order of the values.
+    """
+    text = content.decode("ascii").removesuffix("Z")
+    if tag == 23:  # UTCTime, RFC 5280 §4.1.2.5.1
+        text = ("19" if text[:2] >= "50" else "20") + text
+    whole, _point, fraction = text.partition(".")
+    return whole, fraction
 
 
 def _accuracy_us(node: _Node | None) -> int:
@@ -233,10 +304,12 @@ def _accuracy_us(node: _Node | None) -> int:
     return total
 
 
-def _check(data: bytes, hash_name: str, imprint: bytes) -> Receipt:
+def _check(data: bytes, hash_name: str, imprint: bytes | None) -> Receipt:
     # T1: v1 checks 1 and 2.
     try:
-        _signed, _info, content, certificate = timestamps._parse_tst_info(data)
+        _signed, _info, content, certificate = timestamps._parse_tst_info(
+            data, locate=_signer_certificate
+        )
     except WeaveError as error:
         raise V2Error("E_TS_SCHEMA") from error
     signer = _signer_info(data)
@@ -255,7 +328,8 @@ def _check(data: bytes, hash_name: str, imprint: bytes) -> Receipt:
     if certificate is None:
         raise V2Error("E_TS_CMS", "no signer certificate")
     # T5.
-    key_type, key = _signer_key(der_schema.certificate_facts(certificate).subject_public_key_info)
+    facts = der_schema.certificate_facts(certificate)
+    key_type, key = _signer_key(facts.subject_public_key_info)
     signature_oid = _SIGNATURE_OIDS.get(signer.signature_oid, "")
     algorithm = suites.tsa_algorithm(signer.digest, signature_oid, key_type)
     if algorithm is None:
@@ -264,7 +338,7 @@ def _check(data: bytes, hash_name: str, imprint: bytes) -> Receipt:
     message = _check_attributes(signer, content, certificate)
     if not suites.verify_tsa(algorithm, signer.digest, key, message, signer.signature):
         raise V2Error("E_TS_CMS", "the CMS signature does not verify")
-    # T8: v1 checks 11 and 12.
+    # T8: genTime itself, then v1 checks 11 and 12.
     gen_ms, moment = _generalized_time(tst[4].content)
     if moment is None:
         raise V2Error("E_TS_CERT", "genTime is before every certificate")
@@ -272,6 +346,10 @@ def _check(data: bytes, hash_name: str, imprint: bytes) -> Receipt:
         timestamps._check_signer_certificate(certificate, moment)
     except WeaveError as error:
         raise V2Error("E_TS_CERT") from error
+    # The v1 check compares microseconds; a later digit counts as well.
+    exact = _exact_time(24, tst[4].content)
+    if not _exact_time(*facts.not_before) <= exact <= _exact_time(*facts.not_after):
+        raise V2Error("E_TS_CERT", "genTime is outside the validity period")
     # T9.
     accuracy = tst[5] if len(tst) > 5 and tst[5].tag == _UNIVERSAL_SEQUENCE else None
     return Receipt(
@@ -282,7 +360,7 @@ def _check(data: bytes, hash_name: str, imprint: bytes) -> Receipt:
     )
 
 
-def check_receipt(data: bytes, hash_name: str, imprint: bytes) -> Receipt | V2Error:
+def check_receipt(data: bytes, hash_name: str, imprint: bytes | None) -> Receipt | V2Error:
     """T1-T9; a failure is returned, not raised."""
     try:
         return _check(data, hash_name, imprint)

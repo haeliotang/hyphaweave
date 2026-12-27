@@ -11,17 +11,21 @@
 //! report. The test-only check-skip hook (§14.7) is reachable only through the
 //! explicit global `--test-hooks` switch: `WEAVE_VERIFY_SKIP_CHECKS` is read
 //! only when that switch is present.
+//!
+//! `--policy <file>` selects `weave-record/2` (its §1.2 and §11.1). The operator
+//! selects the version, never the input: without `--policy` nothing here
+//! reaches version 2, and with it nothing reaches version 1.
 
 use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsString;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hyphaweave_verify::error_codes::is_error_code;
 use hyphaweave_verify::{
-    operator, report_json, verify_container, verify_record, verify_vectors, Report, UsageError,
+    operator, report_json, v2, verify_container, verify_record, verify_vectors, Report, UsageError,
     VerifyOptions, VERIFIER_VERSION,
 };
 
@@ -32,6 +36,8 @@ Usage:
   hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--json]
   hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--json]
   hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--json]
+  hyphaweave-verify-rs record <file> --policy <file> [--context <dir>]
+  hyphaweave-verify-rs container <dir|zip> --policy <file> [--context <dir>]
   hyphaweave-verify-rs --help | --version
 
 Options:
@@ -43,6 +49,10 @@ Options:
   --previous <dir|zip>  the previous container in the chain (only its manifest
                         and attestation are read)
   --json                accepted for compatibility; JSON is the only output
+  --policy <file>       verify weave-record/2 (draft, provisional) under this
+                        local policy; no other option of version 1 is allowed
+  --context <dir>       with --policy: records that are not in the target, for
+                        example identity logs (top-level *.json files)
 
 Exit codes:
   0  valid (or erased for a placeholder record), or every vector case matched
@@ -71,6 +81,9 @@ fn main() -> ExitCode {
 
 fn run() -> Result<ExitCode, UsageError> {
     let mut argv: Vec<OsString> = env::args_os().skip(1).collect();
+    if selects_v2(&argv) {
+        return run_v2(&argv);
+    }
     // `--test-hooks` is a global option that precedes the subcommand (§14.1).
     let test_hooks = argv.first().is_some_and(|first| first == "--test-hooks");
     if test_hooks {
@@ -95,6 +108,7 @@ fn run() -> Result<ExitCode, UsageError> {
     let mut keys: Option<PathBuf> = None;
     let mut tsa_trust: Option<PathBuf> = None;
     let mut previous: Option<PathBuf> = None;
+    let mut context: Option<PathBuf> = None;
     let tokens = &argv[1..];
     let mut index = 0;
     while index < tokens.len() {
@@ -102,14 +116,16 @@ fn run() -> Result<ExitCode, UsageError> {
             .to_str()
             .ok_or_else(|| UsageError("argument is not valid UTF-8".to_owned()))?;
         match token {
+            // The only output form (§14.6); accepted without effect.
             "--json" => index += 1,
-            "--keys" | "--tsa-trust" | "--previous" => {
+            "--keys" | "--tsa-trust" | "--previous" | "--context" => {
                 let value = tokens
                     .get(index + 1)
                     .ok_or_else(|| UsageError(format!("{token} requires a value")))?;
                 let slot = match token {
                     "--keys" => &mut keys,
                     "--tsa-trust" => &mut tsa_trust,
+                    "--context" => &mut context,
                     _ => &mut previous,
                 };
                 if slot.is_some() {
@@ -126,6 +142,9 @@ fn run() -> Result<ExitCode, UsageError> {
                 index += 1;
             }
         }
+    }
+    if context.is_some() {
+        return Err(UsageError("--context requires --policy".to_owned()));
     }
     let command = match command_name.as_str() {
         "record" => {
@@ -170,6 +189,76 @@ fn run() -> Result<ExitCode, UsageError> {
     };
     print_stdout(&report_json::to_bytes(&report))?;
     Ok(exit_code(&report))
+}
+
+/// Whether the operator selects version 2: `--policy` before any `--` (its §11.1).
+fn selects_v2(argv: &[OsString]) -> bool {
+    argv.iter()
+        .take_while(|argument| *argument != "--")
+        .any(|argument| argument == "--policy")
+}
+
+/// A command with `--policy`: `weave-record/2`. Exit code 3 is not used.
+///
+/// §11.1 fixes the whole command line. No argument that starts with `-` is taken
+/// for a path, so `-h` can neither be a target nor end the run with exit code 0.
+fn run_v2(argv: &[OsString]) -> Result<ExitCode, UsageError> {
+    let mut arguments = argv.iter();
+    let command = arguments
+        .next()
+        .filter(|command| *command == "record" || *command == "container")
+        .ok_or_else(|| {
+            UsageError("--policy needs the command record or container first".to_owned())
+        })?;
+    let (mut target, mut policy, mut context) = (None, None, None);
+    while let Some(argument) = arguments.next() {
+        let is_option = argument.as_encoded_bytes().starts_with(b"-");
+        let (slot, value) = if argument == "--policy" {
+            (&mut policy, arguments.next())
+        } else if argument == "--context" {
+            (&mut context, arguments.next())
+        } else if is_option {
+            return Err(UsageError(format!(
+                "--policy does not allow {}",
+                argument.to_string_lossy()
+            )));
+        } else {
+            (&mut target, Some(argument))
+        };
+        let name = if is_option {
+            argument.to_string_lossy()
+        } else {
+            "the target".into()
+        };
+        let value = value
+            .filter(|value| !value.as_encoded_bytes().starts_with(b"-"))
+            .ok_or_else(|| {
+                UsageError(format!("{name} needs a value that does not start with '-'"))
+            })?;
+        if slot.replace(Path::new(value)).is_some() {
+            return Err(UsageError(format!("{name} is given more than once")));
+        }
+    }
+    let (Some(target), Some(policy)) = (target, policy) else {
+        return Err(UsageError("a target and --policy are needed".to_owned()));
+    };
+    let policy = v2::operator::read_policy(policy)?;
+    let context = context.map(v2::operator::read_context).transpose()?;
+    let options = v2::Options::new(&policy, context.as_deref())?;
+    let report = if command == "record" {
+        v2::verify_record(&v2::operator::read_record(target)?, &options)
+    } else {
+        match v2::operator::open_container(target)? {
+            Some(input) => v2::verify_container(&input, &options)?,
+            None => v2::oversized_zip(&options),
+        }
+    };
+    print_stdout(&report.to_bytes())?;
+    Ok(if report.verdict().is_success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }
 
 /// §14.8: `3` when the test hook disabled a check (above `0`/`1`, below `2`);

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The context has two copies of the grant of a compromised key; the one with evidence is used.",
+  "exit_code": 0,
+  "id": "evidence/copy-with-evidence",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

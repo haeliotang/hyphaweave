@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z4: the extra field ends inside a field header.",
+  "exit_code": 1,
+  "id": "container/zip-extra-central-header",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

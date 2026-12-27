@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The revocation has evidence from before its key was compromised, so it keeps its effect.",
+  "exit_code": 1,
+  "id": "evidence/revocation-stamped-before-compromise",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

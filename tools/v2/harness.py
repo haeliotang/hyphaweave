@@ -23,6 +23,7 @@ class Input:
     policy: dict[str, Any] | bytes
     context: dict[str, bytes]
     fault: str | None = None  # container defect that the case states (G1, or the work limit)
+    policy_file: bytes | None = None  # octets of the policy file when they are not the canonical ones
 
 
 @dataclass
@@ -145,7 +146,8 @@ def disagreement(case: Case, report: dict[str, Any], names: Callable[[str], str]
 
 
 def input_files(item: Input) -> dict[str, bytes]:
-    out = {"policy.json": item.policy if isinstance(item.policy, bytes) else canon(item.policy) + b"\n"}
+    value = item.policy_file or item.policy
+    out = {"policy.json": value if isinstance(value, bytes) else canon(value) + b"\n"}
     if item.target == "record":
         out["record.json"] = item.data
     elif item.data is not None:

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "labels",
+  "context": "context",
+  "description": "Licence nesting of 16 is the limit.",
+  "exit_code": 0,
+  "id": "labels/licence-depth-16",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

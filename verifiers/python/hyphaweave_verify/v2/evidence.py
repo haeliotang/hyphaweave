@@ -112,20 +112,26 @@ def evidence_digest(manifest_bytes: bytes, signatures: list) -> str:
 
 def _imprints(
     evidence_set: EvidenceSet, ordered: list[bytes], files: "Iterable[tuple[str, str]] | None"
-) -> list[bytes]:
-    """The expected message imprint of every listed receipt, in order."""
+) -> list[bytes | None]:
+    """The expected message imprint of every listed receipt, in order.
+
+    ``None``, which no receipt matches, for a ``sha512`` receipt without ``files`` (§9.2).
+    """
     signatures = evidence_set.attestation["signatures"]
     states: dict[str, Any] = {}
     manifest_hashes: dict[str, str] = {}
     receipt_hashes: dict[str, list[str]] = {"sha384": [], "sha512": []}
-    result = []
+    result: list[bytes | None] = []
     listed = [entry["hash"] for entry in evidence_set.attestation["timestamps"]]
     for position, name in enumerate(listed):
+        if name == "sha512" and files is None:
+            result.append(None)
+            continue
         if name not in states:
             listing = b"null"
             if name == "sha512":
                 listing = canonical.canonicalize(
-                    [{"digest": digest, "path": path} for path, digest in sorted(files or ())]
+                    [{"digest": digest, "path": path} for path, digest in sorted(files)]
                 )
             # The listing can be large: its hash state is computed once.
             states[name] = hashlib.new(name, encoding.EVIDENCE + _evidence_prefix(name, listing))
@@ -222,7 +228,7 @@ def evaluate(sets: list[EvidenceSet], policy: Policy, files) -> Evidence:
     """Judge all sets; ``sets[0]`` is the own set.
 
     ``files`` gives ``(path, sha512 file hash)`` of every container file that
-    is not below ``signatures/``.
+    is not below ``signatures/``, or is ``None`` when one is above its limit.
     """
     evidence = Evidence()
     own: list[ReceiptResult] = []

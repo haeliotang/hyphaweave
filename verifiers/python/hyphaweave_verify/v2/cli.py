@@ -5,11 +5,11 @@
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import os
 import stat
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
@@ -27,28 +27,44 @@ MAX_CONTEXT_FILES = 50_000
 MAX_CONTEXT_BYTES = 268_435_456
 
 
-class _Once(argparse.Action):
-    """An option that may be given once: a second policy must not win silently."""
-
-    def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[no-untyped-def]
-        if getattr(namespace, self.dest) is not None:
-            parser.error("%s is given twice" % option_string)
-        setattr(namespace, self.dest, values)
+USAGE = (
+    "usage: hyphaweave-verify record <file> --policy <file> [--context <dir>]\n"
+    "       hyphaweave-verify container <dir|zip> --policy <file> [--context <dir>]"
+)
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog=PROGRAM,
-        description="Verifier for the draft format weave-record/2 (selected by --policy).",
-        allow_abbrev=False,
-    )
-    commands = parser.add_subparsers(dest="command", metavar="command", required=True)
-    for name, target in (("record", "record JSON file"), ("container", "container directory or zip")):
-        command = commands.add_parser(name, allow_abbrev=False, help="verify one " + target)
-        command.add_argument("path", help=target)
-        command.add_argument("--policy", metavar="FILE", action=_Once, required=True)
-        command.add_argument("--context", metavar="DIR", action=_Once)
-    return parser
+@dataclass(frozen=True)
+class Command:
+    """A version 2 command line."""
+
+    name: str
+    target: str
+    policy: str
+    context: str | None
+
+
+def parse_arguments(arguments: Sequence[str]) -> Command:
+    """§11.1. Not argparse: that would answer ``-h`` with exit code 0."""
+    if not arguments or arguments[0] not in ("record", "container"):
+        raise UsageError("--policy needs the command record or container first\n" + USAGE)
+    options: dict[str, str] = {}
+    targets = []
+    rest = iter(arguments[1:])
+    for argument in rest:
+        if argument in ("--policy", "--context"):
+            if argument in options:
+                raise UsageError("%s is given twice" % argument)
+            value = next(rest, None)
+            if value is None or value.startswith("-"):
+                raise UsageError("%s needs a value that does not start with '-'" % argument)
+            options[argument] = value
+        elif argument.startswith("-"):
+            raise UsageError("%s is not allowed together with --policy\n%s" % (argument, USAGE))
+        else:
+            targets.append(argument)
+    if len(targets) != 1 or "--policy" not in options:
+        raise UsageError("exactly one target and --policy are needed\n" + USAGE)
+    return Command(arguments[0], targets[0], options["--policy"], options.get("--context"))
 
 
 def _read_context(directory: Path) -> list[RecordFile]:
@@ -64,7 +80,7 @@ def _read_context(directory: Path) -> list[RecordFile]:
             paths.append(entry.path)
             if len(paths) > MAX_CONTEXT_FILES:
                 raise UsageError("--context: more than %d files" % MAX_CONTEXT_FILES)
-    loaded, total = [], 0
+    loaded, total, weight = [], 0, 0
     for path in sorted(paths):
         data = operator_input.read_bounded_file(
             Path(os.fsdecode(path)), "--context", records.MAX_RECORD_BYTES
@@ -72,6 +88,9 @@ def _read_context(directory: Path) -> list[RecordFile]:
         total += len(data)
         if total > MAX_CONTEXT_BYTES:
             raise UsageError("--context: more than %d bytes" % MAX_CONTEXT_BYTES)
+        weight += container_module.json_weight(data)
+        if weight > container_module.MAX_JSON_WEIGHT:
+            raise UsageError("--context: too many JSON values")
         record = records.load_record(data, is_target=False)
         if not record.well_formed:
             raise UsageError("--context: %r: %s" % (os.path.basename(path), record.error))
@@ -115,25 +134,21 @@ def _verify_container(path: Path, policy: Policy, context: list[RecordFile]) -> 
     return report.report_container(container, context, policy)
 
 
-def _run(arguments: argparse.Namespace) -> tuple[str, bytes]:
-    policy = policy_module.load(Path(arguments.policy))
+def _run(command: Command) -> tuple[str, bytes]:
+    policy = policy_module.load(Path(command.policy))
     context = []
-    if arguments.context is not None:
+    if command.context is not None:
         if policy.digest_expired:
             raise UsageError("--context cannot be used after the digest cutoff (§6.3)")
-        context = _read_context(Path(arguments.context))
-    verify = _verify_record if arguments.command == "record" else _verify_container
-    return verify(Path(arguments.path), policy, context)
+        context = _read_context(Path(command.context))
+    verify = _verify_record if command.name == "record" else _verify_container
+    return verify(Path(command.target), policy, context)
 
 
 def main(arguments: Sequence[str]) -> int:
     """Exit codes of §11.5: 0 valid or erased, 1 otherwise, 2 usage or I/O error."""
     try:
-        namespace = build_parser().parse_args(list(arguments))
-    except SystemExit as signal:  # argparse has printed the help or the error
-        return int(signal.code or 0)
-    try:
-        verdict, output = _run(namespace)
+        verdict, output = _run(parse_arguments(arguments))
     except UsageError as error:
         print("%s: %s" % (PROGRAM, error), file=sys.stderr)
         return 2
@@ -143,6 +158,12 @@ def main(arguments: Sequence[str]) -> int:
     except Exception as error:  # noqa: BLE001 - fail closed: no report, no traceback
         print("%s: internal error: %s" % (PROGRAM, type(error).__name__), file=sys.stderr)
         return 2
-    sys.stdout.buffer.write(output)
-    sys.stdout.buffer.flush()
+    try:
+        sys.stdout.buffer.write(output)
+        sys.stdout.buffer.flush()
+    except OSError as error:
+        # For example a closed pipe. The interpreter flushes once more at exit.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        print("%s: I/O error: %s" % (PROGRAM, error.strerror or error), file=sys.stderr)
+        return 2
     return 0 if verdict in (VALID, ERASED) else 1

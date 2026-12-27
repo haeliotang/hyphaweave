@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "A revocation as an agent cites the grant that it revokes: it is refused and does not depend on itself.",
+  "exit_code": 1,
+  "id": "grant/revocation-cites-its-target",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

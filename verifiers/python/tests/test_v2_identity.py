@@ -329,6 +329,16 @@ def test_anchor_for_another_log_with_the_same_id(bench):
     assert bench.error(imposter.inception, m.policy(alice), both) == "E_IDENTITY_LOG"
 
 
+def test_anchor_that_names_the_log_of_another_identity(bench):
+    alice, bob = m.person("alice"), m.person("bob")
+    p = m.policy(alice, bob)
+    anchor = next(a for a in p["anchors"] if a["identity"] == alice.id)
+    anchor["inception"] = m.record_digest(bob.inception)
+    context = [alice.inception, bob.inception]
+    assert bench.error(m.signed(alice), p, context) == "E_IDENTITY_LOG"
+    assert bench.error(m.signed(bob), p, context) is None
+
+
 # -- path, forks, recovery, pins --------------------------------------------
 
 

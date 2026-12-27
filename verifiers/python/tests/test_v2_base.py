@@ -11,6 +11,8 @@ import json
 import os
 import pathlib
 import re
+import subprocess
+import sys
 
 import pytest
 
@@ -316,10 +318,15 @@ def good(bench):
     return str(path), bench.policy(m.policy(alice)), bench.context([alice.inception])
 
 
-def test_exit_code_zero_and_equals_form(good):
+def test_exit_code_zero_in_any_order_of_the_options(good):
     path, policy, context = good
-    code, output, _ = command("record", path, "--policy=" + policy, "--context", context)
-    assert code == 0 and json.loads(output)["verdict"] == "valid"
+    for arguments in (
+        (path, "--policy", policy, "--context", context),
+        ("--context", context, "--policy", policy, path),
+        ("--policy", policy, path, "--context", context),
+    ):
+        code, output, _ = command("record", *arguments)
+        assert code == 0 and json.loads(output)["verdict"] == "valid"
 
 
 @pytest.mark.parametrize(
@@ -343,6 +350,20 @@ def test_exit_code_zero_and_equals_form(good):
         ("record", "{path}", "--policy", "{policy}", "--context", "{path}.none"),
         ("container", "{path}.none", "--policy", "{policy}"),
         ("--policy", "{policy}"),
+        # §11.1: no `=` form, and nothing else that starts with `-`.
+        ("record", "{path}", "--policy={policy}"),
+        ("record", "{path}", "--policy", "{policy}", "--context={context}"),
+        ("record", "{path}", "--policy", "{policy}", "--help"),
+        ("record", "-h", "--policy", "{policy}"),
+        ("container", "--version", "--policy", "{policy}"),
+        ("--version", "--policy", "{policy}"),
+        ("--policy", "{policy}", "record", "{path}"),
+        ("record", "{path}", "--policy", "-h"),
+        ("record", "{path}", "--policy", "{policy}", "--context", "-h"),
+        ("record", "{path}", "--policy", "{policy}", "--"),
+        ("record", "--policy", "{policy}", "--", "{path}"),
+        ("record", "{path}", "--context", "{context}"),
+        ("record", "{path}", "--policy", "{policy}", "-"),
     ],
 )
 def test_usage_errors(good, arguments):
@@ -391,6 +412,35 @@ def test_special_files_are_refused_without_blocking(bench, good):
         assert (code, output) == (2, b"")
 
 
+def test_input_errors_have_no_report(good, monkeypatch):
+    path, policy, _ = good
+    pathlib.Path(policy).write_bytes(b" " * 1_048_577)
+    code, output, errors = command("record", path, "--policy", policy)
+    assert (code, output) == (2, b"") and "1048576" in errors
+
+    def fail(*_):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(v2_cli.policy_module, "load", fail)
+    code, output, errors = command("record", path, "--policy", policy)
+    assert (code, output) == (2, b"") and "I/O error" in errors
+
+
+def test_closed_output_gives_no_traceback(good):
+    path, policy, context = good
+    reader, writer = os.pipe()
+    os.close(reader)
+    done = subprocess.run(
+        [sys.executable, "-c", "from hyphaweave_verify.cli import main; raise SystemExit(main())",
+         "record", path, "--policy", policy, "--context", context],
+        stdout=writer, stderr=subprocess.PIPE, check=False,
+        cwd=pathlib.Path(v2_cli.__file__).resolve().parents[2],
+    )
+    os.close(writer)
+    assert done.returncode == 2 and b"I/O error" in done.stderr
+    assert b"Traceback" not in done.stderr and b"Exception" not in done.stderr
+
+
 # -- --context --------------------------------------------------------------
 
 
@@ -424,6 +474,12 @@ def test_context_limits(good, monkeypatch):
     assert command("record", path, "--policy", policy, "--context", context)[0] == 2
     monkeypatch.setattr(v2_cli, "MAX_CONTEXT_FILES", 1)
     assert command("record", path, "--policy", policy, "--context", context)[0] == 0
+    weight = v2_cli.container_module.json_weight((pathlib.Path(context) / "0.json").read_bytes())
+    monkeypatch.setattr(v2_cli.container_module, "MAX_JSON_WEIGHT", weight)
+    assert command("record", path, "--policy", policy, "--context", context)[0] == 0
+    monkeypatch.setattr(v2_cli.container_module, "MAX_JSON_WEIGHT", weight - 1)
+    assert command("record", path, "--policy", policy, "--context", context)[0] == 2
+    monkeypatch.undo()
     monkeypatch.setattr(v2_cli, "MAX_CONTEXT_BYTES", 100)
     assert command("record", path, "--policy", policy, "--context", context)[0] == 2
 

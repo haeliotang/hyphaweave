@@ -1234,6 +1234,22 @@ fn names_signer(component: &Tlv<'_>, sid: SignerId<'_>) -> bool {
     peek().unwrap_or(false)
 }
 
+/// The rule of weave-record-2 §9.4: with a key identifier, a component has to
+/// pass 1e itself; issuer and serial number are compared as in version 1.
+pub(crate) fn names_signer_v2(component: &Tlv<'_>, sid: SignerId<'_>) -> bool {
+    let SignerId::KeyIdentifier(wanted) = sid else {
+        return names_signer(component, sid);
+    };
+    certificate(component).is_ok_and(|certificate| {
+        certificate.extensions.iter().any(|(id, value)| {
+            is_oid(id, ID_CE_SUBJECT_KEY_IDENTIFIER)
+                && der::read_single(value)
+                    .and_then(|inner| octet_string(&inner).map(|found| found == wanted))
+                    .unwrap_or(false)
+        })
+    })
+}
+
 /// The decoded token, after 1a–1e.
 pub(crate) struct Token<'a> {
     pub(crate) econtent_type: &'a [u8],
@@ -1244,6 +1260,14 @@ pub(crate) struct Token<'a> {
 
 /// Check 1 (1a–1e). Any failure is `E_TS_SCHEMA`.
 pub(crate) fn check_one(bytes: &[u8]) -> DerResult<Token<'_>> {
+    check_one_with(bytes, names_signer)
+}
+
+/// [`check_one`] with another rule for the component that the `sid` names.
+pub(crate) fn check_one_with(
+    bytes: &[u8],
+    names: fn(&Tlv<'_>, SignerId<'_>) -> bool,
+) -> DerResult<Token<'_>> {
     // 1a.
     der::check_universal_rules(bytes)?;
     // 1b/1c: TimeStampResp ::= SEQUENCE { status PKIStatusInfo,
@@ -1356,7 +1380,7 @@ pub(crate) fn check_one(bytes: &[u8]) -> DerResult<Token<'_>> {
     // 1e: the first component the sid names is the signer certificate.
     let signer_certificate = match certificates
         .iter()
-        .find(|component| names_signer(component, signer.sid))
+        .find(|component| names(component, signer.sid))
     {
         Some(component) => Some(certificate(component)?),
         None => None,
@@ -1795,6 +1819,25 @@ pub(crate) fn certificate_profile_ok(certificate: &Certificate<'_>) -> bool {
             .and_then(|tlv| tlv.content.get(1).copied())
             .is_some_and(|first| first & 0x80 != 0),
     }
+}
+
+/// A DER time as `YYYYMMDDHHMMSS` and its fraction digits, which compare exactly:
+/// DER has no trailing zero in a fraction.
+pub(crate) fn exact_time(content: &[u8], is_utc: bool) -> Option<(String, String)> {
+    let text = std::str::from_utf8(content).ok()?.strip_suffix('Z')?;
+    let century = match text.get(..2) {
+        Some(year) if is_utc && year >= "50" => "19",
+        Some(_) if is_utc => "20",
+        _ => "",
+    };
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    Some((format!("{century}{whole}"), fraction.to_owned()))
+}
+
+/// [`exact_time`] of a certificate `Time` that exists.
+pub(crate) fn exact_certificate_time(time: Tlv<'_>) -> Option<(String, String)> {
+    certificate_time_millis(time)?;
+    exact_time(time.content, time.is_universal(universal::UTC_TIME))
 }
 
 /// Converts a certificate `Time` to Unix milliseconds (RFC 5280 §4.1.2.5:

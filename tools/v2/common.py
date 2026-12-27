@@ -148,8 +148,10 @@ EPOCH = datetime.datetime(1970, 1, 1)
 
 
 def ts_to_ms(ts: str) -> int:
-    moment = datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S.%fZ")
-    delta = moment - EPOCH
+    # The library has no year 0000.  The calendar repeats after 400 years of 146,097 days.
+    shift = 5 if ts.startswith("0000") else 0
+    moment = datetime.datetime.strptime("2000" + ts[4:] if shift else ts, "%Y-%m-%dT%H:%M:%S.%fZ")
+    delta = moment - EPOCH - datetime.timedelta(days=shift * 146_097)
     return delta.days * 86_400_000 + delta.seconds * 1000 + delta.microseconds // 1000
 
 

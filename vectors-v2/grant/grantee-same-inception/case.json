@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The grant names the inception of the anchored actor under another identity.",
+  "exit_code": 1,
+  "id": "grant/grantee-same-inception",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -9,6 +9,9 @@ notice carried inside the IETF document itself.
 - No license is granted by Inceptless for these bytes beyond the terms of the
   IETF Trust Legal Provisions. Attribution and provenance are recorded in
   vectors/external/rfc8032/SOURCE.json and PROVENANCE.md.
+- The excerpt of RFC 10073 in vectors-v2/external/rfc10073/ is one test case of
+  its Appendix E, verbatim; its provenance and copyright line are in the
+  PROVENANCE.md of that directory.
 
 If a full copy of the applicable IETF Trust Legal Provisions is required in this
 repository, the repository maintainers can add it as a separate versioned

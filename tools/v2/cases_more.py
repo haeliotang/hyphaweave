@@ -18,7 +18,7 @@ from build import (
     inception, load, make, note, pack, placeholder, raw, recovery, ref, resign, revoke, rotation,
     seal, sign_manifest, stamp, withdraw, zip_bytes,
 )
-from cases_core import FRESH, OPAQUE, V1, acme, alice, bob, bot, changed, cron, resigned
+from cases_core import FRESH, OPAQUE, V1, alice, bob, bot, changed, cron, resigned
 from common import (
     ED_LABEL, FORMAT, MIX, SLH, b64, canon, digest, manifest_digest, message, representative, strip_lf, wcj,
 )
@@ -30,6 +30,7 @@ PAST, FUTURE = "2027-03-01T00:00:00.000Z", "2028-01-01T00:00:00.000Z"
 EARLY, LATE = "2027-01-15T00:00:00.000Z", "2027-05-01T00:00:00.000Z"
 ROBOT = OPAQUE + " N_NO_HUMAN_SIGNATURE"
 SECOND = "2027-02-10T00:00:00.000Z"
+OLD = {"digest": "sha256:" + "1" * 64, "id": "old", "origin": {"instance": "ed25519:" + "2" * 32, "project": "demo"}}
 
 
 @lru_cache(maxsize=None)
@@ -63,6 +64,17 @@ def grant_cases() -> None:
     put("grant-record", "The grant itself.", X("valid"), lambda: on_record(plain(), [alice()], [alice()]))
     put("agent-event-introduced", "An event of the agent's log is trusted through the grant in the context.",
         X("valid", logs={"bot": "0/0"}), lambda: on_record(bot().record, [alice()], [alice(), plain()]))
+    put("agent-rotation-introduced", "A later event of the agent's log: the grant names the inception that prev leads to.",
+        X("valid", logs={"bot": "1/0"}), lambda: on_record(rotation(bot()).record, [alice()], [alice(), bot(), plain()]))
+    put("agent-after-rotation", "The grant names the inception, so it survives a key change of the agent.",
+        X("valid", notices=ROBOT, logs={"bot": "1/0"}), lambda: on_record(
+            note(rotation(bot()), grant=plain()), [alice()], [alice(), rotation(bot()), plain()]))
+    put("agent-fork", "The log of the agent forks; a grant does not decide between the branches.",
+        X("unverifiable", "E_IDENTITY_FORK", logs={"bot": "E_IDENTITY_FORK"}), lambda: act(
+            plain(), rotation(bot()), rotation(bot(), tag="-thief")))
+    put("cosigner-not-introduced", "The grant introduces its grantee only, not a second agent that signs the same record.",
+        X("unverifiable", "E_IDENTITY_UNTRUSTED", logs={"bot": "0/0", "sub": "E_IDENTITY_UNTRUSTED"}),
+        lambda: act(plain(), sub(), signers=[bot().signer(), sub().signer()]))
     put("agent-event-invalid-grant", "A grant that is not valid introduces nothing.", X("unverifiable", "E_IDENTITY_UNTRUSTED"),
         lambda: on_record(bot().record, [], [alice(), plain()]))
     put("grant-missing", "The grant is not in the context.", X("unverifiable", "E_DEP_MISSING"),
@@ -76,7 +88,25 @@ def grant_cases() -> None:
             "grant": ref(plain(), id="other"), "identity": bot().who, "idempotency_key": "1", "model": "test/model@1",
             "on_behalf_of": alice().who, "type": "agent"}, grant=plain()),
         [alice(), bot()], [alice(), bot(), plain()]))
+    put("grant-other-id-not-anchored", "The same without an anchor of the agent: a grant that the reference contradicts gives no root.",
+        X("invalid", "E_DEP_MISMATCH", logs={"bot": "E_IDENTITY_UNTRUSTED"}), lambda: on_record(
+            make(bot(), "demo.note", {}, "note", actor={
+                "grant": ref(plain(), id="other"), "identity": bot().who, "idempotency_key": "1", "model": "test/model@1",
+                "on_behalf_of": alice().who, "type": "agent"}, grant=plain()),
+            [alice()], [alice(), bot(), plain()]))
     stop = lambda at=PAST, **kw: revoke(alice(), plain(), at, **kw)  # noqa: E731
+    own = lru_cache(maxsize=None)(lambda: grant(alice(), alice(), "own"))
+
+    def as_agent(target: Any) -> dict[str, Any]:
+        """alice revokes ``target`` while she claims to be an agent under a grant to herself."""
+        return revoke(alice(), target, PAST, actor={
+            "grant": ref(own()), "identity": alice().who, "idempotency_key": "1", "model": "test/model@1",
+            "on_behalf_of": alice().who, "type": "agent"})
+
+    put("revocation-cites-its-target", "A revocation as an agent cites the grant that it revokes: it is refused and does not depend on itself.",
+        X("invalid", "E_ACTOR_CLASS"), lambda: on_record(as_agent(own()), [alice()], [alice(), own()]))
+    put("revocation-other-actor-type", "The granter revokes as another type of actor: this is no revocation of the grant.", good,
+        lambda: act(plain(), own(), as_agent(plain())))
     put("grant-is-revocation", "The cited record is a revocation, not a grant.", X("invalid", "E_DEP_MISMATCH"), lambda: on_record(
         note(bot(), grant=stop()), [alice(), bot()], [alice(), bot(), plain(), stop()]))
     put("issuer-program", "A program issues a grant.", X("invalid", "E_GRANT_ISSUER"),
@@ -162,6 +192,11 @@ def grant_cases() -> None:
     ignored = X("valid", notices=ROBOT + " N_REVOCATION_IGNORED", limits="L_REVOCATION_IGNORED")
     put("revocation-bad-signature", "A revocation in the granter's name with a bad signature: no effect, but a notice.",
         ignored, lambda: act(plain(), resigned(stop(), bytes(3373))))
+    put("revocation-damaged-copies", "Damaged copies of a revocation do not hide the good one, whatever their file digests.",
+        X("unverifiable", "E_GRANT_REVOKED"),
+        lambda: act(plain(), *(resigned(stop(), bytes([n]) * 3373) for n in range(8)), stop()))
+    put("revocation-ignored-future", "The notice does not depend on the instant that the revocation names.",
+        ignored, lambda: act(plain(), resigned(stop(FUTURE), bytes(3373))))
     put("revocation-log-hidden", "The state that signed the revocation is not in the context.", ignored,
         lambda: act(plain(), revoke(rotation(alice()), plain(), PAST)))
 
@@ -222,6 +257,9 @@ def consent_cases() -> None:
         X("unverifiable", "E_CONSENT_REVOKED"), lambda: use(yes(), withdraw(bob(), yes(), PAST)))
     put("revocation-record", "The withdrawal itself.", X("valid"),
         lambda: on_record(withdraw(bob(), yes(), PAST), [bob()], [bob(), yes()]))
+    put("revocation-two-signers", "A withdrawal with a cosigner: a missing log of the cosigner could undo it.",
+        X("invalid", "E_ENV_SIGNERS"), lambda: on_record(
+            withdraw(bob(), yes(), PAST, signers=[alice().signer(), bob().signer()]), [alice(), bob()], [alice(), bob(), yes()]))
     put("revoked-by-other", "Another person withdraws the consent.", X("invalid", "E_CONSENT_REVOKER"),
         lambda: on_record(withdraw(alice(), yes(), PAST), [alice(), bob()], [alice(), bob(), yes()]))
     put("revoked-by-other-no-effect", "That withdrawal has no effect.", good,
@@ -252,6 +290,11 @@ def consent_cases() -> None:
           lambda: derive(None, source(), source(), rel="supersedes"))
     label("unchecked", "The source is not in the context.", X("valid", notices=OPAQUE + " N_LABEL_UNCHECKED", limits="L_LABEL_UNCHECKED"),
           lambda: derive("personal", source()))
+    label("migrated-from-v1", "A version 1 source is not resolved, so its label is unchecked.",
+          X("valid", notices=OPAQUE + " N_LABEL_UNCHECKED", limits="L_LABEL_UNCHECKED"),
+          lambda: on_record(note(alice(), refs=[{"ref": OLD, "rel": "migrated_from"}]), [alice()], [alice()]))
+    label("licence-depth-16", "Licence nesting of 16 is the limit.", good,
+          lambda: on_record(note(alice(), labels={"licence": "(" * 16 + "MIT" + ")" * 16}), [alice()], [alice()]))
     label("licence", "A nested licence expression.", good,
           lambda: on_record(note(alice(), labels={"licence": "(MIT OR\tApache-2.0+) AND GPL-2.0-only WITH Classpath-exception-2.0"}),
                             [alice()], [alice()]))
@@ -263,13 +306,11 @@ def consent_cases() -> None:
 
 
 def reference_cases() -> None:
-    old = {"digest": "sha256:" + "1" * 64, "id": "old", "origin": {"instance": "ed25519:" + "2" * 32, "project": "demo"}}
-
     def states() -> Input:
         good, bad = note(alice(), "good"), resigned(note(alice(), "bad"), bytes(3373))
         gone, other = note(alice(), "gone"), note(alice(), "other")
         proof = erasure(alice(), gone)
-        targets = [old, ref(good), ref(bad), ref(gone), ref(other, digest="sha384:" + "0" * 96), ref(note(alice(), "nowhere"))]
+        targets = [OLD, ref(good), ref(bad), ref(gone), ref(other, digest="sha384:" + "0" * 96), ref(note(alice(), "nowhere"))]
         main = note(alice(), "main", refs=[{"ref": t, "rel": "supersedes"} for t in targets])
         return on_record(main, [alice()], [alice(), good, bad, other, proof, placeholder(gone, proof)])
 
@@ -279,6 +320,19 @@ def reference_cases() -> None:
         X("valid", notices=OPAQUE), lambda: on_record(
             note(alice(), refs=[{"ref": ref(note(alice(), "gone")), "rel": "supersedes"}]), [alice()],
             [alice(), placeholder(note(alice(), "gone"), erasure(alice(), note(alice(), "gone")))]))
+    add("reference", "own-id", "A new version supersedes a missing record with its own origin and id: the referring record is "
+        "itself a record with this origin and id and another digest, so the state is unverifiable.",
+        X("valid", notices=OPAQUE), lambda: on_record(
+            note(alice(), refs=[{"ref": ref(note(alice(), text="first")), "rel": "supersedes"}]), [alice()], [alice()]))
+
+    def to_placeholder() -> Input:
+        gone = note(alice(), "gone")
+        proof = erasure(alice(), gone)
+        return on_record(note(alice(), refs=[{"ref": ref(placeholder(gone, proof)), "rel": "supersedes"}]), [alice()],
+                         [alice(), proof, placeholder(gone, proof)])
+
+    add("reference", "to-placeholder", "A reference to the placeholder's own record digest: its verdict is erased, not valid.",
+        X("valid", notices=OPAQUE), to_placeholder)
     for name, text, over in (
         ("origin", "another origin", {"origin": {"instance": identity("bob"), "project": "demo"}}),
         ("id", "another id", {"id": "x"}),
@@ -337,6 +391,8 @@ def erasure_cases() -> None:
         lambda: box(proof(), placeholder(gone(), proof())))
     put("container-no-placeholder", "The erasure record has no placeholder.", X("invalid", container="E_ERASE_PLACEHOLDER"),
         lambda: box(proof()))
+    put("container-invalid-erasure", "Only a valid erasure record needs a placeholder in the container.",
+        X("invalid", {"erasure": "E_SIG_MLDSA"}), lambda: box(resigned(proof(), bytes(3373))))
     put("container-original-kept", "The erased record is still in the container.",
         X("invalid", container="E_ERASE_CONTRADICTION", notices=OPAQUE), lambda: box(proof(), placeholder(gone(), proof()), gone()))
     put("container-two-placeholders", "Two placeholders name one digest.", X("invalid", container="E_ERASE_CONTRADICTION"),
@@ -372,6 +428,16 @@ def container_cases() -> None:
         X("invalid", "E_SIG_ABSENT", "E_SIG_ED25519"), lambda: box(edit(
             pack([loose()], alice()), "signatures/manifest.sig.json",
             lambda a: a["signatures"][0].update(value=a["signatures"][0]["value"][:-20] + "A" * 20))))
+    agent = lambda **kw: note(bot(), grant=plain_grant(), sign=False, **kw)  # noqa: E731
+    put("unsigned-agent-record", "The authorisation procedure runs for an unsigned agent record too.",
+        X("valid", notices=OPAQUE + " N_CONTAINER_ONLY"), lambda: on_dir(
+            pack([agent(stage="proposed")], alice()), [alice()], [alice(), plain_grant()]))
+    put("unsigned-agent-record-scope", "The publisher does not replace the grant.", X("invalid", "E_GRANT_SCOPE"), lambda: on_dir(
+        pack([agent(stage="withdrawn")], alice()), [alice()], [alice(), plain_grant()]))
+    put("revocation-second-signer", "A revocation with a second signer is refused by itself; it does not revoke and it is not "
+        "silently unverifiable.", X("invalid", {"revocation": "E_ENV_SIGNERS"}, notices=ROBOT), lambda: on_dir(
+            pack([note(bot(), grant=plain_grant()), revoke(alice(), plain_grant(), PAST, signers=[
+                alice().signer(), bob().signer()])], alice()), [alice()], [alice(), bot(), plain_grant()]))
     put("unsigned-only-in-context", "A copy of the unsigned record in the context is not authenticated by it; the target's own file is.",
         X("valid", notices=OPAQUE + " N_CONTAINER_ONLY"), lambda: on_dir(
             pack([loose()], alice()), [alice()], [alice(), raw(loose()) + b"\n"]))
@@ -418,6 +484,14 @@ def container_cases() -> None:
     def gate(name: str, text: str, code: str, files: Callable[[], Any], fault: str | None = None) -> None:
         put(name, text, X("invalid", container=code), lambda: box(files(), fault=fault))
 
+    thief = lambda: rotation(alice(), tag="-thief")  # noqa: E731
+    put("manifest-signers-differ", "The first failing steps of two manifest signers differ: one cites a missing event (S1, "
+        "unverifiable), one a superseded event (S2, invalid). The invalid outcome is the code.",
+        X("invalid", container="E_IDENTITY_SUPERSEDED", notices=OPAQUE + " N_KEY_RETIRED"), lambda: on_dir(
+            pack([note(alice())], [thief().signer("manifest"), press().signer("manifest")],
+                 manifest={"origin": {"instance": alice().who, "project": "demo"}}),
+            [alice(), press()], [recovery(alice()), thief()]))
+
     att = "signatures/manifest.sig.json"
     me = lambda: [alice().signer("manifest")]  # noqa: E731
     path = lambda f: next(p for p in f if p.startswith("records/"))  # noqa: E731
@@ -426,8 +500,9 @@ def container_cases() -> None:
          lambda: edit(simple(), "manifest.json", b" " + simple()["manifest.json"]))
     gate("manifest-v1-format", "The manifest claims version 1 (downgrade).", "E_MANIFEST_FORMAT",
          lambda: edit(simple(), "manifest.json", lambda m: m.update(format="weave-record/1")))
-    add("container", "genuine-v1-container", "A genuine version 1 container given to version 2 verification: refused, version 1 is not tried.",
-        X("invalid", container="E_MANIFEST_FORMAT"), lambda: box(v1_files("l1-valid")))
+    add("container", "genuine-v1-container", "A genuine version 1 container given to version 2 verification: refused, version 1 is not tried. "
+        "Its record file names have 64 digits, so the layout (G1) fails before the format of the manifest (G3).",
+        X("invalid", container="E_CONTAINER_ENTRY"), lambda: box(v1_files("l1-valid")))
     gate("manifest-unknown-member", "An unlisted member.", "E_MANIFEST_SCHEMA",
          lambda: resign(simple(), lambda m: m.update(level="L2"), me()))
     gate("manifest-records-empty", "No record.", "E_MANIFEST_SCHEMA", lambda: resign(simple(), lambda m: m.update(records=[]), me()))
@@ -506,6 +581,12 @@ def container_cases() -> None:
            lambda: zip_bytes(items(), local_name={"manifest.json": "manifest.jsom"}))
     zipped("zip-crc", "The CRC-32 of a member is wrong in both headers.", broken,
            lambda: zip_bytes(items(), crc={"manifest.json": 1}))
+    put("zip-deflate", "The members are deflated.", good, lambda: on_zip(
+        simple(), [alice()], [alice()], zipped={"deflate": reuse_deflate()}))
+    put("zip-directory-entry", "Directory entries without data are ignored, also outside the layout.", good, lambda: on_zip(
+        simple(), [alice()], [alice()], data=zip_bytes(items() + [("records/", b""), ("other/", b"")])))
+    zipped("zip-layout-before-crc", "A file outside the layout and a wrong CRC-32: the layout is tested first and alone.", entry,
+           lambda: zip_bytes(items() + [("readable/x", b"")], crc={"manifest.json": 1}))
     zipped("zip-duplicate-name", "Two entries with one name.", entry, lambda: zip_bytes(items() + items()[:1]))
     zipped("zip-dot-dot", "An entry outside the root.", entry, lambda: zip_bytes(items() + [("../x", b"")]))
     zipped("zip-symlink", "An entry that is a symbolic link.", entry,
@@ -629,6 +710,12 @@ def evidence_cases() -> None:
     for kind, sha in (("rsa", "sha384"), ("rsa", "sha512"), ("p256", "sha256"), ("p256", "sha384"), ("p384", "sha256"), ("p384", "sha384")):
         put("receipt-%s-%s" % (kind, sha), "Signer algorithm %s with %s." % (kind, sha), good,
             lambda kind=kind, sha=sha: box(one(key=kind, digest=sha), trust=[(kind, "", None)]))
+    for form, text in (
+        ("imprint-bare", "The hash algorithm of the imprint has no parameters."),
+        ("rsa-named", "The signature algorithm is sha256WithRSAEncryption."),
+        ("ess-sha384", "signingCertificateV2 uses SHA-384."),
+    ):
+        put("receipt-" + form, text, good, lambda form=form: box(one(form=form)))
     lattice = {"key": "ml-dsa-65", "digest": "sha512"}
     PQ = ("ml-dsa-65", "", None)
     put("receipt-ml-dsa-65", "An ML-DSA-65 receipt (RFC 9882, empty context).", X("valid", notices=OPAQUE),
@@ -648,6 +735,8 @@ def evidence_cases() -> None:
     defect("tst-version", "TSTInfo has version 2.", "E_TS_SCHEMA", fault="tst-version")
     defect("ml-dsa-parameters", "id-ml-dsa-65 with NULL parameters.", "E_TS_SCHEMA", fault="mldsa-parameters", **lattice)
     defect("accuracy-zero-millis", "An explicit zero in the accuracy (checked last).", "E_TS_SCHEMA", fault="zero-millis", accuracy=(1, 0, None))
+    defect("gen-time-impossible", "genTime is 30 February; this is tested before the certificate, which is wrong as well.",
+           "E_TS_SCHEMA", fault="gen-time", variant="no-eku")
     defect("imprint-algorithm", "The imprint uses another hash than the attestation file lists.", "E_TS_IMPRINT", fault="imprint-algorithm")
     defect("imprint-value", "The imprint has another value.", "E_TS_IMPRINT", fault="imprint-value")
     defect("no-certificate", "The token has no signer certificate.", "E_TS_CMS", fault="no-certificate")
@@ -735,6 +824,30 @@ def evidence_cases() -> None:
         lambda: box(pack([note(alice(), labels={"consent": ref(yes())})], alice(), stamps=[{}]), alice(), bob(), yes(),
                     withdraw(bob(), yes(), PAST), anchors=[alice(), bob()]))
 
+    turned = lru_cache(maxsize=None)(lambda: rotation(alice()))
+    whole = lambda **kw: pack([alice().record, turned().record, note(turned())], turned(), **kw)  # noqa: E731
+    put("rotation-with-evidence", "An unsettled rotation from before the suite cutoff keeps its effect through its own evidence.",
+        X("valid", notices=OPAQUE + " N_SUITE_DEPRECATED", logs={"alice": "1/0"}),
+        lambda: on_dir(whole(stamps=[{}]), [alice()], tsa_=[RSA], mix=old))
+    put("rotation-without-evidence", "The same log without a receipt is undecided.",
+        X("unverifiable", {n: "E_IDENTITY_POLICY" for n in ("alice-event-0", "alice-event-1", "note")}, "E_IDENTITY_POLICY",
+          "N_SUITE_DEPRECATED"), lambda: on_dir(whole(), [alice()], mix=old))
+    lead = lru_cache(maxsize=None)(lambda: inception("eve"))
+    given = lru_cache(maxsize=None)(lambda: grant(lead(), bot()))
+    after = lru_cache(maxsize=None)(lambda: rotation(lead()))
+    stop = lru_cache(maxsize=None)(lambda: revoke(after(), given(), PAST))
+    put("revocation-history-cutoff", "A history_cutoff ends the key of the revocation too. The grant has evidence from before it, "
+        "the revocation has none and must be signed again.", X("valid", notices=ROBOT + " N_REVOCATION_IGNORED"), lambda: box(
+            pack([note(bot(), grant=given())], alice(), carried=[evidence_of(
+                pack([given()], alice(), stamps=[{"gen_time": "2027-01-12T00:00:00.000Z"}]))]),
+            alice(), recovery(after(), history=EARLY), bot(), given(), stop(), anchors=[alice(), lead()]))
+    put("revocation-stamped-before-compromise", "The revocation has evidence from before its key was compromised, so it keeps its effect.",
+        X("unverifiable", "E_GRANT_REVOKED"), lambda: box(
+            pack([note(bot(), grant=given())], alice(), carried=[evidence_of(
+                pack([stop()], alice(), stamps=[{"gen_time": "2027-01-12T00:00:00.000Z"}]))]),
+            alice(), rotation(after(), cutoffs={after().keys["record"]: ("compromised", EARLY)}), bot(), given(), stop(),
+            anchors=[alice(), lead()]))
+
     # S-01: a signature made after the timestamp.
     att = "signatures/manifest.sig.json"
 
@@ -775,15 +888,32 @@ def evidence_cases() -> None:
     put("carried-covers-context", "A carried set also covers a file of --context: here a grant of a compromised key.",
         X("valid", notices=ROBOT), lambda: box(carried(
             pack([plain_grant()], alice(), stamps=[{}]), note(bot(), grant=plain_grant())), ali(), bot(), plain_grant()))
+    put("copy-with-evidence", "The context has two copies of the grant of a compromised key; the one with evidence is used.",
+        X("valid", notices=ROBOT), lambda: box(carried(
+            pack([plain_grant()], alice(), stamps=[{}]), note(bot(), grant=plain_grant())), ali(), bot(),
+            raw(plain_grant()) + b"\n", plain_grant()))
     put("carried-gives-no-authentication", "A carried set gives time, not authentication: an unsigned record stays unauthenticated.",
         X("unverifiable", {"loose": "E_SIG_ABSENT"}, "E_IDENTITY_UNTRUSTED"),
         lambda: on_dir(carried(pack([unsigned()], alice(), stamps=[{}]), unsigned()), [bob()], [alice()], tsa_=[RSA]))
     bad = X("invalid", container="E_EVIDENCE_SET", notices=OPAQUE)
     put("carried-gap", "The sets are numbered 1 and 3.", bad, lambda: box(
         carried(one()) | {"evidence/3/" + n: d for n, d in evidence_of(one()).items()}))
+    put("carried-65-sets", "65 sets: all are left out.", bad, lambda: box(
+        pack([note(alice())], alice(), carried=[evidence_of(simple())] * 65)))
     put("carried-incomplete", "A set without its attestation file is left out.", bad,
         lambda: box(edit(carried(one()), "evidence/1/manifest.sig.json", None)))
     put("carried-sha512", "A carried set with a sha512 receipt is left out.", bad, lambda: box(carried(one(hash="sha512"))))
+    put("carried-over-limit-sha512", "A carried attestation file is above its limit: the set is left out, and a sha512 receipt of the "
+        "container cannot cover it (section 9.2).", X("invalid", container="E_EVIDENCE_SET E_TS_IMPRINT", notices=OPAQUE),
+        lambda: box(stamp(edit(carried(one()), "evidence/1/manifest.sig.json", b" " * 1048577), [{"hash": "sha512"}])))
+    put("carried-cut", "A set is cut before its sha512 receipt; the earlier receipt still counts.",
+        X("valid", notices=OPAQUE + " N_KEY_RETIRED"), lambda: box(edit(edit(
+            carried(simple(stamps=[{}, {"hash": "sha512", "gen_time": SECOND}])), "evidence/1/timestamp-2.tsr", None),
+            "evidence/1/manifest.sig.json", lambda a: a["timestamps"].pop() and None), ali()))
+    put("carried-renewed", "A further sha384 receipt was added to the carried set in time.",
+        X("valid", notices=OPAQUE + " N_KEY_RETIRED"), lambda: box(
+            stamp(carried(one()), [{"key": "p384", "gen_time": SECOND}], "evidence/1"), ali(),
+            trust=[("rsa", "", PAST), ("p384", "", None)]))
     put("carried-receipt-missing", "A receipt of a carried set is missing.", X("invalid", container="E_TS_FILE", notices=OPAQUE),
         lambda: box(edit(carried(one()), "evidence/1/timestamp-1.tsr", None)))
     put("carried-renewed-by-sha512", "Hash renewal: the sha512 receipt of the new container renews the carried one.",
@@ -879,6 +1009,8 @@ def usage_cases() -> None:
     put("policy-no-evaluation-time", "evaluation_time is missing.", with_policy(lambda p: p.pop("evaluation_time")))
     put("policy-unknown-member", "An unlisted member.", with_policy(lambda p: p.update(allow_downgrade=True)))
     put("policy-anchor-twice", "Two anchors for one identity.", with_policy(lambda p: p["anchors"].append(p["anchors"][0])))
+    put("policy-anchors-unsorted", "The anchors are not sorted.", with_policy(lambda p: p.update(anchors=sorted(
+        p["anchors"] + policy([bob()])["anchors"], key=lambda a: a["identity"], reverse=True))))
     put("policy-duplicate-key", "A member name twice in the policy.", lambda: Input(
         "record", raw(note(alice())), None, canon(policy([alice()])).replace(b'"version":1', b'"version":1,"version":1'),
         {"01.json": raw(alice().record)}))

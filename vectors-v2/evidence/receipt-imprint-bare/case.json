@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The hash algorithm of the imprint has no parameters.",
+  "exit_code": 0,
+  "id": "evidence/receipt-imprint-bare",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

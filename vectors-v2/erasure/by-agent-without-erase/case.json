@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "An erasure by an agent whose grant has accept and not erase.",
+  "exit_code": 1,
+  "id": "erasure/by-agent-without-erase",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

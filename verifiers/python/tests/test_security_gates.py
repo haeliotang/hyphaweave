@@ -14,6 +14,7 @@ import hashlib
 import importlib.util
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -201,6 +202,7 @@ def test_unapproved_algorithm_in_v2_python_fails(source: str) -> None:
         "import nacl.signing\n",
         "import hmac\n",
         "import ssl\n",
+        "import subprocess\nsubprocess.run(['/usr/bin/openssl', 'dgst'])\n",
         "from Crypto.PublicKey import MLDSA\nMLDSA.construct\n",
         "def broken(:\n",
     ],
@@ -233,6 +235,10 @@ def test_approved_python_passes_and_comments_do_not_count() -> None:
         "use slh_dsa::VerifyingKey;",
         "use p521::ecdsa::Signature;",
         "use rsa::pss::VerifyingKey;",
+        "use rsa::{RsaPublicKey, pss::VerifyingKey};",
+        "use rsa::{RsaPublicKey, Pkcs1v15Encrypt};",
+        "use p256::{ecdsa, ecdh::EphemeralSecret};",
+        "use curve25519_dalek::montgomery::MontgomeryPoint;",
         "use hmac::Hmac;",
         "use sha2 as harmless;",
         "extern \"C\" { fn EVP_sha1(); }",
@@ -304,6 +310,10 @@ def test_lock_files_pass_unchanged(lock_copy: pathlib.Path) -> None:
         (inventory.RS_LOCK, '\n[[package]]\nname = "ring"\nversion = "0.17.0"\n'),
         (inventory.RS_LOCK, '\n[[package]]\nname = "sha2"\nversion = "0.0.1"\n'
                             'source = "git+https://example.test/x"\n'),
+        # A path dependency under the name of a known crate, and a crate without a checksum.
+        (inventory.RS_LOCK, '\n[[package]]\nname = "sha2"\nversion = "0.0.1"\n'),
+        (inventory.RS_LOCK, '\n[[package]]\nname = "sha2"\nversion = "0.0.1"\nsource = '
+                            '"registry+https://github.com/rust-lang/crates.io-index"\n'),
         ("verifiers/rust/hyphaweave-verify/Cargo.toml",
          '\n[build-dependencies]\nring = "0.17"\n'),
     ],
@@ -323,6 +333,15 @@ def test_new_lock_file_language_and_import_fail(lock_copy: pathlib.Path) -> None
     (lock_copy / "tools" / "user.py").write_text("import hmac\nimport sodium\n", encoding="utf-8")
     problems = "\n".join(inventory.scan_repository(lock_copy).problems)
     assert "helper.c" in problems and "'hmac'" in problems and "'sodium'" in problems
+
+
+def test_code_cannot_hide_in_a_directory_name(lock_copy: pathlib.Path) -> None:
+    for name in ("venv", "target", "node_modules"):
+        directory = lock_copy / "tools" / name
+        directory.mkdir(parents=True)
+        (directory / "x.py").write_text("import hmac\n", encoding="utf-8")
+        assert any(f"tools/{name}/x.py" in item
+                   for item in inventory.scan_repository(lock_copy).problems)
 
 
 def test_changed_library_version_changes_the_inventory(lock_copy: pathlib.Path) -> None:
@@ -461,7 +480,7 @@ def fake(tmp_path: pathlib.Path):
         if context:
             (directory / context).mkdir()
         (directory / "case.json").write_text(json.dumps({
-            "category": case_id.split("/")[0], "context": context, "description": "", "id": case_id,
+            "attacks": [], "category": case_id.split("/")[0], "context": context, "description": "", "id": case_id,
             "exit_code": code, "input": "record.json", "policy": "policy.json",
             "target": "record", "verdict": verdict}))
         if verdict:
@@ -524,3 +543,52 @@ def test_conformance_case_list_is_closed(fake) -> None:
 
 def test_committed_v2_cases_can_be_loaded() -> None:
     assert conformance.load_cases(REPO_ROOT / "vectors-v2")
+
+
+# --------------------------------------------------------------------------- #
+# Continuous integration
+# --------------------------------------------------------------------------- #
+
+NOT_SCHEDULED = "    if: github.event_name != 'schedule'\n"
+ADVISORY_JOBS = {"python-advisories", "osv-advisories", "rust-advisories"}
+GATE_COMMANDS = (
+    "python tools/check_schemas.py\n",
+    "python tools/crypto_inventory.py --check\n",
+    "python tools/check_secrets.py --self-test\n",
+    "python tools/check_secrets.py\n",
+    "python tools/v2/check_kat.py\n",
+    "python tools/v2/gen_vectors.py --check\n",
+    "python tools/v2/run_conformance.py --verifier hyphaweave-verify\n",
+    "--against verifiers/rust/target/release/hyphaweave-verify-rs\n",
+)
+
+
+def _ci_problems(text: str) -> list[str]:
+    parts = re.split(r"(?m)^  ([a-z][a-z-]*):\n", text.split("\njobs:\n", 1)[1])
+    jobs = dict(zip(parts[1::2], parts[2::2]))
+    # Whole lines only: a comment that mentions a command does not run it.
+    lines = [line for line in text.splitlines(keepends=True) if not line.lstrip().startswith("#")]
+    problems = [f"not run: {command}" for command in GATE_COMMANDS
+                if not any(line.endswith(command) for line in lines)]
+    problems += [f"job is missing: {name}" for name in ADVISORY_JOBS - set(jobs)]
+    problems += [f"wrong schedule condition: {name}" for name, body in jobs.items()
+                 if (NOT_SCHEDULED in body) == (name in ADVISORY_JOBS)]
+    if not re.search(r"(?m)^  schedule:\n    - cron: \"\d+ \d+ \* \* \d\"$", text):
+        problems.append("no weekly schedule")
+    if "continue-on-error" in text or "|| true" in text:
+        problems.append("a step may fail without failing the job")
+    problems += [f"action is not pinned to a commit: {name}"
+                 for name in re.findall(r"uses: (\S+)", text)
+                 if not re.search(r"@[0-9a-f]{40}$", name)]
+    return problems
+
+
+def test_ci_runs_every_gate_and_schedules_only_the_advisories() -> None:
+    text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert _ci_problems(text) == []
+    for command in GATE_COMMANDS:
+        assert _ci_problems(text.replace(command, "true\n"))
+    assert _ci_problems(text.replace(NOT_SCHEDULED, "", 1))
+    assert _ci_problems(text.replace("  osv-advisories:\n", "  osv-advisories:\n" + NOT_SCHEDULED))
+    assert _ci_problems(text.replace("* * 1", "* * *"))
+    assert _ci_problems(re.sub(r"@[0-9a-f]{40}", "@v1", text, count=1))

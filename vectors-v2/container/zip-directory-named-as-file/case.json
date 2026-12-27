@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z8: a file and a directory entry of the same path.",
+  "exit_code": 1,
+  "id": "container/zip-directory-named-as-file",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "Eight damaged copies of an event: the choice depends on the signatures, not on file digests.",
+  "exit_code": 0,
+  "id": "identity/damaged-copies",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

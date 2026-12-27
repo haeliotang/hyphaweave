@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The blobs of the manifest are in the wrong order.",
+  "exit_code": 1,
+  "id": "container/blobs-unsorted",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

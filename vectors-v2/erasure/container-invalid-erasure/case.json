@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "Only a valid erasure record needs a placeholder in the container.",
+  "exit_code": 1,
+  "id": "erasure/container-invalid-erasure",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

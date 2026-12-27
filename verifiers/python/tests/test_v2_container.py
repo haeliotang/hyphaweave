@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import os
@@ -115,6 +114,9 @@ def test_unsigned_record_of_the_context_is_not_vouched_for(bench, alice):
 )
 def test_file_outside_the_layout(bench, alice, name):
     box = plain(alice)
+    if name.lower() == "manifest.json":
+        # A case-insensitive file system would merge the two names.
+        del box.files["manifest.json"]
     box.files[name] = b"x"
     assert gate(bench, box, alice) == "E_CONTAINER_ENTRY"
 
@@ -138,6 +140,15 @@ def test_links_and_special_files_in_a_directory(bench, alice):
         make(directory)
         report = bench.run("container", directory, m.policy(alice))
         assert report["container"]["errors"] == ["E_CONTAINER_ENTRY"]
+
+
+def test_directory_names_that_are_not_utf_8(bench, alice, monkeypatch):
+    """Not every file system can store such a name, so the listing is replaced."""
+    directory = plain(alice).write(bench.path("box"))
+    walk = container_module._walk
+    monkeypatch.setattr(container_module, "_walk", lambda root: [*walk(root), (b"\xff", True)])
+    report = bench.run("container", directory, m.policy(alice))
+    assert report["container"]["errors"] == ["E_CONTAINER_ENTRY"]
 
 
 def test_zip_attacks(bench, alice):

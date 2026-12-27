@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A rotation declares a cutoff for the control key that it replaces.",
+  "exit_code": 1,
+  "id": "identity/cutoff-for-control-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
+import json
 from functools import lru_cache
 from typing import Any, Callable
 
@@ -128,6 +130,8 @@ def envelope_cases() -> None:
             "origin": {"instance": "ed25519:" + "2" * 32, "project": "demo"},
         } | over
 
+    add("envelope", "year-zero", "The year 0000 is a leap year of the proleptic calendar; claimed times are not judged further.",
+        X("valid", notices=OPAQUE), lambda: by_alice(note(alice(), recorded_at="0000-02-29T00:00:00.000Z")))
     v2_ref = {"digest": "sha384:" + "1" * 96, "id": "x", "origin": {"instance": identity("alice"), "project": "demo"}}
     bad("format-v1", "The version 1 format value is refused, never tried (no downgrade).", "E_ENV_FORMAT",
         put(format="weave-record/1"))
@@ -392,6 +396,17 @@ def policy_cases() -> None:
         X("unverifiable", "E_DIGEST_CUTOFF"), lambda: on_record(note(alice()), [alice()], digest_cutoff=past))
     rule("digest-cutoff-future", "The digest cutoff has not come yet.", X("valid", notices=OPAQUE), digest_cutoff=future)
 
+    def extra(**over: Any) -> Callable[[], Any]:
+        return lambda: dataclasses.replace(by_alice(note(alice())), **over)
+
+    add("policy", "not-canonical", "The policy file need not be canonical; its digest is that of the canonical form.",
+        X("valid", notices=OPAQUE), lambda: extra(policy_file=json.dumps(
+            by_alice(note(alice())).policy, indent=2).encode() + b"\n\n")())
+    add("policy", "context-other-files", "Files of --context without the ending .json and subdirectories are ignored.",
+        X("valid", notices=OPAQUE), lambda: extra(context=by_alice(note(alice())).context | {
+            "README.txt": b"not a record\n", "more/01.json": b"not a record\n",
+            "more.json/01.json": b"not a record\n"})())
+
     @lru_cache(maxsize=None)
     def expiring():
         return inception("erin", until={"record": "2027-03-01T00:00:00.000Z"})
@@ -399,6 +414,9 @@ def policy_cases() -> None:
     add("policy", "key-expired", "valid_until of the key has passed and there is no evidence.",
         X("unverifiable", "E_KEY_EXPIRED", logs={"erin": "0/0"}),
         lambda: on_record(note(expiring()), [expiring()], [expiring()]))
+    ancient = lambda: inception("erin", until={"record": "0000-02-29T00:00:00.000Z"})  # noqa: E731
+    add("policy", "key-expired-year-zero", "valid_until is in the year 0000, which many date libraries do not have.",
+        X("unverifiable", "E_KEY_EXPIRED"), lambda: on_record(note(ancient()), [ancient()], [ancient()]))
     add("policy", "key-not-yet-expired", "The same record before valid_until.", X("valid", notices=OPAQUE),
         lambda: on_record(note(expiring()), [expiring()], [expiring()], now="2027-02-28T23:59:59.999Z"))
 
@@ -486,6 +504,8 @@ def identity_cases() -> None:
         one(), keys=dict(a().keys)).record, one)
     succession("key-changes-purpose", "A record key becomes a manifest key.", lambda: rotation(
         a(), keys={"control": a().keys["control"], "manifest": a().keys["record"]}).record)
+    succession("rotation-changes-kept-entry", "A kept record key gets another valid_until.", lambda: rotation(
+        a(), "control", until={"record": FUTURE}).record)
     succession("cutoff-of-unknown-key", "A cutoff for a key that no ancestor lists.", lambda: rotation(
         a(), cutoffs={key("stranger"): ("compromised", PAST)}).record)
     succession("recovery-reuses-commitment", "A second recovery commits to a recovery key that was used before.",
@@ -561,8 +581,12 @@ def identity_cases() -> None:
         lambda: on(rotation(one()).record, a))
     put("rollback-below-pin", "The context has only an old copy of the log (pin rollback).",
         X("unverifiable", "E_IDENTITY_PIN", logs={"ann": "E_IDENTITY_PIN"}), lambda: on(note(a()), a, pin=one))
+    put("rollback-fork-below-pin", "The context has only the thief's branch; the pin names the owner's event.",
+        X("unverifiable", "E_IDENTITY_PIN", logs={"ann": "E_IDENTITY_PIN"}), lambda: on(note(thief()), thief, pin=one))
     put("fork", "Two rotations of one state: a stolen control key races the owner.",
         X("unverifiable", fork, logs={"ann": fork}), lambda: on(note(one()), one, thief))
+    put("fork-deactivation", "A deactivation and a rotation of one state compete like two rotations.",
+        X("unverifiable", fork, logs={"ann": fork}), lambda: on(note(one()), one, ended))
     put("fork-pinned", "The operator pins the owner's branch.",
         X("valid", notices=OPAQUE, limits="L_IDENTITY_CONFLICT", logs={"ann": "1/0"}), lambda: on(note(one()), one, thief, pin=one))
     put("fork-pinned-thief-record", "A record of the branch that the pin excludes.", X("invalid", "E_IDENTITY_SUPERSEDED"),
@@ -574,6 +598,8 @@ def identity_cases() -> None:
     put("recovery-beats-long-branch", "It wins whatever the length of the thief's branch.",
         X("valid", notices=OPAQUE, logs={"ann": "1/1"}),
         lambda: on(note(rescue()), rotation(thief(), "control", "-thief"), one, rescue))
+    put("recovery-settles-fork", "The owner recovers from its own rotation: that branch is on the path, the thief's is not.",
+        X("valid", notices=OPAQUE + " N_KEY_RETIRED", logs={"ann": "2/1"}), lambda: on(note(one()), thief, recovery(one())))
     put("thief-record-after-recovery", "A record of the thief's branch after the recovery.", X("invalid", "E_IDENTITY_SUPERSEDED"),
         lambda: on(note(thief()), thief, rescue))
     put("superseded-event", "The superseded event is what it claims to be: valid with a notice.",
@@ -589,6 +615,9 @@ def identity_cases() -> None:
         X("valid", notices=OPAQUE, limits="L_IDENTITY_CONFLICT"), lambda: on(note(rescue()), rescue, second, pin=rescue))
     put("recovery-key-reused-later", "The used recovery key of a closed epoch signs a second recovery (reuse).",
         X("unverifiable", fork), lambda: on(note(rotation(rescue())), rotation(rescue()), second))
+    put("recovery-key-reused-pinned", "A pin after the genuine recovery defeats the reuse.",
+        X("valid", notices=OPAQUE, limits="L_IDENTITY_CONFLICT", logs={"ann": "2/1"}),
+        lambda: on(note(rotation(rescue())), rotation(rescue()), second, pin=rotation(rescue())))
     put("stolen-recovery-alone", "A verifier that is shown only the thief's recovery and has no pin accepts it (section 13.2).",
         X("valid", notices=OPAQUE, limits=FRESH), lambda: on(note(second()), second))
     put("recovery-planned", "A planned recovery replaces the recovery key; old signatures still count.",
@@ -598,6 +627,10 @@ def identity_cases() -> None:
     broken = lambda: changed(a().record, lambda r: r["sigs"][0].update(value=b64(bytes(3373))))  # noqa: E731
     put("damaged-copy", "A damaged copy of an event beside the good one: the good one is used.",
         X("valid", notices=OPAQUE), lambda: on(note(a()), broken, a))
+    # Eight copies: some of them come before the good one in every order of file digests.
+    dirty = lambda: [changed(a().record, lambda r, n=n: r["sigs"][0].update(value=b64(bytes([n]) * 3373))) for n in range(8)]  # noqa: E731
+    put("damaged-copies", "Eight damaged copies of an event: the choice depends on the signatures, not on file digests.",
+        X("valid", notices=OPAQUE), lambda: on(note(a()), *dirty(), a))
     put("only-damaged-copy", "Only the damaged copy is there.", X("unverifiable", "E_IDENTITY_LOG"),
         lambda: on(note(a()), broken))
     put("damaged-target", "The target is judged on its own file although the context has a good copy.",
@@ -621,6 +654,12 @@ def identity_cases() -> None:
     again = lru_cache(maxsize=None)(lambda: recovery(fallback(), "planned", suite=SLH, keys={"control": key("ann/k2", SLH)}))
     put("fallback-again", "A planned recovery inside a fallback epoch keeps SLH-DSA keys.",
         X("valid", logs={"ann": "2/2"}), lambda: on(again().record, fallback))
+    put("fallback-history-slh", "The history_cutoff of algorithm-failure does not end SLH-DSA keys of an earlier fallback epoch.",
+        X("valid", notices=OPAQUE + " N_KEY_RETIRED", logs={"ann": "2/2"}), lambda: on(note(fallback()), recovery(
+            fallback(), "algorithm-failure", history=PAST)))
+    put("fallback-history-compromise", "The history_cutoff of key-compromise ends the SLH-DSA keys too.",
+        X("unverifiable", "E_KEY_CUTOFF", logs={"ann": "2/2"}), lambda: on(note(fallback()), recovery(
+            fallback(), suite=SLH, history=PAST)))
     put("fallback-left", "The owner returns to composite keys.", X("valid", logs={"ann": "2/2"}),
         lambda: on(recovery(fallback(), "planned", suite=MIX, keys={"control": key("ann/k3")}).record, fallback))
     put("recovery-suite-prohibited", "SLH-DSA is prohibited and the recovery is not pinned.", X("unverifiable", "E_IDENTITY_POLICY"),

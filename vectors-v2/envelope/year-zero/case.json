@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "The year 0000 is a leap year of the proleptic calendar; claimed times are not judged further.",
+  "exit_code": 0,
+  "id": "envelope/year-zero",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

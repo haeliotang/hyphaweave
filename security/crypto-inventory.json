@@ -9,11 +9,14 @@
       "bom-ref": "hyphaweave",
       "name": "hyphaweave"
     },
-    "properties": [
+    "licenses": [
       {
-        "name": "hyphaweave:spdx-license",
-        "value": "SPDX-License-Identifier: Apache-2.0"
-      },
+        "license": {
+          "id": "Apache-2.0"
+        }
+      }
+    ],
+    "properties": [
       {
         "name": "hyphaweave:generated-by",
         "value": "tools/crypto_inventory.py"
@@ -93,6 +96,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
             "symbol": "p256",
             "additionalContext": "role=verifier; library=p256; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "p256",
+            "additionalContext": "role=test; library=p256; references=4"
           }
         ]
       },
@@ -182,6 +190,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
             "symbol": "p384",
             "additionalContext": "role=verifier; library=p384; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "p384",
+            "additionalContext": "role=test; library=p384; references=3"
           }
         ]
       },
@@ -246,6 +259,11 @@
             "location": "verifiers/python/hyphaweave_verify/timestamps.py",
             "symbol": "'secp521r1'",
             "additionalContext": "role=verifier; library=cryptography; references=1"
+          },
+          {
+            "location": "verifiers/python/tests/test_v2_evidence.py",
+            "symbol": "ec.SECP521R1",
+            "additionalContext": "role=test; library=cryptography; references=1"
           }
         ]
       },
@@ -277,6 +295,10 @@
         {
           "name": "hyphaweave:exception-reason",
           "value": "The weave-record/1 Python verifier carries the P-521 group order and has no curve allowlist for RFC 3161 signers. Version 1 behaviour is frozen, so this is recorded, not approved. weave-record/2 refuses every curve except P-256 and P-384."
+        },
+        {
+          "name": "hyphaweave:exception-reason",
+          "value": "Creates a receipt signer key on a curve that weave-record/2 refuses; the test requires E_TS_ALGORITHM. No verifier uses it."
         }
       ]
     },
@@ -301,6 +323,11 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "verifiers/python/tests/test_v2_evidence.py",
+            "symbol": "Ed25519PrivateKey, ed25519",
+            "additionalContext": "role=test; library=cryptography; references=2"
+          },
           {
             "location": "verifiers/python/tests/v2_material.py",
             "symbol": "Ed25519PrivateKey",
@@ -491,6 +518,16 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
             "symbol": "MlDsa65",
             "additionalContext": "role=verifier; library=ml-dsa; references=5"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "MlDsa65",
+            "additionalContext": "role=test; library=ml-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "MlDsa65",
+            "additionalContext": "role=test; library=ml-dsa; references=3"
           }
         ]
       },
@@ -590,6 +627,16 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
             "symbol": "MlDsa65",
             "additionalContext": "role=verifier; library=ml-dsa; references=5"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "MlDsa65",
+            "additionalContext": "role=test; library=ml-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "MlDsa65",
+            "additionalContext": "role=test; library=ml-dsa; references=3"
           }
         ]
       },
@@ -655,8 +702,8 @@
           },
           {
             "location": "tools/v2/tsa.py",
-            "symbol": "RSA, import_key, new, pkcs1_15",
-            "additionalContext": "role=tool; library=pycryptodome; references=4"
+            "symbol": "RSA, generate, import_key, new, pkcs1_15",
+            "additionalContext": "role=tool; library=pycryptodome; references=6"
           },
           {
             "location": "verifiers/python/hyphaweave_verify/timestamps.py",
@@ -672,6 +719,11 @@
             "location": "verifiers/python/tests/test_s2_fix1.py",
             "symbol": "RSAPublicKey, RSAPublicNumbers, rsa",
             "additionalContext": "role=test; library=cryptography; references=3"
+          },
+          {
+            "location": "verifiers/python/tests/test_v2_evidence.py",
+            "symbol": "generate_private_key, rsa",
+            "additionalContext": "role=test; library=cryptography; references=5"
           },
           {
             "location": "verifiers/python/tests/v2_material.py",
@@ -870,12 +922,22 @@
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
+            "location": "tools/v2/ablate.py",
+            "symbol": "hashlib.sha256",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/build.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=4"
           },
           {
             "location": "tools/v2/check_kat.py",
+            "symbol": "hashlib.sha256",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
+            "location": "tools/v2/diff_fuzz.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
@@ -950,12 +1012,22 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "tools/v2/ablate.py",
+            "symbol": "hashlib.sha256",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/build.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=4"
           },
           {
             "location": "tools/v2/check_kat.py",
+            "symbol": "hashlib.sha256",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
+            "location": "tools/v2/diff_fuzz.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
@@ -1018,6 +1090,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/receipt.rs",
             "symbol": "Sha256",
             "additionalContext": "role=verifier; library=sha2; references=6"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "Sha256",
+            "additionalContext": "role=test; library=sha2; references=2"
           }
         ]
       },
@@ -1292,6 +1369,11 @@
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
+            "location": "tools/v2/diff_fuzz.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/tsa.py",
             "symbol": "chosen by name",
             "additionalContext": "role=tool; library=hashlib; references=3"
@@ -1332,6 +1414,16 @@
             "additionalContext": "role=test; library=hashlib; references=1"
           },
           {
+            "location": "verifiers/python/tests/test_v2_container.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=test; library=hashlib; references=1"
+          },
+          {
+            "location": "verifiers/python/tests/test_v2_evidence.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=test; library=hashlib; references=1"
+          },
+          {
             "location": "verifiers/python/tests/v2_material.py",
             "symbol": "hashlib.sha384",
             "additionalContext": "role=test; library=hashlib; references=3"
@@ -1355,6 +1447,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/receipt.rs",
             "symbol": "Sha384",
             "additionalContext": "role=verifier; library=sha2; references=7"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha384",
+            "additionalContext": "role=test; library=sha2; references=2"
           }
         ]
       },
@@ -1425,6 +1522,11 @@
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
+            "location": "tools/v2/diff_fuzz.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/tsa.py",
             "symbol": "chosen by name",
             "additionalContext": "role=tool; library=hashlib; references=3"
@@ -1475,6 +1577,16 @@
             "additionalContext": "role=test; library=hashlib; references=1"
           },
           {
+            "location": "verifiers/python/tests/test_v2_container.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=test; library=hashlib; references=1"
+          },
+          {
+            "location": "verifiers/python/tests/test_v2_evidence.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=test; library=hashlib; references=1"
+          },
+          {
             "location": "verifiers/python/tests/v2_material.py",
             "symbol": "hashlib.sha384",
             "additionalContext": "role=test; library=hashlib; references=3"
@@ -1508,6 +1620,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/receipt.rs",
             "symbol": "Sha384",
             "additionalContext": "role=verifier; library=sha2; references=7"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha384",
+            "additionalContext": "role=test; library=sha2; references=2"
           }
         ]
       },
@@ -1578,6 +1695,11 @@
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
+            "location": "tools/v2/diff_fuzz.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/tsa.py",
             "symbol": "chosen by name",
             "additionalContext": "role=tool; library=hashlib; references=3"
@@ -1613,6 +1735,16 @@
             "additionalContext": "role=test; library=hashlib; references=1"
           },
           {
+            "location": "verifiers/python/tests/test_v2_container.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=test; library=hashlib; references=1"
+          },
+          {
+            "location": "verifiers/python/tests/test_v2_evidence.py",
+            "symbol": "hashlib.sha384",
+            "additionalContext": "role=test; library=hashlib; references=1"
+          },
+          {
             "location": "verifiers/python/tests/v2_material.py",
             "symbol": "hashlib.sha384",
             "additionalContext": "role=test; library=hashlib; references=3"
@@ -1636,6 +1768,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/manifest.rs",
             "symbol": "Sha384",
             "additionalContext": "role=verifier; library=sha2; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha384",
+            "additionalContext": "role=test; library=sha2; references=2"
           }
         ]
       },
@@ -1711,6 +1848,11 @@
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
+            "location": "tools/v2/diff_fuzz.py",
+            "symbol": "hashlib.sha512",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/tsa.py",
             "symbol": "chosen by name",
             "additionalContext": "role=tool; library=hashlib; references=3"
@@ -1764,6 +1906,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/manifest.rs",
             "symbol": "Sha512",
             "additionalContext": "role=verifier; library=sha2; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha512",
+            "additionalContext": "role=test; library=sha2; references=2"
           }
         ]
       },
@@ -1923,6 +2070,11 @@
             "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
+            "location": "tools/v2/diff_fuzz.py",
+            "symbol": "hashlib.sha512",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/tsa.py",
             "symbol": "chosen by name",
             "additionalContext": "role=tool; library=hashlib; references=3"
@@ -1986,6 +2138,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/receipt.rs",
             "symbol": "Sha512",
             "additionalContext": "role=verifier; library=sha2; references=6"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha512",
+            "additionalContext": "role=test; library=sha2; references=2"
           }
         ]
       },
@@ -2143,6 +2300,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
             "symbol": "Sha2_192s",
             "additionalContext": "role=verifier; library=slh-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha2_192s",
+            "additionalContext": "role=test; library=slh-dsa; references=3"
           }
         ]
       },
@@ -2223,6 +2385,11 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
             "symbol": "Sha2_192s",
             "additionalContext": "role=verifier; library=slh-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha2_192s",
+            "additionalContext": "role=test; library=slh-dsa; references=3"
           }
         ]
       },
@@ -2302,6 +2469,26 @@
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
             "symbol": "RFC 10073 label",
             "additionalContext": "role=verifier; library=composition; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_containers.rs",
+            "symbol": "RFC 10073 label",
+            "additionalContext": "role=test; library=composition; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_external.rs",
+            "symbol": "RFC 10073 label",
+            "additionalContext": "role=test; library=composition; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_records.rs",
+            "symbol": "RFC 10073 label",
+            "additionalContext": "role=test; library=composition; references=1"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "RFC 10073 label",
+            "additionalContext": "role=test; library=composition; references=2"
           }
         ]
       },
@@ -3702,11 +3889,11 @@
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives",
-      "value": "tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/v2_material.py"
+      "value": "tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.asymmetric",
-      "value": "tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/v2/check_kat.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_s2_fix1.py, verifiers/python/tests/v2_material.py"
+      "value": "tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/v2/check_kat.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_s2_fix1.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.asymmetric.ed25519",
@@ -3730,19 +3917,19 @@
     },
     {
       "name": "hyphaweave:import:hashlib",
-      "value": "tools/byte_flip_gate.py, tools/check_external.py, tools/check_frozen.py, tools/check_secrets.py, tools/crash_fuzz.py, tools/crypto_inventory.py, tools/edcraft.py, tools/gen_vectors.py, tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/recordlib.py, tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/extract_external.py, tools/v2/tsa.py, tools/wcj.py, verifiers/python/hyphaweave_verify/cli.py, verifiers/python/hyphaweave_verify/container.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/hyphaweave_verify/encoding.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/cli.py, verifiers/python/hyphaweave_verify/v2/container.py, verifiers/python/hyphaweave_verify/v2/encoding.py, verifiers/python/hyphaweave_verify/v2/evidence.py, verifiers/python/hyphaweave_verify/v2/receipts.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/hyphaweave_verify/vectors_runner.py, verifiers/python/hyphaweave_verify/verifier.py, verifiers/python/hyphaweave_verify/zipread.py, verifiers/python/tests/test_container.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_encoding.py, verifiers/python/tests/test_l2_timestamps.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
+      "value": "tools/byte_flip_gate.py, tools/check_external.py, tools/check_frozen.py, tools/check_secrets.py, tools/crash_fuzz.py, tools/crypto_inventory.py, tools/edcraft.py, tools/gen_vectors.py, tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/recordlib.py, tools/v2/ablate.py, tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/diff_fuzz.py, tools/v2/extract_external.py, tools/v2/tsa.py, tools/wcj.py, verifiers/python/hyphaweave_verify/cli.py, verifiers/python/hyphaweave_verify/container.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/hyphaweave_verify/encoding.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/cli.py, verifiers/python/hyphaweave_verify/v2/container.py, verifiers/python/hyphaweave_verify/v2/encoding.py, verifiers/python/hyphaweave_verify/v2/evidence.py, verifiers/python/hyphaweave_verify/v2/receipts.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/hyphaweave_verify/vectors_runner.py, verifiers/python/hyphaweave_verify/verifier.py, verifiers/python/hyphaweave_verify/zipread.py, verifiers/python/tests/test_container.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_encoding.py, verifiers/python/tests/test_l2_timestamps.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/test_v2_container.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
     },
     {
       "name": "hyphaweave:import:ml_dsa",
-      "value": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
     },
     {
       "name": "hyphaweave:import:p256",
-      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/suites.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/suites.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
     },
     {
       "name": "hyphaweave:import:p384",
-      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/suites.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/suites.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
     },
     {
       "name": "hyphaweave:import:rsa",
@@ -3750,15 +3937,15 @@
     },
     {
       "name": "hyphaweave:import:sha2",
-      "value": "verifiers/rust/hyphaweave-verify/src/container.rs, verifiers/rust/hyphaweave-verify/src/digest.rs, verifiers/rust/hyphaweave-verify/src/ed25519.rs, verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/digest.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/container.rs, verifiers/rust/hyphaweave-verify/src/digest.rs, verifiers/rust/hyphaweave-verify/src/ed25519.rs, verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/digest.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
     },
     {
       "name": "hyphaweave:import:signature",
-      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
     },
     {
       "name": "hyphaweave:import:slh_dsa",
-      "value": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs"
     }
   ]
 }

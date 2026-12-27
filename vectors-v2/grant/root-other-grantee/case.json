@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The grant names another agent and the actor has no anchor.",
+  "exit_code": 1,
+  "id": "grant/root-other-grantee",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

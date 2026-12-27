@@ -22,14 +22,14 @@ use crate::options::{ContainerInput, UsageError};
 
 /// The kind of an operator path after resolving symbolic links.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Directory,
     RegularFile,
     Other,
 }
 
 /// `lstat`s `path` and, for a symbolic link, judges the resolved target.
-fn kind_of(option: &str, path: &Path) -> Result<Kind, UsageError> {
+pub(crate) fn kind_of(option: &str, path: &Path) -> Result<Kind, UsageError> {
     let metadata = fs::symlink_metadata(path)
         .map_err(|error| UsageError(format!("{option} {}: {error}", path.display())))?;
     let metadata = if metadata.file_type().is_symlink() {
@@ -52,7 +52,11 @@ fn kind_of(option: &str, path: &Path) -> Result<Kind, UsageError> {
 }
 
 /// Reads a regular file with the bound `limit`; a larger file is `Ok(None)`.
-fn read_limited(option: &str, path: &Path, limit: usize) -> Result<Option<Vec<u8>>, UsageError> {
+pub(crate) fn read_limited(
+    option: &str,
+    path: &Path,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, UsageError> {
     let file = fs::File::open(path)
         .map_err(|error| UsageError(format!("{option} {}: {error}", path.display())))?;
     let mut bytes = Vec::new();

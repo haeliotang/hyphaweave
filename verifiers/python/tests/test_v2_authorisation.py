@@ -314,6 +314,16 @@ def test_revocation_that_cites_the_grant_it_revokes(bench):
     assert bench.error(record, p, [*context, odd]) == "E_ACTOR_CLASS"
 
 
+def test_revocation_as_another_type_of_actor_is_none(bench, alice, agent):
+    """§7.2: the type of the actor belongs to the revoker rule, so there is not even a notice."""
+    grant = m.grant(alice, agent)
+    own = m.grant(alice, alice, id="own", kinds=["weave.grant"])
+    odd = m.revoke_grant(alice, grant, actor=m.agent_actor(alice, own, alice))
+    context = [*logs(alice, agent), grant, own, odd]
+    judged = bench.record(act(agent, grant, alice), m.policy(alice), context)["records"][0]
+    assert judged["verdict"] == "valid" and "N_REVOCATION_IGNORED" not in judged["notices"]
+
+
 # -- consent (§7.6) ---------------------------------------------------------
 
 

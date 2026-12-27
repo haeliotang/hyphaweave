@@ -73,7 +73,7 @@ pub struct Checked {
 /// The code of the first failing step.
 pub fn check(bytes: &[u8], hash: EvidenceHash, imprint: Option<&[u8]>) -> Result<Checked, Code> {
     // T1.
-    let token = v1::check_one(bytes).map_err(|_| e::TS_SCHEMA)?;
+    let token = v1::check_one_with(bytes, v1::names_signer_v2).map_err(|_| e::TS_SCHEMA)?;
     if !v1::is_oid(token.econtent_type, v1::ID_CT_TSTINFO) {
         return Err(e::TS_SCHEMA);
     }
@@ -125,21 +125,20 @@ pub fn check(bytes: &[u8], hash: EvidenceHash, imprint: Option<&[u8]>) -> Result
     if !verified {
         return Err(e::TS_CMS);
     }
-    // T8. A `genTime` that is not a date is a T9 failure.
+    // T8: first `genTime` itself, then the certificate.
+    let gen_time = v1::parse_generalized_time(info.gen_time).ok_or(e::TS_SCHEMA)?;
     if !v1::certificate_profile_ok(certificate) {
         return Err(e::TS_CERT);
     }
-    let gen_time = v1::parse_generalized_time(info.gen_time);
-    let window = v1::certificate_time_millis(certificate.not_before)
-        .zip(v1::certificate_time_millis(certificate.not_after))
-        .ok_or(e::TS_CERT)?;
-    if let Some(gen_time) = gen_time {
-        if !(window.0..=window.1).contains(&gen_time.to_unix_millis()) {
-            return Err(e::TS_CERT);
-        }
+    // The exact times, with every fraction digit. A time before the year 1 is
+    // outside every validity period.
+    let exact = v1::exact_time(info.gen_time, false).ok_or(e::TS_CERT)?;
+    let not_before = v1::exact_certificate_time(certificate.not_before).ok_or(e::TS_CERT)?;
+    let not_after = v1::exact_certificate_time(certificate.not_after).ok_or(e::TS_CERT)?;
+    if not_before.0.starts_with("0000") || exact < not_before || exact > not_after {
+        return Err(e::TS_CERT);
     }
     // T9.
-    let gen_time = gen_time.ok_or(e::TS_SCHEMA)?;
     let accuracy = v1::accuracy_micros(info.accuracy).map_err(|()| e::TS_SCHEMA)?;
     Ok(Checked {
         algorithm,

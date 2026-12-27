@@ -49,7 +49,8 @@ VECTORS = ROOT / "vectors-v2"
 #: Directories of vectors-v2/ that hold no verifier cases.
 OTHER_DIRS = frozenset({"external"})
 CASE_MEMBERS = frozenset(
-    {"category", "context", "description", "exit_code", "id", "input", "policy", "target", "verdict"}
+    {"attacks", "category", "context", "description", "exit_code", "id", "input", "policy", "target",
+     "verdict"}
 )
 CRASH_MARKERS = (b"Traceback (most recent call last)", b"panicked at", b"stack overflow",
                  b"RUST_BACKTRACE")

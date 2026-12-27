@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The only certificate with the key identifier is malformed: none is named.",
+  "exit_code": 1,
+  "id": "evidence/receipt-key-id-malformed",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -10,8 +10,10 @@ verifier, and it is used on inputs the generator itself has built.  Three
 things are therefore *stated by the case* and not detected here:
 
 * a structural defect of a zip file or a directory (``gate_fault``);
-* the content of a time-stamp receipt and its defect, if any (``facts``);
-* nothing else.  All other rules are evaluated.
+* the work limit of the one case that exceeds it (``gate_fault``);
+* the content of a time-stamp receipt and its defect, if any (``facts``).
+
+All other rules are evaluated.
 
 Every case also carries a hand-written outcome (``gen_vectors.py``), and the
 generator stops when the model and the hand-written outcome differ.
@@ -50,6 +52,11 @@ from common import (
 )
 
 VERDICT = registry()
+LAYOUT = re.compile(  # 8.1
+    r"manifest\.json|signatures/(manifest\.sig\.json|timestamp-[1-9][0-9]*\.tsr)|records/[0-9a-f]{96}\.json"
+    r"|blobs/sha384/[0-9a-f]{96}|previous/manifest\.json"
+    r"|evidence/[1-9][0-9]*/(manifest\.json|manifest\.sig\.json|timestamp-[1-9][0-9]*\.tsr)"
+)
 CLASSES = ("human", "organization", "agent", "program", "device")
 STAGES = ("proposed", "accepted", "rejected", "withdrawn", "superseded")
 STAGE_ACTION = dict(zip(STAGES, ("propose", "accept", "reject", "withdraw", "supersede")))
@@ -316,9 +323,6 @@ def check_sigs(sigs: Any) -> bool:
     return isinstance(sigs, list) and all(
         closed(s, "key value") and isinstance(s["key"], str) and isinstance(s["value"], str) for s in sigs
     )
-
-
-MEMBERS = "kind origin id stage actor recorded_at refs labels salt body signers sigs".split()
 
 
 def check_envelope(r: dict[str, Any]) -> str | None:
@@ -636,7 +640,9 @@ class Model:
         self.authenticated = False
         self.memo: dict[Any, Any] = {}
         self.identities: dict[tuple[str, str], dict[str, Any]] = {}
-        self.outside = [self.item(raw, False) for raw in dict.fromkeys(context.values())]
+        # Section 11.1: only files of the directory itself whose name ends in .json are read.
+        read = [raw for name, raw in context.items() if name.endswith(".json") and "/" not in name]
+        self.outside = [self.item(raw, False) for raw in dict.fromkeys(read)]
         for item in self.outside:
             if item.error:
                 raise SystemExit("context file is a usage error: " + item.error)
@@ -1066,11 +1072,9 @@ class Model:
     @staticmethod
     def may_revoke(item: Item, grant: Item) -> bool:
         mine, theirs = item.value["actor"], grant.value["actor"]
-        if mine["identity"] != theirs["identity"]:
+        if (mine["identity"], mine["type"]) != (theirs["identity"], theirs["type"]):
             return False
-        if theirs["type"] != "agent":
-            return True
-        return mine["type"] == "agent" and mine["grant"]["digest"] == theirs["grant"]["digest"]
+        return mine["type"] != "agent" or mine["grant"]["digest"] == theirs["grant"]["digest"]
 
     def consent_revocations(self, name: str) -> list[Item]:
         consent = self.lookup(name)
@@ -1327,8 +1331,10 @@ class Model:
     # -- containers (8, 9, 11.3)
 
     def gate(self) -> str | None:
-        """G2 to G8; G1 is stated by the case."""
+        """The layout of 8.1 and G2 to G8; other defects of G1 are stated by the case."""
         files = self.files
+        if not all(LAYOUT.fullmatch(path) for path in files):
+            return "E_CONTAINER_ENTRY"
         if "manifest.json" not in files:
             return "E_MANIFEST_MISSING"
         value, code = load(files["manifest.json"], MAX_MANIFEST)
@@ -1430,6 +1436,11 @@ class Model:
             fact = self.facts[tsr[i + 1]]
             want = imprint(files, att["signatures"], [tsr[j + 1] for j in range(i)], receipt.hash)
             code = fact["early"]
+            if receipt.hash == "sha512" and any(
+                p.startswith("evidence/") and len(d) > (MAX_MANIFEST if p.endswith("/manifest.json") else MAX_RECORD)
+                for p, d in files.items()
+            ):
+                want = None  # 9.2: F is not computed
             if code is None and (fact["hash"], fact["imprint"]) != (receipt.hash, want):
                 code = "E_TS_IMPRINT"
             code = code or fact["late"]
@@ -1601,11 +1612,9 @@ class Model:
             self.signature(e, self.s1_entry(e, s["value"], "manifest", name), None, self.own_bound)
             for e, s in zip(self.manifest["signers"], self.attestation["signatures"])
         ]
-        for step in range(3):
-            code = worst([s["s"][step] for s in sigs])
-            if code:
-                errors.add(code)
-                break
+        code = worst([next((c for c in s["s"] if c), None) for s in sigs])  # 11.3: once, not by step
+        if code:
+            errors.add(code)
         self.authenticated = all(not any(s["s"]) for s in sigs)
         if any(s["key_state"] == "retired" for s in sigs):
             notices.add("N_KEY_RETIRED")

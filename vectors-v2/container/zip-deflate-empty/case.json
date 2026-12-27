@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z9: an empty file as a stream of one empty block.",
+  "exit_code": 0,
+  "id": "container/zip-deflate-empty",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

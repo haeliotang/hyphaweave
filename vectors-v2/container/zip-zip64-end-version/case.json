@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z5: the ZIP64 end record names version 6.4.",
+  "exit_code": 0,
+  "id": "container/zip-zip64-end-version",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

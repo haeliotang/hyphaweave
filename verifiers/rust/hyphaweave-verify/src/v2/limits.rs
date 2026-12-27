@@ -17,6 +17,8 @@ pub const MAX_BLOB_BYTES: u64 = 1_073_741_824;
 pub const MAX_CONTAINER_ENTRIES: usize = 200_000;
 /// Total of all file sizes of a container.
 pub const MAX_CONTAINER_BYTES: u64 = 1_073_741_824;
+/// JSON weight of a container, and of the files of `--context`.
+pub const MAX_JSON_WEIGHT: u64 = 10_000_000;
 /// The zip file itself.
 pub const MAX_ZIP_BYTES: usize = 1_140_850_688;
 /// `manifest.records` entries.

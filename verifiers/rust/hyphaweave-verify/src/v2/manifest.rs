@@ -43,6 +43,18 @@ pub struct Previous {
     pub v1: bool,
 }
 
+impl Previous {
+    /// The member `format`.
+    #[must_use]
+    pub fn format(&self) -> &'static str {
+        if self.v1 {
+            FORMAT_V1
+        } else {
+            FORMAT
+        }
+    }
+}
+
 /// A manifest that passed §8.3.
 #[derive(Clone, Debug)]
 pub struct Manifest {

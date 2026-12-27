@@ -113,7 +113,7 @@ As in v1 §1.9.
 | `E_GRANT_PRINCIPAL` | inv | `on_behalf_of` is not the granter of the root grant |
 | `E_GRANT_REVOKED` | unv | a revocation that counts (§7.3) ended a grant of the chain and there is no evidence from before that instant |
 | `E_GRANT_EXPIRED` | unv | a grant of the chain has expired and there is no evidence from before that instant |
-| `E_GRANT_REVOKER` | inv | a revocation is not by the granter, or an agent's one cites another authorising grant |
+| `E_GRANT_REVOKER` | inv | a revocation is not by the granter as the same type of actor, or an agent's one cites another authorising grant |
 | `E_CONSENT_ACTOR` | inv | a consent record by an actor that is not human or organization |
 | `E_CONSENT_REVOKER` | inv | a consent revocation is not by the identity that gave the consent |
 | `E_CONSENT_VALIDITY` | inv | `valid_from` is later than `valid_until` |
@@ -135,7 +135,7 @@ As in v1 §1.9.
 | code | verdict | condition |
 |---|---|---|
 | `E_CONTAINER_ZIP` | inv | the archive breaks a structural zip rule or a member cannot be read |
-| `E_CONTAINER_SIZE` | inv | a container limit on file count or bytes is exceeded |
+| `E_CONTAINER_SIZE` | inv | a container limit on file count, bytes or JSON weight is exceeded |
 | `E_CONTAINER_ENTRY` | inv | a file outside the layout, an unsafe or duplicate name, a link or a special file |
 | `E_MANIFEST_MISSING` | inv | there is no `manifest.json` |
 | `E_MANIFEST_FORMAT` | inv | `format` of the manifest is absent or not `weave-record/2` |
@@ -162,7 +162,7 @@ As in v1 §1.9.
 |---|---|---|
 | `E_EVIDENCE_SET` | inv | a carried evidence set is malformed, or the numbering has a gap or exceeds 64 |
 | `E_TS_FILE` | inv | a listed receipt is missing, too large or has another digest, or a receipt is not listed |
-| `E_TS_SCHEMA` | inv | a receipt is not strict DER of the required structure (T1, T9) |
+| `E_TS_SCHEMA` | inv | a receipt is not strict DER of the required structure, or its `genTime` or `accuracy` is not a permitted value (T1, T8, T9) |
 | `E_TS_IMPRINT` | inv | the hash algorithm, its parameters or the value of the message imprint is not the expected one |
 | `E_TS_ALGORITHM` | inv | the signer's algorithms or key are not a row of the table in §9.4 |
 | `E_TS_CMS` | inv | signer certificate, signed attributes or CMS signature are missing or wrong |

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The upper bound is after the year 9999: the receipt is unusable.",
+  "exit_code": 0,
+  "id": "evidence/receipt-upper-after-9999",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

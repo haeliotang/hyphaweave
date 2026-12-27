@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "Damaged copies of a revocation do not hide the good one, whatever their file digests.",
+  "exit_code": 1,
+  "id": "grant/revocation-damaged-copies",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

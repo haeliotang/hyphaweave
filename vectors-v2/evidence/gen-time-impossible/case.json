@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "genTime is 30 February; this is tested before the certificate, which is wrong as well.",
+  "exit_code": 1,
+  "id": "evidence/gen-time-impossible",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

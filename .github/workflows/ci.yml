@@ -104,7 +104,7 @@ jobs:
       - name: REUSE lint
         run: reuse lint
 
-  # The two slowest gates run in jobs of their own: in one job with the gates
+  # The slowest gates run in jobs of their own: in one job with the gates
   # above they can exceed the 6-hour limit of a GitHub-hosted runner.
   ablation:
     name: H0 source ablation (Python 3.12)
@@ -129,6 +129,35 @@ jobs:
 
       - name: True source ablation
         run: python tools/anti_verification.py
+
+  v2-ablation:
+    name: weave-record/2 single-check removals (both verifiers)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Install reference verifier and tooling
+        run: |
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
+
+      - name: Every removed check is noticed by a vector or a test
+        run: python tools/v2/ablate.py --work-dir "$RUNNER_TEMP/ablate" --jobs 3 --minutes 300
 
   byte-flip:
     name: H0 byte-flip gate (Python 3.12)
@@ -311,3 +340,10 @@ jobs:
           python tools/v2/run_conformance.py \
             --verifier hyphaweave-verify \
             --against verifiers/rust/target/release/hyphaweave-verify-rs
+
+      - name: weave-record/2 differential fuzzing (fixed seed, 1500 mutants)
+        run: |
+          python tools/v2/diff_fuzz.py \
+            --verifier hyphaweave-verify \
+            --against verifiers/rust/target/release/hyphaweave-verify-rs \
+            --seed 1 --count 1500 --jobs 2

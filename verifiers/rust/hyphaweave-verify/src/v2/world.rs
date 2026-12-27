@@ -33,8 +33,9 @@ pub struct RecordFile {
     pub digest: String,
     /// File digest.
     pub file_digest: String,
-    /// True for a record of the target.
-    pub is_target: bool,
+    /// True for a record of the target container. A record target is not one:
+    /// nothing vouches for it, and no blob is at hand (§8.6, §10).
+    pub in_container: bool,
     /// Evidence bound of the file.
     pub bound: Option<Bound>,
 }
@@ -459,7 +460,9 @@ impl<'p> World<'p> {
         let chosen = if let [only] = copies.as_slice() {
             *only
         } else {
-            let mut best: Option<((bool, bool, bool, Option<Timestamp>, String), usize)> = None;
+            /// The copy with the least rank is used.
+            type Rank = (bool, bool, bool, Option<Timestamp>, String);
+            let mut best: Option<(Rank, usize)> = None;
             for copy in copies {
                 let verifies = self.signatures(copy).iter().all(Result::is_ok);
                 let Some(file) = self.files.get(copy) else {
@@ -468,7 +471,7 @@ impl<'p> World<'p> {
                 // Every member sorts the better copy first.
                 let rank = (
                     !verifies,
-                    file.content.signatures().is_empty() && !file.is_target,
+                    file.content.signatures().is_empty() && !file.in_container,
                     file.bound.is_none(),
                     file.at(),
                     file.file_digest.clone(),
@@ -550,26 +553,22 @@ impl<'p> World<'p> {
         if envelope.actor.identity != identity {
             return Ok(None);
         }
-        let Some(group) = envelope
-            .authorising_grant()
-            .and_then(|reference| self.by_digest.get(&reference.digest))
-            .copied()
-        else {
+        let Some(reference) = envelope.authorising_grant() else {
             return Ok(None);
         };
-        let inception = self
-            .any_copy(group)
-            .and_then(RecordFile::envelope)
-            .and_then(Envelope::grant)
-            .filter(|grant| grant.grantee == identity)
-            .map(|grant| grant.inception.clone());
-        let Some(inception) = inception else {
-            return Ok(None);
+        // Step 1 of §7.3: the reference must also fit the grant it finds.
+        let group = match self.dependency(reference, Expected::Grant) {
+            Ok(group) => group,
+            Err(Stop::Code(_)) => return Ok(None),
+            Err(pending) => return Err(pending),
         };
-        Ok(self.verdict(group)?.is_none().then_some(Root {
-            inception,
-            source: Source::Grant,
-        }))
+        Ok(self
+            .grant_of(group)
+            .filter(|(_, grant)| grant.grantee == identity)
+            .map(|(_, grant)| Root {
+                inception: grant.inception.clone(),
+                source: Source::Grant,
+            }))
     }
 
     /// The root for a `weave.identity` record: §5.6 (a), (c) or (d).
@@ -848,7 +847,7 @@ impl<'p> World<'p> {
         let bound = file.at();
         let signatures = &envelope.signatures;
         // R6.
-        if signatures.is_empty() && !(file.is_target && self.authenticated) {
+        if signatures.is_empty() && !(file.in_container && self.authenticated) {
             return Err(e::SIG_ABSENT.into());
         }
         step(self.signatures(position).iter().map(|result| result.err()))?;
@@ -1110,7 +1109,7 @@ impl<'p> World<'p> {
                 let target = self.dependency(revokes, Expected::Consent)?;
                 self.check_revoker(envelope, target, Revoked::Consent, e::CONSENT_REVOKER)
             }
-            Body::Seal(seal) if file.is_target => {
+            Body::Seal(seal) if file.in_container => {
                 let fits = seal.blob.as_ref().is_none_or(|digest| {
                     self.blobs
                         .get(digest)
@@ -1349,7 +1348,7 @@ impl<'p> World<'p> {
             out.insert(n::NO_HUMAN_SIGNATURE);
         }
         if let Body::Seal(seal) = &envelope.body {
-            if seal.blob.is_none() || !file.is_target {
+            if seal.blob.is_none() || !file.in_container {
                 out.insert(n::SEAL_DETACHED);
             }
         }
@@ -1522,8 +1521,8 @@ fn may_revoke(revocation: &Envelope, target: &Envelope, what: Revoked) -> bool {
     target_fits
         && revocation.actor.identity == target.actor.identity
         && (what == Revoked::Consent
-            || target.actor.class != Class::Agent
-            || grant_of(revocation) == grant_of(target))
+            || (revocation.actor.class == target.actor.class
+                && grant_of(revocation) == grant_of(target)))
 }
 
 /// Step 3 of §7.3.
@@ -1554,7 +1553,7 @@ fn check_coverage(envelope: &Envelope, grant: &Grant) -> Result<(), Code> {
         Body::GrantRevocation { .. } => Ok(()),
         body => {
             let has = |action: Action| grant.actions.contains(&action);
-            let covered = grant.kinds.iter().any(|kind| *kind == envelope.kind)
+            let covered = grant.kinds.contains(&envelope.kind)
                 && match (body, envelope.actor.class) {
                     (Body::Erasure { .. }, Class::Program | Class::Device) => has(Action::Erase),
                     (Body::Erasure { .. }, _) => has(envelope.stage.action()) && has(Action::Erase),

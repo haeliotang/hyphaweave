@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The members are deflated.",
+  "exit_code": 0,
+  "id": "container/zip-deflate",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

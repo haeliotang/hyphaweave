@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A sha384 receipt of the container renews no carried receipt.",
+  "exit_code": 0,
+  "id": "evidence/own-sha384-renews-no-set",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

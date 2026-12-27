@@ -1,6 +1,7 @@
 {
   "attacks": [
-    "revocation-bypass"
+    "revocation-bypass",
+    "second-signer-of-revocation"
   ],
   "category": "grant",
   "context": "context",

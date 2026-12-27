@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": null,
+  "description": "evaluation_time is the digest cutoff.",
+  "exit_code": 1,
+  "id": "evidence/digest-cutoff-now",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

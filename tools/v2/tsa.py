@@ -6,12 +6,14 @@
 
 The DER is written by hand so that every defect is exactly the one asked for.
 All keys are public test keys: the RSA key is the published one of
-``vectors/keys/tsa/``, the others are derived from their names.
+``vectors/keys/tsa/``, the others are derived from their names. ``rsa-1024`` and
+``rsa-e3`` are deliberately weak keys that a verifier has to refuse.
 """
 
 from __future__ import annotations
 
 import hashlib
+import io
 from functools import lru_cache
 from typing import Any
 
@@ -76,6 +78,7 @@ def oid(dotted: str) -> bytes:
 
 
 NULL = b"\x05\x00"
+KEY_IDENTIFIER = b"public test TSA key"
 
 
 def algorithm(name: str, parameters: bytes = b"") -> bytes:
@@ -102,27 +105,40 @@ def name(common: str) -> bytes:
     return seq(set_of(seq(oid("2.5.4.3"), tlv(0x0C, common.encode()))))
 
 
+def derived(kind: str, size: int) -> bytes:
+    """The octets that a test key is made of."""
+    return hashlib.shake_256(b"hyphaweave v2 public test key/tsa/" + kind.encode()).digest(size)
+
+
 @lru_cache(maxsize=None)
 def private(kind: str) -> Any:
     if kind == "rsa":
         return RSA.import_key((ROOT / "vectors" / "keys" / "tsa" / "tsa.key.pem").read_bytes())
-    seed = b"hyphaweave v2 public test key/tsa/" + kind.encode()
+    if kind == "rsa-1024":
+        return RSA.generate(1024, io.BytesIO(derived(kind, 1 << 20)).read, 65537)
+    if kind == "rsa-e3":
+        return RSA.generate(2048, io.BytesIO(derived(kind, 1 << 20)).read, 3)
     if kind == "ml-dsa-65":
+        seed = b"hyphaweave v2 public test key/tsa/" + kind.encode()
         return MLDSA.construct(param_set=MLDSA.ParamSet.ML_DSA_65, seed=hashlib.sha256(seed).digest())
     size = {"p256": 31, "p384": 47, "p521": 65}[kind]
-    scalar = int.from_bytes(hashlib.shake_256(seed).digest(size), "big")
+    scalar = int.from_bytes(derived(kind, size), "big")
     return ECC.construct(curve={"p256": "P-256", "p384": "P-384", "p521": "P-521"}[kind], d=scalar)
 
 
-def spki(kind: str) -> bytes:
+def is_rsa(kind: str) -> bool:
+    return kind.startswith("rsa")
+
+
+def spki(kind: str, unused: int = 0) -> bytes:
     key = private(kind)
-    if kind == "rsa":
+    if is_rsa(kind):
         return seq(algorithm("rsa", NULL), bits(seq(integer(key.n), integer(key.e))))
     if kind == "ml-dsa-65":
         return seq(algorithm("ml-dsa-65"), bits(key.pk))
     size = {"p256": 32, "p384": 48, "p521": 66}[kind]
     point = b"\x04" + int(key.pointQ.x).to_bytes(size, "big") + int(key.pointQ.y).to_bytes(size, "big")
-    return seq(algorithm("ec", oid(OIDS[kind])), bits(point))
+    return seq(algorithm("ec", oid(OIDS[kind])), bits(point, unused))
 
 
 def sign(kind: str, digest: str, data: bytes, scheme: str = "") -> bytes:
@@ -132,14 +148,15 @@ def sign(kind: str, digest: str, data: bytes, scheme: str = "") -> bytes:
     hashed = HASHES[digest].new(data)
     if scheme == "rsa-pss":
         return pss.new(key, salt_bytes=32, rand_func=lambda n: b"\x5a" * n).sign(hashed)
-    if kind == "rsa":
+    if is_rsa(kind):
         return pkcs1_15.new(key).sign(hashed)
     return DSS.new(key, "deterministic-rfc6979", encoding="der").sign(hashed)
 
 
 @lru_cache(maxsize=None)
 def certificate(kind: str, variant: str = "") -> bytes:
-    """A self-signed certificate.  Variants: no-eku, wrong-ku, old, other."""
+    """A self-signed certificate.  Variants: no-eku, wrong-ku, old, other, unused-bits,
+    to-9999, key-id, and bad-extension and key-id-bad-extension, which are not X.509."""
     label = "Hyphaweave v2 public test TSA %s %s" % (kind, variant)
     window = (
         ("2020-01-01T00:00:00", "2021-01-01T00:00:00")
@@ -150,9 +167,13 @@ def certificate(kind: str, variant: str = "") -> bytes:
     extensions = [seq(oid("2.5.29.15"), b"\x01\x01\xff", octets(usage))]
     if variant != "no-eku":
         extensions.append(seq(oid("2.5.29.37"), b"\x01\x01\xff", octets(seq(oid("1.3.6.1.5.5.7.3.8")))))
+    if variant.startswith("key-id"):
+        extensions.append(seq(oid("2.5.29.14"), octets(octets(KEY_IDENTIFIER))))
+    if variant.endswith("bad-extension"):
+        extensions.append(tlv(0x80, b"\x01"))
     if kind == "ml-dsa-65":
         how, digest = algorithm("ml-dsa-65"), "sha512"
-    elif kind == "rsa":
+    elif is_rsa(kind):
         how, digest = algorithm("sha256-rsa", NULL), "sha256"
     else:
         how, digest = algorithm("sha256-ecdsa"), "sha256"
@@ -162,9 +183,9 @@ def certificate(kind: str, variant: str = "") -> bytes:
         integer(serial),
         how,
         name(label),
-        seq(utc(window[0]), utc(window[1])),
+        seq(utc(window[0]), utc(window[1]) if variant != "to-9999" else tlv(0x18, b"99991231235959Z")),
         name(label),
-        spki(kind),
+        spki(kind, unused=1 if variant == "unused-bits" else 0),
         tlv(0xA3, seq(*extensions)),
     )
     return seq(body, how, bits(sign(kind, digest, body)))
@@ -202,13 +223,18 @@ def receipt(
     variant: str = "",
     fault: str = "",
     fraction: str = "",
+    form: str = "",
 ) -> bytes:
-    """One DER ``TimeStampResp``.  ``fault`` names the single defect to build."""
+    """One DER ``TimeStampResp``.  ``fault`` names the single defect to build, ``form`` a
+    permitted other encoding: imprint-bare, rsa-named, ess-sha384, issuer-serial or key-id
+    (the ``sid`` is a subjectKeyIdentifier)."""
     cert = certificate(key, variant)
     claimed = hash
     if fault == "imprint-algorithm":
         claimed = "sha512" if hash == "sha384" else "sha384"
         imprint = hashlib.new(claimed, imprint).digest()
+    if fault == "imprint-oid":  # the right octets under another name
+        claimed = "sha512"
     if fault == "imprint-value":
         imprint = bytes([imprint[0] ^ 1]) + imprint[1:]
     accuracy_der, accuracy_us = b"", 0
@@ -223,18 +249,27 @@ def receipt(
     tst = seq(
         integer(2 if fault == "tst-version" else 1),
         oid("1.2.3.4.1"),
-        seq(algorithm(claimed, NULL if fault != "no-parameters" else b""), octets(imprint)),
+        seq(algorithm(claimed, NULL if form != "imprint-bare" else b""), octets(imprint)),
         integer(7),
-        tlv(0x18, (compact(gen_time) + fraction + "Z").encode()),
+        tlv(0x18, b"20270230120000Z" if fault == "gen-time" else (compact(gen_time) + fraction + "Z").encode()),
         accuracy_der,
     )
-    ess_hash = "sha512" if key == "ml-dsa-65" else "sha256"
+    ess_hash = "sha384" if form == "ess-sha384" else "sha512" if key == "ml-dsa-65" else "sha256"
+    issuer, serial = certificate_name(cert)
+    issuer_serial = b""
+    if form == "issuer-serial" or fault.startswith("ess-issuer") or fault == "ess-serial":
+        general = tlv(0xA4, name("Another authority") if fault == "ess-issuer" else issuer)
+        if fault == "ess-issuer-uri":
+            general = tlv(0x86, b"https://tsa.example")
+        issuer_serial = seq(seq(general), integer(5) if fault == "ess-serial" else serial)
     ess = seq(
         algorithm(ess_hash) if ess_hash != "sha256" else b"",
         octets(hashlib.new(ess_hash, cert if fault != "ess-hash" else b"other").digest()),
+        issuer_serial,
     )
     attributes = [
-        seq(oid("1.2.840.113549.1.9.3"), set_of(oid("1.2.840.113549.1.9.16.1.4"))),
+        seq(oid("1.2.840.113549.1.9.3"), set_of(oid(
+            "1.2.840.113549.1.9.16.1.4" if fault != "content-type" else "1.2.840.113549.1.7.1"))),
         seq(
             oid("1.2.840.113549.1.9.4"),
             set_of(octets(hashlib.new(digest, tst if fault != "message-digest" else b"other").digest())),
@@ -242,12 +277,18 @@ def receipt(
     ]
     if fault != "no-ess":
         attributes.append(seq(oid("1.2.840.113549.1.9.16.2.47"), set_of(seq(seq(ess)))))
+    if fault.startswith("twice-"):
+        attributes.append(attributes[("twice-content-type", "twice-message-digest", "twice-ess").index(fault)])
     signed = set_of(*attributes)
     scheme = {"pss": "rsa-pss", "mldsa-context": "weave-record/2"}.get(fault, "")
     how = {
         "rsa": algorithm("rsa", NULL),
+        "rsa-1024": algorithm("rsa", NULL),
+        "rsa-e3": algorithm("rsa", NULL),
         "ml-dsa-65": algorithm("ml-dsa-65", NULL if fault == "mldsa-parameters" else b""),
     }.get(key) or algorithm(digest + "-ecdsa")
+    if form == "rsa-named":
+        how = algorithm(digest + "-rsa", NULL)
     if fault == "pss":
         sha = algorithm("sha256", NULL)
         how = algorithm(
@@ -263,11 +304,11 @@ def receipt(
     signature = sign(key, digest, signed, scheme)
     if fault == "signature":
         signature = signature[:-1] + bytes([signature[-1] ^ 1])
-    issuer, serial = certificate_name(cert)
+    by_key = form == "key-id"
     signer = seq(
-        integer(1),
-        seq(issuer, serial),
-        algorithm(digest, b""),
+        integer(3 if by_key else 1),
+        tlv(0x80, KEY_IDENTIFIER) if by_key else seq(issuer, serial),
+        algorithm(digest, NULL if fault == "mldsa-digest-parameters" else b""),
         tlv(0xA0, *sorted(attributes)),
         how,
         octets(signature),
@@ -287,20 +328,32 @@ def receipt(
         out += b"\0"
     if fault == "not-der":
         out = b"not a receipt"
-    row = "rsa-pkcs1-" + digest if key == "rsa" else "ecdsa-%s-%s" % (key, digest)
+    row = "rsa-pkcs1-" + digest if is_rsa(key) else "ecdsa-%s-%s" % (key, digest)
     early = {
         "status": "E_TS_SCHEMA", "trailing": "E_TS_SCHEMA", "not-der": "E_TS_SCHEMA",
         "tst-version": "E_TS_SCHEMA", "mldsa-parameters": "E_TS_SCHEMA",
+        "mldsa-digest-parameters": "E_TS_SCHEMA",
     }.get(fault)
+    if variant == "bad-extension":
+        early = "E_TS_SCHEMA"
     late = {
         "no-certificate": "E_TS_CMS",
         "pss": "E_TS_ALGORITHM", "mixed-hash": "E_TS_ALGORITHM",
         "ess-hash": "E_TS_CMS", "no-ess": "E_TS_CMS", "message-digest": "E_TS_CMS",
-        "signature": "E_TS_CMS", "mldsa-context": "E_TS_CMS",
+        "signature": "E_TS_CMS", "mldsa-context": "E_TS_CMS", "content-type": "E_TS_CMS",
+        "twice-content-type": "E_TS_CMS", "twice-message-digest": "E_TS_CMS", "twice-ess": "E_TS_CMS",
+        "ess-issuer": "E_TS_CMS", "ess-issuer-uri": "E_TS_CMS", "ess-serial": "E_TS_CMS",
     }.get(fault)
+    if variant == "key-id-bad-extension":
+        late = "E_TS_CMS"
+    if late is None and (key in ("rsa-1024", "rsa-e3") or variant == "unused-bits"):
+        late = "E_TS_ALGORITHM"
     if late is None and (key == "p521" or digest == "sha1" or (key == "ml-dsa-65" and digest != "sha512")):
         late = "E_TS_ALGORITHM"
-    if late is None and variant in ("no-eku", "wrong-ku", "old"):
+    if late is None and fault == "gen-time":
+        late = "E_TS_SCHEMA"
+    beyond = variant != "to-9999" and compact(gen_time) + fraction > "20491231235959"
+    if late is None and (beyond or variant in ("no-eku", "wrong-ku", "old")):
         late = "E_TS_CERT"
     if late is None and fault == "zero-millis":
         late = "E_TS_SCHEMA"

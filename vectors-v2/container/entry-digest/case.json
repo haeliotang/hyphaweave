@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The manifest entry and the file name have another record digest than the file.",
+  "exit_code": 1,
+  "id": "container/entry-digest",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

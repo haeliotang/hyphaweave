@@ -79,6 +79,12 @@ RECEIPT_CASES = {
     "signature": ({"break_signature": True}, "E_TS_CMS"),
     "accuracy zero": ({"accuracy": m.seq(m.tlv(0x80, b"\0"))}, "E_TS_SCHEMA"),
     "accuracy 1000": ({"accuracy": m.seq(m.tlv(0x81, b"\x03\xe8"))}, "E_TS_SCHEMA"),
+    "accuracy negative": ({"accuracy": m.seq(m.tlv(2, b"\xff"))}, "E_TS_SCHEMA"),
+    "no content type": ({"omit": 0}, "E_TS_CMS"),
+    "no message digest": ({"omit": 1}, "E_TS_CMS"),
+    "no signing certificate": ({"omit": 2}, "E_TS_CMS"),
+    "signature octets": ({"signature": bytes(3309)}, "E_TS_CMS"),
+    "signature length": ({"signature": bytes(3308)}, "E_TS_CMS"),
 }
 
 
@@ -492,3 +498,54 @@ def test_evidence_digest_identifies_the_signatures(bench, alice):
     assert before == m.digest("evidence", m.cj(value))
     after = bench.box(box.stamp(m.tsa(), FEB), m.policy(alice))["container"]["evidence_digest"]
     assert after == before
+
+
+def test_gen_time_in_the_year_zero(bench, alice):
+    tsa = m.tsa()
+    report = bench.box(boxed(alice).stamp(tsa, "00000301000000Z"), trust(alice, tsa))
+    assert errors(report) == ["E_TS_CERT"]
+
+
+def test_malformed_classical_keys_and_signatures(bench, alice):
+    rsa_key = m.seq(m.oid("1.2.840.113549.1.1.1"), m.NULL)
+    p256 = m.seq(m.oid("1.2.840.10045.2.1"), m.oid("1.2.840.10045.3.1.7"))
+    keys = {
+        "rsa not DER": (rsa_key, b"\x30\x80"),
+        "rsa one number": (rsa_key, m.seq(m.integer(1 << 2047))),
+        "rsa empty": (rsa_key, b""),
+        "rsa e = 3": (rsa_key, m.seq(m.integer((1 << 2047) + 1), m.integer(3))),
+        "rsa even e": (rsa_key, m.seq(m.integer((1 << 2047) + 1), m.integer(65538))),
+        "rsa e = 2^32 + 1": (rsa_key, m.seq(m.integer((1 << 2047) + 1), m.integer(2**32 + 1))),
+        "rsa 8193 bits": (rsa_key, m.seq(m.integer((1 << 8192) + 1), m.integer(65537))),
+        "rsa without parameters": (
+            m.seq(m.oid("1.2.840.113549.1.1.1")),
+            m.seq(m.integer((1 << 2047) + 1), m.integer(65537)),
+        ),
+        "point not on the curve": (p256, b"\4" + bytes(63) + b"\1"),
+        "compressed point": (p256, b"\2" + bytes(32)),
+        "point at infinity": (p256, b"\0"),
+    }
+    for number, (name, (algorithm, value)) in enumerate(keys.items()):
+        tsa = m.Tsa("odd%d" % number, spki=m.seq(algorithm, m.tlv(3, b"\0" + value)))
+        report = bench.box(boxed(alice).stamp(tsa, FEB), trust(alice, tsa))
+        assert errors(report) == ["E_TS_ALGORITHM"], name
+    tsa = m.tsa("row", "ecdsa-p256-sha256")
+    zero = m.seq(m.integer(0), m.integer(0))
+    for value in (b"x", bytes(64), zero, m.seq(m.integer(1), m.integer(1)) + b"\0"):
+        report = bench.box(boxed(alice).stamp(tsa, FEB, signature=value), trust(alice, tsa))
+        assert errors(report) == ["E_TS_CMS"]
+
+
+def test_algorithm_of_another_row_is_refused(bench, alice):
+    """The digest, the signature algorithm and the key must be one row (§9.4)."""
+    rsa, curve = m.tsa("row", "rsa-pkcs1-sha256"), m.tsa("row", "ecdsa-p256-sha256")
+    sha512_with_rsa = m.seq(m.oid("1.2.840.113549.1.1.13"), m.NULL)
+    ecdsa_sha512 = m.seq(m.oid("1.2.840.10045.4.3.4"))
+    pss = m.seq(m.oid("1.2.840.113549.1.1.10"))
+    for tsa, options in (
+        (rsa, {"signature_algorithm": sha512_with_rsa}), (rsa, {"signature_algorithm": pss}),
+        (curve, {"signature_algorithm": ecdsa_sha512, "digest_name": "sha512"}),
+        (curve, {"signature_algorithm": m.Tsa.ROWS["rsa-pkcs1-sha256"][1]}),
+    ):
+        report = bench.box(boxed(alice).stamp(tsa, FEB, **options), trust(alice, tsa))
+        assert errors(report) == ["E_TS_ALGORITHM"]

@@ -24,6 +24,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import cases_attack  # noqa: E402
 import cases_core  # noqa: E402
 import cases_more  # noqa: E402
 from build import identity  # noqa: E402
@@ -57,11 +58,15 @@ ATTACKS = {
     "identity/forged-rotation-after-failure",
     "reused-recovery-key": "identity/two-recoveries* identity/recovery-key-reused-later identity/recovery-reuses-commitment "
     "identity/recovery-commits-to-used-key",
-    "pin-rollback": "identity/rollback-below-pin",
+    "pin-rollback": "identity/rollback-*",
     "backdating": "policy/deprecated-backdated identity/key-compromised-backdated grant/expired-backdated evidence/time-claim",
     "s-01-sign-after-timestamp": "evidence/s-01-* evidence/carried-other-signature",
     "revocation-bypass": "grant/revocation-* grant/revoked grant/delegated-*revoked* consent/revo* "
-    "evidence/grant-revoked-late-evidence evidence/chain-revoked-above-stamped-grant",
+    "evidence/grant-revoked-late-evidence evidence/chain-revoked-above-stamped-grant evidence/revocation-* "
+    "container/revocation-second-signer",
+    "second-signer-of-revocation": "grant/revocation-two-signers consent/revocation-two-signers "
+    "container/revocation-second-signer",
+    "hidden-consent": "consent/revoked-hidden-consent",
     "v1-seal": "seal/*",
     "v1-predecessor": "container/previous-v1*",
 }
@@ -132,6 +137,7 @@ def main() -> int:
     args = parser.parse_args()
     cases_core.register()
     cases_more.register()
+    cases_attack.register()
     chosen = [c for c in CASES if args.only in c.category + "/" + c.name]
     if len({(c.category, c.name) for c in CASES}) != len(CASES):
         raise SystemExit("two cases have one name")

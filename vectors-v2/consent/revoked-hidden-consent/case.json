@@ -1,6 +1,7 @@
 {
   "attacks": [
-    "revocation-bypass"
+    "revocation-bypass",
+    "hidden-consent"
   ],
   "category": "consent",
   "context": "context",

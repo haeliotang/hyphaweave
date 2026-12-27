@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "valid_until is in the year 0000, which many date libraries do not have.",
+  "exit_code": 1,
+  "id": "policy/key-expired-year-zero",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

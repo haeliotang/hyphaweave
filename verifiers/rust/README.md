@@ -60,6 +60,7 @@ verifiers/rust/
     src/limits.rs                §13 size and nesting limits
     src/labels.rs                SPDX licence expression syntax (§8.7)
     src/error_codes.rs           closed error/notice registry
+    src/v2/                      `weave-record/2` (draft): see below
   hyphaweave-verify-rs/          command-line front end (§14.1)
   tests in hyphaweave-verify/tests/   external-vector and report-byte integration tests
   deny.toml                      cargo-deny policy (licences, bans, sources, advisories)
@@ -73,6 +74,29 @@ zip bytes or an already-materialised file map. A directory container is read
 by the library through bounded probes (§13); the `operator` module offers the
 bounded, `lstat`-first readers that the CLI uses for operator inputs and
 targets. The CLI is the only place that reads the environment.
+
+## `weave-record/2` (draft, provisional)
+
+`src/v2/` verifies the draft format of `spec/weave-record-2.md`. The operator
+selects it with a local policy; the input never selects a version, and the
+version 1 commands are unchanged:
+
+```bash
+hyphaweave-verify-rs record <file> --policy <file> [--context <dir>]
+hyphaweave-verify-rs container <dir|zip> --policy <file> [--context <dir>]
+```
+
+It is written from `spec/weave-record-2.md`, `spec/error-codes-2.md` and
+`schemas/v2/`. It shares the JSON, base64url, time, DER, Ed25519 and zip readers
+with version 1. ML-DSA-65 and SLH-DSA-SHA2-192s come from the crates `ml-dsa`
+and `slh-dsa` and are called only in `src/v2/suites.rs`. Neither crate has a
+FIPS validation, and this verifier has had no external review. The tests
+`tests/v2_*.rs` sign their own material with public test keys.
+
+Memory: a zip file within its limit (1,140,850,688 bytes) is read into memory as
+a whole, and so is each file of a container except blobs. A larger zip file, and
+a file above the limit of its class in a directory, is refused by its size and
+not read. The JSON weight limit (its §11.2) bounds the memory of parsed values.
 
 ## Building
 

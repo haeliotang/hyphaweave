@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A carried attestation file is above its limit: the set is left out, and a sha512 receipt of the container cannot cover it (section 9.2).",
+  "exit_code": 1,
+  "id": "evidence/carried-over-limit-sha512",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

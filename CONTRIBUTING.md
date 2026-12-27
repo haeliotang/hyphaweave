@@ -68,6 +68,7 @@ python tools/check_secrets.py
 python tools/v2/check_kat.py
 python tools/v2/gen_vectors.py --check
 python tools/v2/run_conformance.py --verifier hyphaweave-verify
+python tools/v2/ablate.py --work-dir "$(mktemp -d)"
 python tools/check_external.py
 python tools/anti_verification.py
 python tools/byte_flip_gate.py

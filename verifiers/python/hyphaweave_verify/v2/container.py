@@ -29,6 +29,7 @@ MAX_TOTAL_BYTES = 1_073_741_824
 MAX_ZIP_BYTES = 1_140_850_688
 MAX_SETS = 64
 MAX_WORK = 200_000
+MAX_JSON_WEIGHT = 10_000_000
 
 MANIFEST = "manifest.json"
 ATTESTATION = "signatures/manifest.sig.json"
@@ -70,8 +71,8 @@ class ContainerFile:
 
     size: int
     data: bytes | None
-    #: The sha512 file hash of §9.2 over the octets that were read.
-    sha512: str
+    #: The sha512 file hash of §9.2, or ``None`` for a file above its class limit.
+    sha512: str | None
     blob_digest: str | None = None
     seal_digest: str | None = None
 
@@ -96,13 +97,17 @@ class Container:
     sets: list[evidence.EvidenceSet] = field(default_factory=list)
     evidence_set_error: bool = False
 
-    def evidence_files(self) -> Iterable[tuple[str, str]]:
-        """The listing ``F`` of §9.2 as ``(path, digest)`` pairs."""
-        return [
+    def evidence_files(self) -> list[tuple[str, str]] | None:
+        """The listing ``F`` of §9.2 as ``(path, digest)`` pairs.
+
+        ``None`` when a file is above its limit: ``F`` is then not computed.
+        """
+        listing = [
             (path, entry.sha512)
             for path, entry in self.files.items()
             if not path.startswith("signatures/")
         ]
+        return None if any(digest is None for _path, digest in listing) else listing
 
 
 # ---------------------------------------------------------------------------
@@ -128,12 +133,13 @@ def _read_file(chunks: Iterable[bytes], path: str) -> ContainerFile:
             seal.update(chunk)
         else:
             kept.extend(chunk)
+    file_sha512 = sha512.hexdigest() if size <= limit else None
     if is_blob:
         return ContainerFile(
-            size, None, sha512.hexdigest(),
+            size, None, file_sha512,
             "sha384:" + blob.hexdigest(), "sha384:" + seal.hexdigest(),
         )
-    return ContainerFile(size, bytes(kept), sha512.hexdigest())
+    return ContainerFile(size, bytes(kept), file_sha512)
 
 
 def _walk(root: Path) -> list[tuple[bytes, bool]]:
@@ -210,7 +216,7 @@ def _read_zip(handle: BinaryIO) -> dict[str, ContainerFile]:
             handle,
             max_entries=MAX_ENTRIES,
             max_declared_total=MAX_TOTAL_BYTES,
-            count_readable=True,
+            version_2=True,
         )
     except zipread.ZipLimitError:
         raise V2Error("E_CONTAINER_SIZE", "entries or declared total") from None
@@ -225,9 +231,23 @@ def _read_zip(handle: BinaryIO) -> dict[str, ContainerFile]:
     if any(class_limit(entry.name) is None for entry in members):
         raise V2Error("E_CONTAINER_ENTRY", "outside the layout")
     return {
-        entry.name: _read_file(zipread._iter_entry_chunks(handle, entry), entry.name)
+        entry.name: _read_file(zipread._iter_entry_chunks(handle, entry, version_2=True), entry.name)
         for entry in members
     }
+
+
+def json_weight(data: bytes) -> int:
+    """§11.2: an upper bound for the number of JSON values, without parsing."""
+    return data.count(b",") + data.count(b"[") + data.count(b"{")
+
+
+def _check_json_weight(files: dict[str, ContainerFile]) -> None:
+    weight = 0
+    for name, entry in files.items():
+        if name.endswith(".json") and entry.size <= class_limit(name):
+            weight += json_weight(entry.data)
+    if weight > MAX_JSON_WEIGHT:
+        raise V2Error("E_CONTAINER_SIZE", "JSON weight")
 
 
 def _digest_input(handle: BinaryIO) -> str:
@@ -240,6 +260,7 @@ def _digest_input(handle: BinaryIO) -> str:
 def _read(container: Container, path: Path, is_directory: bool) -> None:
     if is_directory:
         container.files = _read_directory(path)
+        _check_json_weight(container.files)
         return
     # The operator may name the archive through a link, so this open follows it.
     with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as handle:
@@ -254,6 +275,7 @@ def _read(container: Container, path: Path, is_directory: bool) -> None:
             container.files = _read_zip(handle)
         except zipread.ZipStructureError:
             raise V2Error("E_CONTAINER_ZIP") from None
+        _check_json_weight(container.files)
 
 
 # ---------------------------------------------------------------------------

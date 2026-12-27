@@ -22,6 +22,9 @@
 //! let report = verify_record(&record_bytes, &VerifyOptions::new()).unwrap();
 //! let output = report_json::to_bytes(&report);
 //! ```
+//!
+//! The draft format `weave-record/2` has its own entry points in [`v2`]. The
+//! caller selects the version; the functions here never verify version 2.
 
 #![forbid(unsafe_code)]
 
@@ -46,6 +49,7 @@ pub mod report;
 pub mod report_json;
 pub mod time;
 pub mod timestamp;
+pub mod v2;
 pub mod value;
 pub mod vectors;
 pub mod zip;

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A fallback recovery commits to its own control key.",
+  "exit_code": 1,
+  "id": "identity/recovery-commits-to-control-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

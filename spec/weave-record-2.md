@@ -324,8 +324,11 @@ of the context (§4.8):
 | `unverifiable` | a record has this digest and another verdict |
 | `erased` | a placeholder with the same `origin` and `id` and this value as its member `digest` has the verdict `erased` |
 | `unverifiable` | such a placeholder has another verdict |
-| `unverifiable` | a record with the same `origin` and `id` and another digest exists |
+| `unverifiable` | a record with the same `origin` and `id` and another digest exists, the referring record included |
 | `missing` | otherwise |
+
+A placeholder that is itself the target found by digest has the verdict `erased`, which is another verdict
+than `valid`: the state is `unverifiable`.
 
 States are information. A target found by digest whose `origin`, `id` or (when claimed) `kind`
 differs from the reference makes the referring record invalid (`E_DEP_MISMATCH`).
@@ -524,8 +527,8 @@ than one copy, and otherwise move to a new identity while the control key is sti
 ### 5.6 Trusted log
 
 **Root.** The root of identity `X` for a signature is, first match: (a) the `inception` of the policy
-anchor for `X`; (b) for a signer `X == actor.identity` of a record that has an authorising grant (§7.3)
-whose grantee is `X` and whose verdict is `valid`: that grant's `grantee.inception`; (c) for a
+anchor for `X`; (b) for a signer `X == actor.identity` of a record whose authorising grant
+passes step 1 of §7.3 and names `X` as its grantee: that grant's `grantee.inception`; (c) for a
 `weave.identity` record of `X`: the inception event reached through `prev`, if a `valid` `weave.grant`
 record of the context names `X` and that digest as its `grantee`; (d) none. If (a) exists, (b) and (c)
 are never used. Rule (c) only lets a container that carries an agent's log report its events as
@@ -645,7 +648,8 @@ ever moved by the operator; a verifier MUST NOT write one.
 ### 6.1 File
 
 `--policy <file>` is required and is the only source of trust. It is one JSON object, closed at every
-level, that follows the syntax rules of WR-CJ (v1 §1.2–§1.7) but need not be in canonical form.
+level, that follows the syntax rules of WR-CJ (v1 §1.2–§1.7, so `-0` is refused) but need not be in
+canonical form.
 
 | member | rule |
 |---|---|
@@ -716,10 +720,11 @@ When `digest_cutoff` is not null and `evaluation_time >= digest_cutoff`:
 
 - `actor.type` MUST be `human`, `organization` or `agent` (`E_GRANT_ISSUER`). A grant by a human or
   organization is a **root grant**. A grant by an agent is **delegated**; its parent is `actor.grant`.
-- A revocation is made by the identity that made the grant: `actor.identity` equals the
-  `actor.identity` of the target. If that is an agent, `actor.grant.digest` MUST also equal the
-  target's `actor.grant.digest`. Otherwise `E_GRANT_REVOKER`. An ancestor of a grant is revoked by
-  its own granter, which ends the whole chain below it.
+- A revocation is made by the identity that made the grant, as the same type of actor: `actor.identity`
+  and `actor.type` equal those of the target. If the type is `agent`, `actor.grant.digest` MUST also
+  equal the target's `actor.grant.digest`. Otherwise `E_GRANT_REVOKER`. The type is compared because an
+  agent's revocation could otherwise cite the grant that it revokes and depend on itself. An ancestor
+  of a grant is revoked by its own granter, which ends the whole chain below it.
 - Because identities are stable, a grant and the right to revoke it survive every key change.
 
 ### 7.3 Authorisation procedure
@@ -851,7 +856,8 @@ evidence/<k>/timestamp-<n>.tsr
 ```
 
 `<n>` and `<k>` are decimal integers from 1 without leading zeros. Only files count: empty directories
-are ignored in both forms. Any other file is `E_CONTAINER_ENTRY`.
+are ignored in both forms. Any other file is `E_CONTAINER_ENTRY`. A v1 container is refused by this rule,
+because its record files have 64 digits, and not only by the `format` of its manifest.
 
 ### 8.2 Reading
 
@@ -863,8 +869,24 @@ step decides:
 
 | form | order |
 |---|---|
-| zip | size of the zip file; v1 phases 1–4; paths, symbolic links and duplicate names; layout (§8.1); then every member is decompressed completely and its CRC checked |
-| directory | number of entries that are not directories; symbolic links, special files and layout, by name and type only (`E_CONTAINER_ENTRY` for all); then the files are read, and the total is tested |
+| zip | size of the zip file; v1 phases 1–4 with the rules Z1–Z9 below; paths, symbolic links and duplicate names; layout (§8.1); then every member is decompressed completely and its CRC checked; JSON weight (§11.2) |
+| directory | number of entries that are not directories; symbolic links, special files and layout, by name and type only (`E_CONTAINER_ENTRY` for all); then the files are read, and the total is tested; JSON weight (§11.2) |
+
+v1 §11.9 leaves the following points open, or its verifiers differ on them. For version 2 they are
+fixed here. "Field" means the value in the header itself, before a ZIP64 value replaces it. A violation is
+`E_CONTAINER_ZIP`, except for Z8.
+
+| rule | text |
+|---|---|
+| Z1 | The sizes in a data descriptor have 8 octets if the compressed or the uncompressed size field of the central record is `0xFFFFFFFF`, otherwise 4. If the four octets after the data are `PK\x07\x08` they are the signature. With a data descriptor the three local fields themselves are 0; a ZIP64 sentinel there is a violation. |
+| Z2 | A general-purpose flags word with bit 0 (encryption) or bit 6 (strong encryption) is refused. |
+| Z3 | The "disk number start" field is 0. `0xFFFF` is refused, whatever a ZIP64 field says. |
+| Z4 | The extra field of every central record (phase 2) and of every local header (phase 4) is a sequence of complete fields that ends exactly at its end: identifier, length, and as many octets as the length says. ZIP64 values are read from the first field `0x0001`. |
+| Z5 | The version fields of the ZIP64 end record are not tested. |
+| Z6 | The central directory ends exactly where the ZIP64 end record, or without one the end record, begins. No octet lies between them. |
+| Z7 | An archive without entries that keeps the structural rules, with or without ZIP64 records, is a readable archive; it then has no manifest (`E_MANIFEST_MISSING`). |
+| Z8 | Duplicates are found on the path, which for a directory entry is the name without the final `/` (v1 rule 4). A file and a directory entry with one path, or two directory entries with one path, are `E_CONTAINER_ENTRY`. |
+| Z9 | A deflated file member is one complete RFC 1951 stream that ends in its last octet, also when the file is empty; no octets are not a stream. Unused bits after the final block are ignored. The verdict does not depend on a decompression library: at most 286 literal/length and 30 distance codes; every code is complete, except that a literal/length or distance code may consist of one code of one bit, and a distance code may be empty if no distance is used; the end-of-block symbol has a code; no code length is repeated before the first or beyond the last one; symbols 286, 287, 30 and 31 are not used; no distance is greater than the number of octets already produced. |
 
 In the directory form no link is followed, a name that is not valid UTF-8 is outside the layout, and
 the total is the sum over all files of the smaller of the file size and the limit of its class plus
@@ -952,7 +974,9 @@ and the message imprint is `H("weave-record/2/evidence\n" ‖ WR-CJ(evidence obj
 - With `sha384`, the manifest already contains the SHA-384 file digest of every record (signatures
   included), the digest of every blob, and the previous manifest's digest, so `files` is `null`.
 - With `sha512`, `F` lists every file of the container except those below `signatures/`: an array of
-  closed `{"digest": h(file bytes), "path": <path>}`, sorted by `path`.
+  closed `{"digest": h(file bytes), "path": <path>}`, sorted by `path`. After the gate only a file below
+  `evidence/` can be above the limit of its class (§11.2). `F` is then not computed, no imprint is the
+  right one, and every `sha512` receipt fails at the latest at T3 (§9.4).
 
 The **evidence digest** of a container is `D(evidence, …)` for `hash` `sha384` and no receipts. It
 identifies the container with its signatures.
@@ -994,10 +1018,10 @@ to the checks of v1 §12.2:
 | T3 | `messageImprint.hashedMessage` is the imprint of §9.2 | `E_TS_IMPRINT` |
 | T4 | v1 check 7: the certificate named by `sid` is in the token | `E_TS_CMS` |
 | T5 | digest algorithm, signature algorithm and signer key are one row of the table below | `E_TS_ALGORITHM` |
-| T6 | v1 check 8; the certificate hash of ESS `signingCertificateV2` is SHA-256, SHA-384 or SHA-512, with `parameters` absent or `NULL`, and matches | `E_TS_CMS` |
+| T6 | v1 check 8, on the first `ESSCertIDv2` of ESS `signingCertificateV2`: its certificate hash is SHA-256, SHA-384 or SHA-512, with `parameters` absent or `NULL`, and matches; its `issuerSerial`, if present, names the signer certificate: `serialNumber` is equal, and one of the names in `issuer` is a `directoryName` with the same encoding as the issuer of the certificate | `E_TS_CMS` |
 | T7 | v1 check 9 with the `digestAlgorithm` of the signer instead of SHA-256; the signature, for ECDSA in the value form of v1 check 10, verifies over the DER `SET OF` signed attributes | `E_TS_CMS` |
-| T8 | v1 checks 11 and 12 | `E_TS_CERT` |
-| T9 | the format part of v1 check 13 | `E_TS_SCHEMA` |
+| T8 | `genTime` is a time that exists (`E_TS_SCHEMA`); then v1 checks 11 and 12 | `E_TS_CERT` |
+| T9 | the rules of v1 check 13 for the format of `accuracy` | `E_TS_SCHEMA` |
 
 | `algorithm` in the report | `digestAlgorithm` | `signatureAlgorithm` | signer key | quantum |
 |---|---|---|---|---|
@@ -1008,7 +1032,19 @@ to the checks of v1 §12.2:
 | `ecdsa-p256-sha384`, `ecdsa-p384-sha384` | SHA-384 | `ecdsa-with-SHA384` | P-256, P-384 | `classical` |
 | `ml-dsa-65` | SHA-512 | `id-ml-dsa-65`, 2.16.840.1.101.3.4.3.18 | ML-DSA-65 | `lattice` |
 
-A receipt whose digest algorithm and signature algorithm use different hashes is thus refused. Signer keys in `subjectPublicKeyInfo`: RSA has the identifier
+**Points that v1 leaves open.**
+
+- The signed attributes have exactly one `contentType`, one `messageDigest` and one `signingCertificateV2`
+  attribute, each with exactly one value (RFC 5652 §11.1 and §11.2, RFC 5035 §3); otherwise T6 or T7 fails.
+- With an `issuerAndSerialNumber`, the signer certificate (v1 1e) is the first component of `certificates`
+  whose `issuer` encoding and `serialNumber` are those of the `sid`, even if the rest of the component is
+  malformed; T1 then fails. With a `subjectKeyIdentifier` it is the first component that passes v1 1e and has a
+  subjectKeyIdentifier extension with the same octets.
+- v1 check 12 compares the exact times. `genTime` is used with all its fraction digits, so
+  `20491231235959.0001Z` is after a `notAfter` of `491231235959Z`. Only `gen_time` (§9.5) is truncated. A
+  validity period that begins before the year 1 is refused.
+
+A receipt whose digest algorithm and signature algorithm use different hashes is refused. Signer keys in `subjectPublicKeyInfo`: RSA has the identifier
 `rsaEncryption` with `parameters` `NULL`, a modulus of 2048–8192 bits and an odd exponent 65537 ≤ e <
 2^32; ECDSA has `id-ecPublicKey` with the named curve and an uncompressed point on it; ML-DSA-65 has the
 identifier of the signature algorithm, no parameters and 1952 octets.
@@ -1073,8 +1109,9 @@ signed. Body, all members required:
 
 `actor.type` is not restricted; an agent needs a grant as always. **Check.** If `blob` is not null and
 the seal is a record of the target container: the manifest lists the blob, `size` is its size, and its
-bytes give `digest` (`E_SEAL_MISMATCH`). Otherwise the bytes are not at hand and a valid seal has the
-notice `N_SEAL_DETACHED`; the reader must compare the digest with the v1 container.
+bytes give `digest` (`E_SEAL_MISMATCH`). Otherwise, which includes every seal that is a record target or a file of
+`--context`, the bytes are not at hand and a valid seal has the notice `N_SEAL_DETACHED`; the reader must
+compare the digest with the v1 container.
 
 **Limits.** A seal does not run or replace v1 verification and does not improve a v1 verdict. The v1
 container must be verified separately with a v1 command. A seal says nothing about the time before it:
@@ -1094,10 +1131,17 @@ hyphaweave-verify container <dir|zip> --policy <file> [--context <dir>]
 ```
 
 `--context` supplies records that are not in the target, for example identity logs. Every file of the
-directory whose name ends in `.json` is read, in any order; other entries and subdirectories are
-ignored. Such a file MUST be a regular file and pass R1–R4; otherwise it is a usage error. Several files
-with one record digest are allowed (§4.8). v1 options together with `--policy`, and `--policy` for
-`vectors`, are usage errors.
+directory whose name ends in `.json` is read, in any order; other files, and subdirectories whatever
+their names are, are ignored. Such a file MUST be a regular file, not a symbolic link to one, and pass
+R1–R4; otherwise it is a usage error. Several files with one record digest are allowed (§4.8).
+
+A command line that has the argument `--policy` before any argument `--` is a version 2 command. Its first argument is
+`record` or `container`. Then come, in any order, exactly one target, `--policy` and its value, and
+optionally `--context` and its value, each option at most once. An option and its value are two arguments;
+the form `--policy=<file>` does not exist. No other argument may start with `-`, neither the target nor a
+value; such a path is written `./-name`. Everything else is a usage error: `--help`, `--version`, `--`, every
+option of v1, and `--context` without `--policy`. A run that did not verify thus never ends with exit code 0
+because of a target or an option that looks like a request for help.
 
 ### 11.2 Limits
 
@@ -1112,18 +1156,28 @@ with one record digest are allowed (§4.8). v1 options together with `--policy`,
 | licence nesting (v1 §8.7) | 16 | `E_ENV_LABELS` |
 | files or archive entries in a container | 200,000 | `E_CONTAINER_SIZE` |
 | total of all file sizes (zip: declared) | 1,073,741,824 bytes | `E_CONTAINER_SIZE` |
+| JSON weight of a container | 10,000,000 | `E_CONTAINER_SIZE` |
 | zip file itself, tested before anything else | 1,140,850,688 bytes | `E_CONTAINER_SIZE` |
 | records, blobs, receipts per set, sets | 50,000; 10,000; 64; 64 | §8.3, §8.4, §9.3 |
 | signers | 4 per record or manifest, 9 per event | `E_ENV_SIGNERS`, `E_MANIFEST_SCHEMA` |
 | events in one log path | 1,024 (by `seq`) | `E_KIND_BODY_SCHEMA` |
-| `--context` | 50,000 files, 268,435,456 bytes | usage error |
+| `--context` | 50,000 files, 268,435,456 bytes, JSON weight 10,000,000 | usage error |
 | verification work | 200,000 units | `E_WORK_LIMIT` |
+
+**JSON weight** is the number of octets `,` (0x2C), `[` (0x5B) and `{` (0x7B), wherever they stand, in all
+files of the container whose name ends in `.json` and that are within the limit of their class, or in all
+files of `--context`. Apart from one top-level value per file, it is an upper bound for the number of JSON
+values. It is counted before any of the files is parsed, because a parsed value needs far more memory than
+its text: without this limit a zip file of some 100 kB can need many gigabytes.
 
 **Verification work** is counted before any signature is checked: 1 unit for every signer entry of the
 composite suite and 10 for every `slhdsa-sha2-192s` entry, over the manifest `signers` and all record
 files of the target and of `--context` that pass R1–R4, identical files counted once, plus 1 unit for
 every listed receipt of the own set and of every carried set that is not left out (§9.3). A record
-target above the limit is invalid at R5.
+target above the limit is invalid at R5. The limit allows four signers on each of 50,000 records. It bounds
+the work and does not make it small: an interpreter-based verifier can need more than half an hour at the
+limit, a compiled one up to two minutes (Appendix B, item 4). An operator who needs an answer sooner has to
+stop the process; a run that was stopped has no verdict.
 
 ### 11.3 Container steps
 
@@ -1145,8 +1199,8 @@ container is invalid and nothing else is evaluated.
 
 - receipts and evidence sets (§9): `E_TS_*`, `E_EVIDENCE_SET`, `E_TIME_STALE`;
 - the digest cutoff (§6.3);
-- the manifest signatures: at most one code, chosen by the signature rule of §11.4 over steps S1, S2
-  and S3;
+- the manifest signatures: at most one code. The outcome of each entry is that of its first failing step
+  of S1, S2 and S3 (§11.4), and the signature rule is applied once to these outcomes, not step by step;
 - the container rules of §7.7 and §8.6;
 - every record (§11.4).
 
@@ -1340,7 +1394,8 @@ verifier and its libraries, SHA-2, and, for time only, the anchored TSAs until t
 | recovery that supersedes a genuine revocation | `N_REVOCATION_IGNORED`; the owner must sign it again (§5.5) |
 | damaged copy of a recovery or revocation in a hostile container | lookups use the copy that verifies (§4.8) |
 | erasure claimed by a stranger | `N_ERASE_OTHER_PARTY` (§7.7) |
-| very expensive input | limits and work bound (§11.2) before cryptography |
+| very expensive input | limits on size, JSON weight and work (§11.2), tested before parsing or cryptography |
+| an archive that two readers unpack differently | the structure and compression rules of §8.2 leave no choice |
 
 ### 13.3 What is claimed
 
@@ -1414,7 +1469,10 @@ Computed from the constructions above with non-secret dummy inputs.
 2. Signatures of retired keys count unless the owner declares a cutoff (§5.8). A deactivation must
    declare one for its last keys, but not for keys removed by earlier rotations.
 3. `evaluation_time` is a required operator input (§6.1).
-4. Cost weights and the work limit (§11.2) are estimates and have not been measured.
+4. The cost weights, the work limit and the JSON weight limit (§11.2) are choices, not results. Measured on
+   one loaded development machine: 1,000 composite signatures took 10.7 s in the Python verifier and 0.4 s in
+   the Rust verifier, 400 SLH-DSA signatures (4,000 units) 11.1 s and 0.3 s. The times at the limit in §11.2
+   are extrapolated from these and were not run.
 5. Interoperability of `ml-dsa-65` receipts has not been tested with any public TSA.
 6. A new identity cannot start in a fallback epoch; if the composite suite has failed, only identities
    created earlier can continue (§5.3).

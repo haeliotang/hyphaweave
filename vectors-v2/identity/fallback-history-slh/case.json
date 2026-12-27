@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The history_cutoff of algorithm-failure does not end SLH-DSA keys of an earlier fallback epoch.",
+  "exit_code": 0,
+  "id": "identity/fallback-history-slh",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

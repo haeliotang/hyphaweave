@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z1: only the offset is a ZIP64 value; the data descriptor has 8-octet sizes.",
+  "exit_code": 1,
+  "id": "container/zip-zip64-offset-descriptor-wide",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

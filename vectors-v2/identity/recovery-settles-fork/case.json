@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The owner recovers from its own rotation: that branch is on the path, the thief's is not.",
+  "exit_code": 0,
+  "id": "identity/recovery-settles-fork",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

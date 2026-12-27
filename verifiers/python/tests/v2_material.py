@@ -330,7 +330,7 @@ def erasure(actor: Person, /, erased: dict[str, Any], basis: Any = None, **chang
         "erased": reference(erased), "reason": "legal", "reason_note": None, "basis": basis,
         "executed_at": None,
     }
-    return signed(actor, "weave.erasure", id="erasure-1", body=body, **changes)
+    return signed(actor, "weave.erasure", body=body, **{"id": "erasure-1", **changes})
 
 
 def placeholder(erased: dict[str, Any], attestation: dict[str, Any]) -> dict[str, Any]:
@@ -501,7 +501,9 @@ class Box:
     def write_zip(self, path: pathlib.Path, extra: tuple[tuple[str, bytes], ...] = ()) -> pathlib.Path:
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, data in (*self.files.items(), *extra):
-                archive.writestr(name, data)
+                # A deflated empty member has two octets: a directory must be stored.
+                method = zipfile.ZIP_STORED if name.endswith("/") else zipfile.ZIP_DEFLATED
+                archive.writestr(name, data, compress_type=method)
         return path
 
 
@@ -613,7 +615,8 @@ class Tsa:
         digest_name: str | None = None, signature_algorithm: bytes | None = None,
         digest_parameters: bytes = b"", with_certificate: bool = True, status: int = 0,
         ess_hash: str = "sha512", ess_of: bytes | None = None, imprint_name: str | None = None,
-        break_signature: bool = False, attributes: bool = True,
+        break_signature: bool = False, attributes: bool = True, omit: int | None = None,
+        signature: bytes | None = None,
     ) -> bytes:
         row_digest, row_signature = self.ROWS[self.algorithm]
         digest_name = digest_name or row_digest
@@ -633,9 +636,12 @@ class Tsa:
                 set_of(tlv(4, hashlib.new(digest_name, info).digest())),
             ),
             seq(oid("1.2.840.113549.1.9.16.2.47"), set_of(ess)),
+            seq(oid("1.2.3.5"), set_of(NULL)),  # an unknown attribute is ignored
         ]
+        if omit is not None:
+            del attribute_list[omit]
         signed_attributes = set_of(*attribute_list)
-        signature = self._sign(signed_attributes, digest_name)
+        signature = signature or self._sign(signed_attributes, digest_name)
         if break_signature:
             signature = signature[:-1] + bytes([signature[-1] ^ 1])
         digest_algorithm = seq(HASH[digest_name], digest_parameters)

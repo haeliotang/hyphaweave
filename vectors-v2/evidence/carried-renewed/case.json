@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A further sha384 receipt was added to the carried set in time.",
+  "exit_code": 0,
+  "id": "evidence/carried-renewed",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

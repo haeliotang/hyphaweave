@@ -122,7 +122,7 @@ impl Suite {
         match self {
             Self::Composite => verify_composite(public_key, message, signature),
             Self::SlhDsa => {
-                if verify_slh(public_key, message, signature) {
+                if verify_slhdsa(public_key, message, SLH_CONTEXT, signature) {
                     Ok(())
                 } else {
                     Err(e::SIG_SLHDSA)
@@ -187,15 +187,18 @@ pub fn is_p384_point(encoded: &[u8]) -> bool {
     p384::ecdsa::VerifyingKey::from_sec1_bytes(encoded).is_ok()
 }
 
-/// `slh_verify` of FIPS 205 (pure, external) with SLH-DSA-SHA2-192s.
-fn verify_slh(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+/// `slh_verify` of FIPS 205 (pure, external) with SLH-DSA-SHA2-192s. The format
+/// has one context (§3.4), which [`Suite::verify`] gives; other contexts occur
+/// only in known-answer tests.
+#[must_use]
+pub fn verify_slhdsa(public_key: &[u8], message: &[u8], context: &[u8], signature: &[u8]) -> bool {
     let (Ok(key), Ok(signature)) = (
         slh_dsa::VerifyingKey::<Sha2_192s>::try_from(public_key),
         slh_dsa::Signature::<Sha2_192s>::try_from(signature),
     ) else {
         return false;
     };
-    key.try_verify_with_context(message, SLH_CONTEXT, &signature)
+    key.try_verify_with_context(message, context, &signature)
         .is_ok()
 }
 

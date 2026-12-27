@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The grant names the cosigning agent and not the actor: it is no root for either.",
+  "exit_code": 1,
+  "id": "grant/root-of-cosigner",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

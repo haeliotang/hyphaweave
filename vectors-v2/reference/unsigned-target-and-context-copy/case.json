@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "reference",
+  "context": "context",
+  "description": "An unsigned record of the target and a copy in --context with the smaller file digest: the target's own file is looked up.",
+  "exit_code": 0,
+  "id": "reference/unsigned-target-and-context-copy",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

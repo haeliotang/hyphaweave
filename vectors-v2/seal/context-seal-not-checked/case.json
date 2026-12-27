@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-seal"
+  ],
+  "category": "seal",
+  "context": "context",
+  "description": "A seal that is only in --context is not compared with a blob of the container.",
+  "exit_code": 0,
+  "id": "seal/context-seal-not-checked",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -124,11 +124,9 @@ def authorising_reference(record: dict[str, Any]) -> dict[str, Any] | None:
 def _revokes(record: dict[str, Any], grant: dict[str, Any]) -> bool:
     """The revoker rule of §7.2."""
     actor, granter = record["actor"], grant["actor"]
-    if actor["identity"] != granter["identity"]:
+    if (actor["identity"], actor["type"]) != (granter["identity"], granter["type"]):
         return False
-    if granter["type"] != "agent":
-        return True
-    return actor.get("grant", {}).get("digest") == granter["grant"]["digest"]
+    return actor["type"] != "agent" or actor["grant"]["digest"] == granter["grant"]["digest"]
 
 
 class Engine:
@@ -157,7 +155,6 @@ class Engine:
                 kept.is_target = True
         self._merged = merged
         self._memo: dict[Task, Any] = {}
-        self._active: set[Task] = set()
         self._s1: dict[tuple[RecordFile, int], str | None] = {}
         self._copies: dict[str, RecordFile] = {}
         self._logs: dict[tuple[str, str | None], Log] = {}
@@ -400,17 +397,7 @@ class Engine:
             for other in self._grant_revocations.get(digest, ())
             if _revokes(self.content(other), grant)
         ]
-        # A person's grant "revoked" by the same identity as another type of actor:
-        # one of the two breaks the class rule (§7.5), and the grant is valid here,
-        # so the revocation cannot count. It must not be judged, because as an
-        # agent's record it could cite this very grant.
-        same = [
-            other
-            for other in revocations
-            if self.content(other)["actor"]["type"] == grant["actor"]["type"]
-        ]
-        found = yield from self._effective(same, lambda body: body["revoke"]["at"])
-        return Revocations(found.at, found.ignored or len(same) != len(revocations))
+        return (yield from self._effective(revocations, lambda body: body["revoke"]["at"]))
 
     def _task_consent_revocations(self, digest: str) -> Steps:
         consent = self.content(digest)

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": null,
+  "description": "An unsettled rotation from before the suite cutoff keeps its effect through its own evidence.",
+  "exit_code": 0,
+  "id": "evidence/rotation-with-evidence",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

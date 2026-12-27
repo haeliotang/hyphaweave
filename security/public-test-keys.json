@@ -1,6 +1,6 @@
 {
   "format": "hyphaweave-public-test-keys/1",
-  "note": "SPDX-License-Identifier: Apache-2.0. Files that contain private test keys which are public on purpose. None of them may ever protect anything. tools/check_secrets.py fails when a listed file changes; review the change before updating its sha256. Never add a real key here.",
+  "note": "Files that contain private test keys which are public on purpose. None of them may ever protect anything. tools/check_secrets.py fails when a listed file changes; review the change before updating its sha256. Never add a real key here.",
   "files": [
     {
       "path": "vectors-v2/external/acvp/ML-DSA-65-sigVer-external-pure.json",

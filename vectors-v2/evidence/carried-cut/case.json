@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A set is cut before its sha512 receipt; the earlier receipt still counts.",
+  "exit_code": 0,
+  "id": "evidence/carried-cut",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

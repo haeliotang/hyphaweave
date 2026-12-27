@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "genTime is 0.0001 s after notAfter; it is not truncated.",
+  "exit_code": 1,
+  "id": "evidence/receipt-after-end-0001",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

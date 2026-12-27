@@ -543,7 +543,7 @@ def _verify_timestamp_token_checks(
     )
 
 
-def _parse_tst_info(tsr_bytes: bytes):
+def _parse_tst_info(tsr_bytes: bytes, *, locate=der_schema.signer_certificate):
     """Checks 1-2 of §12.2, in the fixed W6 order.
 
     Check 1 (``E_TS_SCHEMA``) decodes **everything** before any later check
@@ -566,6 +566,9 @@ def _parse_tst_info(tsr_bytes: bytes):
 
     Check 2: the encapsulated content type is ``id-ct-TSTInfo`` and the
     TSTInfo bytes pass 1a-1c on their own with ``version == 1``.
+
+    ``locate`` finds the signer certificate in the walk; version 2 has its own rule
+    for malformed components (weave-record-2 §9.4).
     """
     # Check 1a.
     _validate_strict_der(tsr_bytes)
@@ -615,7 +618,7 @@ def _parse_tst_info(tsr_bytes: bytes):
     # The signer certificate is located by its sid on the raw TLVs, walked with
     # the RFC 5280 module definition (1b/1c rules), decoded as an X.509
     # certificate, and its extension values obey the universal rules of 1a.
-    signer_certificate_der = der_schema.signer_certificate(walk)
+    signer_certificate_der = locate(walk)
     if signer_certificate_der is not None:
         check_certificate_1e(signer_certificate_der, "signer certificate")
     # Check 2.

@@ -25,7 +25,8 @@ Limits. The scan is static. Python is parsed (``ast``) and import aliases are
 followed; Rust is scanned as text without comments. An algorithm that is chosen
 only through run-time data (for example an object identifier in a certificate) is
 seen through the library symbols that carry it out, not through the identifier. A
-use that is deliberately hidden is not found. The versions of ``hashlib`` and the
+use that is deliberately hidden, or done by another program under a name that is
+not a plain string, is not found. The versions of ``hashlib`` and the
 interpreter's OpenSSL are not locked by this repository, and the inventory says so.
 
 Exit status: 0 = pass, 1 = finding, 2 = usage or environment error.
@@ -53,9 +54,9 @@ REPO = Path(__file__).resolve().parent.parent
 POLICY_REL = "security/crypto-policy.json"
 INVENTORY_REL = "security/crypto-inventory.json"
 SCAN_ROOTS = ("verifiers", "tools")
-SKIPPED_DIRS = frozenset(
-    {"target", "__pycache__", ".venv", "venv", "build", "dist", ".pytest_cache", "node_modules"}
-)
+#: Only directories that .gitignore excludes, so committed code cannot hide in one.
+SKIPPED_DIRS = frozenset({"__pycache__", ".venv", "build", "dist", ".pytest_cache"})
+SKIPPED_PATHS = frozenset({"verifiers/rust/target"})
 SKIPPED_DIR_SUFFIXES = (".egg-info",)
 
 # --------------------------------------------------------------------------- #
@@ -67,6 +68,7 @@ PY_CONSTRAINTS = "verifiers/python/constraints.txt"
 PY_LOCK = "verifiers/python/requirements-ci.txt"
 RS_LOCK = "verifiers/rust/Cargo.lock"
 RS_VERIFIER_PACKAGE = "hyphaweave-verify"
+RS_WORKSPACE_PACKAGES = frozenset({"hyphaweave-verify", "hyphaweave-verify-rs"})
 LOCK_FILES = (PY_CONSTRAINTS, PY_LOCK, RS_LOCK)
 LOCK_NAME = re.compile(
     r"^(Cargo\.lock|poetry\.lock|uv\.lock|pdm\.lock|Pipfile\.lock|pylock.*\.toml|"
@@ -181,6 +183,9 @@ ECC_STRINGS = {"P-192": "ECDSA-P192", "P-224": "ECDSA-P224", "P-256": "ECDSA-P25
 #: The RFC 10073 signature label, written so that this file does not contain it.
 LABEL_STRINGS = {"COMPSIG-" + "MLDSA65-Ed25519-SHA512": COMPOSITE}
 
+#: A command name that would move cryptography out of the scanned code.
+COMMAND_STRINGS = frozenset({"open" + "ssl"})
+
 #: Module prefixes (longest match first). ``None``: no algorithm of its own.
 #: ``*family``: the symbol does not name a parameter set; the file must name one.
 PY_PREFIXES: dict[str, str | None] = {
@@ -244,8 +249,11 @@ RS_RULES: tuple[tuple[re.Pattern[str], str | None, str], ...] = tuple(
         (r"\b[Bb]lake(?:2|3)\w*\b", "BLAKE", "blake"),
         (r"\bhmac::|\bHmac\b", "HMAC", "hmac"),
         (r"\bcurve25519_dalek::|\bed25519_dalek::", "Ed25519", "curve25519-dalek"),
-        (r"\brsa::pss\b|\bPss\w*\b", "RSA-PSS", "rsa"),
-        (r"\brsa::(?:oaep\b|Oaep\w*|Pkcs1v15Encrypt\b)", "RSA-encryption", "rsa"),
+        # Without the crate name: ``use rsa::{pss::VerifyingKey}`` splits the path.
+        (r"\bpss\b|\bPss\w*\b", "RSA-PSS", "rsa"),
+        (r"\boaep\b|\bOaep\w*\b|\bPkcs1v15Encrypt\b", "RSA-encryption", "rsa"),
+        (r"\becdh\b|\bdiffie_hellman\b|\bEphemeralSecret\b", "ECDH", "elliptic-curve"),
+        (r"\bmontgomery::|\bMontgomeryPoint\b|\bx25519\w*::", "X25519", "curve25519-dalek"),
         (r"\brsa::(?!pss\b|oaep\b|Pss|Oaep|Pkcs1v15Encrypt\b)", RSA, "rsa"),
         (r"\bp256::", "ECDSA-P256", "p256"),
         (r"\bp384::", "ECDSA-P384", "p384"),
@@ -395,6 +403,11 @@ EXCEPTIONS: tuple[PolicyException, ...] = (
     PolicyException("tools/v2/tsa.py", "SHAKE256", 1, _TEST_KEY),
     PolicyException("tools/v2/build.py", "SHAKE256", 1, _TEST_KEY),
     PolicyException("verifiers/python/tests/v2_material.py", "SHAKE256", 1, _TEST_KEY),
+    PolicyException(
+        "verifiers/python/tests/test_v2_evidence.py", "ECDSA-P521", 1,
+        "Creates a receipt signer key on a curve that weave-record/2 refuses; the test requires "
+        "E_TS_ALGORITHM. No verifier uses it.",
+    ),
 )
 
 # --------------------------------------------------------------------------- #
@@ -456,7 +469,8 @@ def iter_files(repo: Path) -> Iterator[Path]:
                 if entry.is_symlink():
                     yield entry
                 elif entry.is_dir():
-                    if entry.name in SKIPPED_DIRS or entry.name.endswith(SKIPPED_DIR_SUFFIXES):
+                    if (entry.name in SKIPPED_DIRS or entry.name.endswith(SKIPPED_DIR_SUFFIXES)
+                            or entry.relative_to(repo).as_posix() in SKIPPED_PATHS):
                         continue
                     stack.append(entry)
                 else:
@@ -615,6 +629,9 @@ class _Python(ast.NodeVisitor):
         if not isinstance(node.value, (str, bytes)):
             return
         text = node.value if isinstance(node.value, str) else node.value.decode("latin-1")
+        if text.rsplit("/", 1)[-1] in COMMAND_STRINGS:
+            self.problems.append(f"{self.rel}:{node.lineno}: names the program {text!r}: "
+                                 "cryptography outside the scanned code")
         if text in CURVE_STRINGS:
             self._add(CURVE_STRINGS[text], "cryptography", f"{text!r}")
         elif text in ECC_STRINGS and self.ecc_strings:
@@ -879,8 +896,14 @@ def read_locks(repo: Path) -> Locks:
         if name not in CRYPTO_CARGO and name not in OTHER_CARGO:
             problems.append(f"{RS_LOCK}: package {name!r} is not classified")
         source = package.get("source")
-        if source not in (None, "registry+https://github.com/rust-lang/crates.io-index"):
+        if name in RS_WORKSPACE_PACKAGES:
+            if source is not None:
+                problems.append(f"{RS_LOCK}: package {name!r} comes from {source!r}")
+        elif source != "registry+https://github.com/rust-lang/crates.io-index":
+            # No source: a path dependency, which can replace a crate of the same name.
             problems.append(f"{RS_LOCK}: package {name!r} comes from {source!r}")
+        elif not package.get("checksum"):
+            problems.append(f"{RS_LOCK}: package {name!r} has no checksum")
     for package in lock.get("package", []):
         if package["name"] != RS_VERIFIER_PACKAGE:
             continue
@@ -1149,8 +1172,8 @@ def build_inventory(repo: Path, scan: Scan, locks: Locks,
         "version": 1,
         "metadata": {
             "component": {"type": "application", "bom-ref": "hyphaweave", "name": "hyphaweave"},
+            "licenses": [{"license": {"id": "Apache-2.0"}}],
             "properties": _properties([
-                ("spdx-license", "SPDX-License-Identifier: Apache-2.0"),
                 ("generated-by", "tools/crypto_inventory.py"),
                 ("policy", POLICY_REL),
                 ("scope", "code under verifiers/ and tools/, and its lock files"),

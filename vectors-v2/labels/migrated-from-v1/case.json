@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "labels",
+  "context": "context",
+  "description": "A version 1 source is not resolved, so its label is unchecked.",
+  "exit_code": 0,
+  "id": "labels/migrated-from-v1",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

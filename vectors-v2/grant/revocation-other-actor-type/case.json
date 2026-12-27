@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "The granter revokes as another type of actor: this is no revocation of the grant.",
+  "exit_code": 0,
+  "id": "grant/revocation-other-actor-type",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

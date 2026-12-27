@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::container::is_safe_relative_path;
 use crate::options::{ContainerInput, UsageError};
 use crate::v2::codes::{e, Code};
+use crate::v2::deflate;
 use crate::v2::digest::{BlobFacts, BlobHasher};
 use crate::v2::grammar::is_digest_hex;
 use crate::v2::limits;
@@ -154,11 +155,34 @@ impl Collector {
 /// The outer error is an I/O error (exit code 2); the inner one is
 /// `E_CONTAINER_ZIP`, `E_CONTAINER_SIZE` or `E_CONTAINER_ENTRY`.
 pub fn read(input: &ContainerInput) -> Result<Result<Files, Code>, UsageError> {
-    match input {
-        ContainerInput::Directory(root) => read_directory(root),
-        ContainerInput::Zip(bytes) => Ok(read_zip(bytes)),
-        ContainerInput::Files(files) => Ok(read_map(files)),
-    }
+    let files = match input {
+        ContainerInput::Directory(root) => read_directory(root)?,
+        ContainerInput::Zip(bytes) => read_zip(bytes),
+        ContainerInput::Files(files) => read_map(files),
+    };
+    Ok(files.and_then(|files| {
+        let weight = files
+            .iter()
+            .filter(|(path, _)| path.ends_with(".json"))
+            .fold(0u64, |total, (_, stored)| match stored {
+                Stored::Bytes(bytes) => total.saturating_add(json_weight(bytes)),
+                Stored::Blob(_) | Stored::Oversize => total,
+            });
+        if weight > limits::MAX_JSON_WEIGHT {
+            return Err(e::CONTAINER_SIZE);
+        }
+        Ok(files)
+    }))
+}
+
+/// The JSON weight of a file (§11.2): an upper bound for its number of values.
+#[must_use]
+pub fn json_weight(bytes: &[u8]) -> u64 {
+    let count = bytes
+        .iter()
+        .filter(|octet| matches!(octet, b',' | b'[' | b'{'))
+        .count();
+    u64::try_from(count).unwrap_or(u64::MAX)
 }
 
 fn io_error(path: &Path, error: &std::io::Error) -> UsageError {
@@ -204,9 +228,28 @@ fn read_directory(root: &Path) -> Result<Result<Files, Code>, UsageError> {
     if outside {
         return Ok(Err(e::CONTAINER_ENTRY));
     }
+    // The sizes alone show the total and the files above their limits; neither is
+    // read into memory.
+    let mut lengths = Vec::with_capacity(found.len());
+    let mut total = 0u64;
+    for (path, _, class) in &found {
+        let length = fs::symlink_metadata(path)
+            .map_err(|error| io_error(path, &error))?
+            .len();
+        total = total.saturating_add(length.min(class.limit().saturating_add(1)));
+        lengths.push(length);
+    }
+    if total > limits::MAX_CONTAINER_BYTES {
+        return Ok(Err(e::CONTAINER_SIZE));
+    }
     let mut files = Files::new();
     let mut total = 0u64;
-    for (path, relative, class) in found {
+    for ((path, relative, class), length) in found.into_iter().zip(lengths) {
+        if length > class.limit() {
+            total = total.saturating_add(class.limit().saturating_add(1));
+            files.insert(relative, Stored::Oversize);
+            continue;
+        }
         let file = fs::File::open(&path).map_err(|error| io_error(&path, &error))?;
         // One byte more than the limit shows that a file is larger.
         let mut file = file.take(class.limit().saturating_add(1));
@@ -272,7 +315,7 @@ fn read_zip(bytes: &[u8]) -> Result<Files, Code> {
     if bytes.len() > limits::MAX_ZIP_BYTES {
         return Err(e::CONTAINER_SIZE);
     }
-    let archive = zip::open_counting(bytes, true)?;
+    let archive = zip::open_version_2(bytes)?;
     let mut members = Vec::with_capacity(archive.entries.len());
     let mut names: HashSet<&str> = HashSet::with_capacity(archive.entries.len());
     for entry in &archive.entries {
@@ -283,7 +326,7 @@ fn read_zip(bytes: &[u8]) -> Result<Files, Code> {
         } else {
             &entry.name
         };
-        if !is_safe_relative_path(path) || entry.is_symlink || !names.insert(&entry.name) {
+        if !is_safe_relative_path(path) || entry.is_symlink || !names.insert(path) {
             return Err(e::CONTAINER_ENTRY);
         }
         if !entry.is_directory {
@@ -296,6 +339,12 @@ fn read_zip(bytes: &[u8]) -> Result<Files, Code> {
         // than the declared size, so a member above its class limit can be
         // checked completely without being kept.
         let keep = entry.uncompressed_size <= class.limit();
+        if entry.method != 0 {
+            let data = archive.compressed(entry).ok_or(e::CONTAINER_ZIP)?;
+            if !deflate::is_strict(data, entry.uncompressed_size) {
+                return Err(e::CONTAINER_ZIP);
+            }
+        }
         let mut collector = Collector::new(class);
         archive
             .stream(entry, u64::MAX, |chunk| {

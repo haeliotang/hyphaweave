@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": null,
+  "description": "The only sha512 receipt is from after the digest cutoff.",
+  "exit_code": 1,
+  "id": "evidence/digest-cutoff-late-sha512",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

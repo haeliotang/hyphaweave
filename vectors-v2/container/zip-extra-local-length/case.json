@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z4: the extra field ends inside a field. In the local header.",
+  "exit_code": 1,
+  "id": "container/zip-extra-local-length",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

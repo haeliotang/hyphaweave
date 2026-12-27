@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "fork"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A deactivation and a rotation of one state compete like two rotations.",
+  "exit_code": 1,
+  "id": "identity/fork-deactivation",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

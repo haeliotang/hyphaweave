@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "reference",
+  "context": "context",
+  "description": "A new version supersedes a missing record with its own origin and id: the referring record is itself a record with this origin and id and another digest, so the state is unverifiable.",
+  "exit_code": 0,
+  "id": "reference/own-id",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}
