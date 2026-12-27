@@ -613,9 +613,28 @@ fn ablation_every_code_turns_corpus_red() {
         stopped.len(),
         survivors.len()
     );
+    // A stop compares no verdict, so each such code must be pinned by the probe
+    // `probes::probe_codes_the_corpus_ablation_only_stops_on` as well.
+    let stopped_pinned: BTreeSet<&str> = [
+        e::KEY_UNKNOWN,
+        e::GRANT_REVOKE_REF,
+        e::GRANT_UNRESOLVED,
+        e::GRANT_REVOKED,
+        e::DEPENDENCY_UNDECIDED,
+    ]
+    .into_iter()
+    .collect();
     for code in &stopped {
-        println!("  stopped by the assertion (no verdict): {code}");
+        println!("  stopped by an assertion (no verdict), pinned by a probe: {code}");
     }
+    let stopped_unpinned: Vec<&&str> = stopped
+        .iter()
+        .filter(|code| !stopped_pinned.contains(**code))
+        .collect();
+    assert!(
+        stopped_unpinned.is_empty(),
+        "codes that only stop the run and have no probe: {stopped_unpinned:?}"
+    );
     // Codes never emitted by this verifier are documented survivors; every other
     // survivor must be pinned by a targeted probe in `tests/probes.rs`, which
     // runs in the default `cargo test` (R4).

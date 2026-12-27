@@ -564,3 +564,54 @@ fn blob_tree_paths_are_judged_alike_in_every_input_form() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Codes whose removal stops the corpus run at an assertion of the fixed point
+// ---------------------------------------------------------------------------
+
+/// Verifies one committed case (with the keyset `@keyset` if the case names
+/// one; no receipts, no previous), with the check of `skip` disabled.
+fn committed_case(id: &str, skip: Option<&str>) -> Report {
+    let case = vectors_root().join(id);
+    let expected = json::parse_object(&fs::read(case.join("expected.json")).expect("expected"))
+        .expect("expected parses");
+    let input = case.join(expected.get_str("input").expect("input"));
+    let mut options = match expected.get("args") {
+        Some(_) => keyset_options(),
+        None => VerifyOptions::new(),
+    };
+    if let Some(code) = skip {
+        options = skipping(options, code);
+    }
+    let options = &options;
+    if expected.get_str("target") == Some("record") {
+        verify_record(&fs::read(input).expect("record"), options).expect("record")
+    } else {
+        verify_container(ContainerInput::Directory(input), options).expect("container")
+    }
+}
+
+/// With one of these checks disabled, the corpus-wide ablation of
+/// `tests/gates.rs` stops at an assertion of the §5.3 fixed point in some
+/// other case and so compares no verdict. Each code is pinned here by one
+/// committed case that reports it, settles without the check as well, and
+/// then has another conclusion.
+#[test]
+fn probe_codes_the_corpus_ablation_only_stops_on() {
+    for (code, id) in [
+        (e::KEY_UNKNOWN, "sig/undeclared-key"),
+        (e::GRANT_REVOKE_REF, "grant/revoke-ref-not-grant"),
+        (e::GRANT_UNRESOLVED, "actor/agent-grant-unresolved"),
+        (e::GRANT_REVOKED, "erasure/actor-agent-grant-revoked"),
+        (
+            e::DEPENDENCY_UNDECIDED,
+            "key-lifecycle/ladder-revocation-signer-class-undecided",
+        ),
+    ] {
+        let plain = committed_case(id, None);
+        assert!(errors(&plain).contains(&code), "{id} reports {code}");
+        let skipped = committed_case(id, Some(code));
+        assert!(!errors(&skipped).contains(&code), "{id} without {code}");
+        assert_ne!(conclusion(&plain), conclusion(&skipped), "{id}: {code}");
+    }
+}
