@@ -107,7 +107,7 @@ python tools/check_spec_examples.py
 reuse lint
 ```
 
-这些命令与 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 Python job 相同。`check_spec_examples.py` 之前的三道闸门会开并行 worker；机器上同时还有别的负载时，给它们各加 `--jobs 2`（见 [`tools/README.md`](tools/README.md)）。本 README 不声称某一次闸门运行已经通过；请在你的检出上运行这些命令自行核对。仓库里唯一记录过的闸门数字是修订 1 快照的那一份，在 [`CHANGELOG.md`](CHANGELOG.md) 的「Verifying this snapshot」一节。
+这些命令与 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的三个 Python job 相同。`check_spec_examples.py` 之前的三道闸门会开并行 worker；机器上同时还有别的负载时，给它们各加 `--jobs 2`（见 [`tools/README.md`](tools/README.md)）。本 README 不声称某一次闸门运行已经通过；请在你的检出上运行这些命令自行核对。仓库里唯一记录过的闸门数字是修订 1 快照的那一份，在 [`CHANGELOG.md`](CHANGELOG.md) 的「Verifying this snapshot」一节。
 
 如果要在不信任任何实现的前提下手工核验一个容器，请按 [`spec/offline-verification.md`](spec/offline-verification.md) 操作：它只用 `sha256sum`、`openssl` 与一个 JSON 查看器，并用 `vectors/` 里的一个 L0 容器实例完整走一遍。
 

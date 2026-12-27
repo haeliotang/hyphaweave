@@ -46,7 +46,7 @@ nuisance.
 to `--jobs min(8, cpu_count)`. Each worker runs one verifier at a time, but the
 three together with other work can saturate a developer machine; when they run
 alongside the other gates (or alongside anything else), pass **`--jobs 2`** to
-each. CI runs them one after another on its own runner.
+each. CI runs the first two in jobs of their own, each on its own runner.
 | `check_frozen.py` | QA | Gate 7: validates the frozen set's `SHA256SUMS` file set and count and its `Status: FROZEN` header. |
 
 ## Crash fuzz gate (`crash_fuzz.py`, `crash_corpus/`)

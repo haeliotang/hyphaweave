@@ -66,12 +66,6 @@ jobs:
       - name: External data cross-check
         run: python tools/check_external.py
 
-      - name: True source ablation
-        run: python tools/anti_verification.py
-
-      - name: Byte-flip gate (every byte of every positive vector)
-        run: python tools/byte_flip_gate.py
-
       - name: Crash fuzz gate (deterministic malformed-input batch + corpus, exit codes 0-2)
         run: python tools/crash_fuzz.py
 
@@ -80,6 +74,48 @@ jobs:
 
       - name: REUSE lint
         run: reuse lint
+
+  # The two slowest gates run in jobs of their own: in one job with the gates
+  # above they can exceed the 6-hour limit of a GitHub-hosted runner.
+  ablation:
+    name: H0 source ablation (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install reference verifier and tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c verifiers/python/constraints.txt -e "verifiers/python[dev]"
+
+      - name: True source ablation
+        run: python tools/anti_verification.py
+
+  byte-flip:
+    name: H0 byte-flip gate (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install reference verifier and tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c verifiers/python/constraints.txt -e "verifiers/python[dev]"
+
+      - name: Byte-flip gate (every byte of every positive vector)
+        run: python tools/byte_flip_gate.py
 
   rust:
     name: H1 Rust verifier (stable toolchain)

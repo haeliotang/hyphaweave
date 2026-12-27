@@ -232,7 +232,7 @@ python tools/check_spec_examples.py
 reuse lint
 ```
 
-These are the same commands as the Python job of
+These are the same commands as the three Python jobs of
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The three last gates
 before `check_spec_examples.py` start parallel workers; on a machine that also
 runs other work, add `--jobs 2` to each (see [`tools/README.md`](tools/README.md)).

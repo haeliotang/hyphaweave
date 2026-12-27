@@ -7,6 +7,11 @@ All notable changes to this repository are recorded here, newest first.
 
 ## Unreleased
 
+### Changed
+
+- **CI**: the source ablation and the byte-flip gate run in jobs of their own, in parallel with the other Python gates. In one job they could exceed the 6-hour runner limit (the run on `27eef8b` was cancelled there). The commands do not change.
+- **`docs/positioning.md`** is adopted (version 1.0 of that document, non-normative): its status, milestone, licensing, risk and open-question text now matches version 1.0 of the format.
+
 ### Security
 
 - Lockfile only (`verifiers/rust/Cargo.lock`): `ecdsa` 0.17.0 -> 0.17.1 (RUSTSEC-2026-0675, P-521 prehash nonce reuse) and `serde` / `serde_core` / `serde_derive` 1.0.229 (yanked) -> 1.0.230. No source change.
