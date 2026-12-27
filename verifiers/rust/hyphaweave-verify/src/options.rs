@@ -55,6 +55,11 @@ pub struct VerifyOptions {
     pub tsa_trust: Vec<Vec<u8>>,
     /// Optional previous container (`--previous <dir|zip>`).
     pub previous: Option<ContainerInput>,
+    /// `--no-compromise-rescue`: no receipt is evidence for §9.4, so every
+    /// signature by a key with a valid `key-compromise` revocation is
+    /// `E_KEY_COMPROMISED`, in the container and in the keyset. Stricter than
+    /// the specification; never the default (security/advisories, S-01).
+    pub no_compromise_rescue: bool,
 }
 
 impl VerifyOptions {

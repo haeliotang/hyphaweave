@@ -34,7 +34,7 @@ hyphaweave-verify-rs -- independent verifier for weave-record/1
 
 Usage:
   hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--json]
-  hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--json]
+  hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--json]
   hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--json]
   hyphaweave-verify-rs record <file> --policy <file> [--context <dir>]
   hyphaweave-verify-rs container <dir|zip> --policy <file> [--context <dir>]
@@ -48,6 +48,11 @@ Options:
                         vectors command a default for cases without their own
   --previous <dir|zip>  the previous container in the chain (only its manifest
                         and attestation are read)
+  --no-compromise-rescue
+                        container only; stricter than the specification: no
+                        timestamp receipt rescues a signature by a key with a
+                        key-compromise revocation (E_KEY_COMPROMISED). A
+                        receipt covers content, not signatures
   --json                accepted for compatibility; JSON is the only output
   --policy <file>       verify weave-record/2 (draft, provisional) under this
                         local policy; no other option of version 1 is allowed
@@ -109,6 +114,7 @@ fn run() -> Result<ExitCode, UsageError> {
     let mut tsa_trust: Option<PathBuf> = None;
     let mut previous: Option<PathBuf> = None;
     let mut context: Option<PathBuf> = None;
+    let mut no_compromise_rescue = false;
     let tokens = &argv[1..];
     let mut index = 0;
     while index < tokens.len() {
@@ -118,6 +124,10 @@ fn run() -> Result<ExitCode, UsageError> {
         match token {
             // The only output form (§14.6); accepted without effect.
             "--json" => index += 1,
+            "--no-compromise-rescue" => {
+                no_compromise_rescue = true;
+                index += 1;
+            }
             "--keys" | "--tsa-trust" | "--previous" | "--context" => {
                 let value = tokens
                     .get(index + 1)
@@ -161,7 +171,13 @@ fn run() -> Result<ExitCode, UsageError> {
         }
         other => return Err(UsageError(format!("unknown command {other} (try --help)"))),
     };
+    if no_compromise_rescue && !matches!(command, Command::Container(_)) {
+        return Err(UsageError(
+            "--no-compromise-rescue is an option of the container command".to_owned(),
+        ));
+    }
     let mut options = VerifyOptions::new();
+    options.no_compromise_rescue = no_compromise_rescue;
     if test_hooks {
         options.skip_checks = skip_checks()?;
     }

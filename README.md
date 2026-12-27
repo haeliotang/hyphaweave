@@ -160,7 +160,7 @@ The command-line surface is:
 
 ```bash
 hyphaweave-verify record <file> [--keys <dir>] [--json]
-hyphaweave-verify container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>]
+hyphaweave-verify container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue]
 hyphaweave-verify vectors <dir> [--tsa-trust <pem>]
 hyphaweave-verify --help
 hyphaweave-verify --version
@@ -206,6 +206,12 @@ for production use) disabled at least one check. Reported verdicts are `valid`, 
 example an unknown key or a missing timestamp trust anchor), and such a result
 is never reported as `valid`. The verifier does not use the network, the wall
 clock, the locale, the time zone or the current directory in its output.
+
+`--no-compromise-rescue` (container command, off by default) is stricter than the
+specification: no timestamp receipt rescues a signature by a key that has a valid
+`key-compromise` revocation (§9.4), in the container or in the keyset; such a signature is
+`E_KEY_COMPROMISED`. A receipt covers the content of a container, not its signatures. The
+report has no member that names the option. The conformance vectors are judged without it.
 
 L2 timestamps are verified only against a trust anchor supplied with
 `--tsa-trust`. Without one, a timestamp is reported as `present-unverified` and

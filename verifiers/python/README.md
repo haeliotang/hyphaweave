@@ -185,6 +185,11 @@ The prose below is explanatory documentation, not report content.
   a required signature that is only available under unknown algorithms makes the
   record `unverifiable` (`E_KEY_UNKNOWN` or `E_SIG_UNVERIFIABLE`). The same
   symmetry applies to manifest signatures.
+* `--no-compromise-rescue` (container command, off by default) is stricter than the
+  specification: no timestamp receipt rescues a signature by a key that has a valid
+  `key-compromise` revocation (§9.4), in the container or in the keyset; such a signature is
+  `E_KEY_COMPROMISED`. A receipt covers the content of a container, not its signatures. The
+  report has no member that names the option. The conformance vectors are judged without it.
 * L2 timestamps require an explicit `--tsa-trust` anchor matching the signer leaf
   certificate's SHA-256 fingerprint. Without it a timestamp is
   `present-unverified`, the container is at most `unverifiable`

@@ -72,6 +72,15 @@ def build_parser() -> argparse.ArgumentParser:
     container.add_argument("--keys", metavar="DIR", help="directory of key-lifecycle records")
     container.add_argument("--tsa-trust", metavar="PEM", help="TSA trust anchors (PEM bundle)")
     container.add_argument("--previous", metavar="DIR", help="previous container")
+    container.add_argument(
+        "--no-compromise-rescue",
+        action="store_true",
+        help=(
+            "stricter than the specification: no timestamp receipt rescues a signature "
+            "by a key with a key-compromise revocation (such a signature is "
+            "E_KEY_COMPROMISED). A receipt covers content, not signatures"
+        ),
+    )
     container.add_argument("--json", action="store_true", help="emit JSON (the default)")
 
     vectors = subparsers.add_parser("vectors", help="run every vector case under a directory")
@@ -286,6 +295,7 @@ def _run_container(namespace: argparse.Namespace, skipper: CheckSkipper) -> dict
         tsa_trust=tsa_trust,
         previous_container=previous,
         skipper=skipper,
+        compromise_rescue=not namespace.no_compromise_rescue,
     )
     return verification.report
 

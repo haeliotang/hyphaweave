@@ -750,8 +750,16 @@ def verify_container(
     tsa_trust: bytes | None = None,
     previous_container: Path | None = None,
     skipper: CheckSkipper | None = None,
+    compromise_rescue: bool = True,
 ) -> ContainerVerification:
-    """Verify one container and return the report pieces (never raises for input)."""
+    """Verify one container and return the report pieces (never raises for input).
+
+    ``compromise_rescue=False`` is the operator's ``--no-compromise-rescue``: the
+    receipts are verified and reported as always, but none is evidence for §9.4, so
+    every signature by a key with a valid ``key-compromise`` revocation is
+    ``E_KEY_COMPROMISED``, in the container and in the keyset. This is stricter than
+    the specification and never its default (security/advisories, S-01).
+    """
     active_skipper = skipper if skipper is not None else CheckSkipper()
     keyset_loaded = list(keyset_records)
     keyset_verified = list(keyset_views)
@@ -901,6 +909,10 @@ def verify_container(
             for result in archive.verified_results()
         )
         timestamp_evidence_present = bool(attestation.timestamps)
+        if not compromise_rescue:
+            # --no-compromise-rescue: §9.4 case 3 for every such signature.
+            verified_timestamps = ()
+            timestamp_evidence_present = False
         # S2-FIX3 F79 (§9.4, §14.5): the §9.4 judgement of the manifest signature
         # belongs to step (5), before the level/chain and records-listing stages,
         # and §9.4 counts only *valid* revocations. Record validity is computed

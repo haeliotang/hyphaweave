@@ -15,6 +15,9 @@ All notable changes to this repository are recorded here, newest first.
   identities with an event log, local algorithm policy, timestamps that cover signatures. See
   `docs/adr/0001-cryptographic-agility-and-weave-record-2.md` and `security/`.
 - Cryptographic inventory and secret scan (`tools/crypto_inventory.py`, `tools/check_secrets.py`).
+- `--no-compromise-rescue` in both version 1 verifiers (container command, off by default): no timestamp
+  receipt rescues a signature by a key with a `key-compromise` revocation. Stricter than the specification;
+  no default verdict changes.
 
 ### Changed
 
@@ -26,6 +29,10 @@ All notable changes to this repository are recorded here, newest first.
   Python and Rust, a Rust 1.88 build, and the slowest gates in jobs of their own.
 - `tools/anti_verification.py`: four anchors follow the functions that version 2 now shares; the mutations and
   the vectors that must notice them are the same. CI checks the anchors before the slow run.
+- Rust gates of version 1 (`tests/gates.rs`): the byte-flip gate for records has the exemption
+  `sig/proposed-empty-sigs` that `vectors/GATE-3-EXCEPTIONS.md` lists, and the ablation gate counts a code as
+  killed, and lists it apart, when the verifier stops at its monotonicity assertion without a verdict. Both
+  failed before. CI now runs the three gates in a job of their own.
 
 ### Security
 

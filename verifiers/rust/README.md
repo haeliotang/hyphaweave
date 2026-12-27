@@ -122,10 +122,16 @@ The command surface is the §14.1 surface of an independent implementation:
 
 ```
 hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--json]
-hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--json]
+hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--json]
 hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--json]
 hyphaweave-verify-rs --help | --version
 ```
+
+`--no-compromise-rescue` (container command, off by default) is stricter than the
+specification: no timestamp receipt rescues a signature by a key that has a valid
+`key-compromise` revocation (§9.4), in the container or in the keyset; such a signature is
+`E_KEY_COMPROMISED`. A receipt covers the content of a container, not its signatures. The
+report has no member that names the option. The conformance vectors are judged without it.
 
 `--json` is accepted and is the default. A run prints exactly one deterministic
 JSON report to standard output; usage and I/O errors go to standard error and
@@ -362,7 +368,7 @@ The test suite has three layers:
    (`tests/small_stack.rs`, R6: the whole verifier on a 128 KiB stack, the
    JSON parser, writer, `Clone` and `Drop` on a 32 KiB stack). The slow
    corpus-wide ablation and byte-flip gates in `tests/gates.rs` are `#[ignore]`d
-   and run with `--release --include-ignored`.
+   and run with `--release --include-ignored`; CI runs them in a job of their own.
 3. **The conformance runner** (`vectors <dir>`) over every case in `vectors/`
    and the frozen regression set, which is also what CI runs.
 

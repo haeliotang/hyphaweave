@@ -813,7 +813,13 @@ pub fn verify_container(
         &anchors,
     );
     apply_receipt_inventory(&mut evidence, &attestation.timestamps, &content.timestamps);
-    world.set_timestamp_evidence(evidence.clone());
+    // The receipts are verified and reported as always; with
+    // `--no-compromise-rescue` they are no evidence for §9.4 (case 3).
+    world.set_timestamp_evidence(if options.no_compromise_rescue {
+        ChainEvidence::none()
+    } else {
+        evidence.clone()
+    });
 
     // (5) The manifest signature (§11.3).
     let outcome = world.check_manifest_signatures(
