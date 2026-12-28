@@ -335,6 +335,13 @@ impl Event {
         self.keys.iter().find(|entry| entry.key == key)
     }
 
+    /// Whether the committed recovery key authorises the event (§5.4): a
+    /// recovery, or a deactivation that is signed by that key.
+    #[must_use]
+    pub fn is_recovering(&self) -> bool {
+        self.recovery_key.is_some()
+    }
+
     /// Every key id that occurs in the event (§5.4).
     pub fn occurring(&self) -> impl Iterator<Item = &str> {
         self.keys
@@ -388,6 +395,8 @@ pub enum Body {
         grant: Reference,
         /// Instant of the revocation.
         at: Timestamp,
+        /// `cause` is `compromised`: the grantee no longer speaks for itself.
+        compromised: bool,
     },
     /// `weave.consent.granted`
     Consent {
@@ -1135,11 +1144,16 @@ fn parse_grant(body: &Object) -> Option<Body> {
             if !is_closed(body, &["action", "revoke"], &[]) {
                 return None;
             }
-            let object = closed(body.get("revoke")?, &["grant", "at", "reason"])?;
+            let object = closed(body.get("revoke")?, &["grant", "at", "cause", "reason"])?;
             note(object.get("reason")?, 1024)?;
             Some(Body::GrantRevocation {
                 grant: Reference::parse(object.get("grant")?)?,
                 at: timestamp(object.get("at")?)?,
+                compromised: match object.get_str("cause")? {
+                    "ended" => false,
+                    "compromised" => true,
+                    _ => return None,
+                },
             })
         }
         _ => None,
@@ -1423,7 +1437,10 @@ fn check_event(event: &Event, origin: &Origin, actor: &Actor) -> Result<(), Code
     let recovery_ok = is_recovery_key(&event.recovery)
         && event.key(&event.recovery).is_none()
         && revealed.is_none_or(|key| {
-            is_recovery_key(key) && event.key(key).is_none() && key != event.recovery
+            // Only the recovery key that ends a log is also the committed one.
+            is_recovery_key(key)
+                && event.key(key).is_none()
+                && (key == event.recovery) == (event.kind == EventType::Deactivation)
         });
     let ok = origin.instance == actor.identity
         && actor.class == event.class
@@ -1488,7 +1505,12 @@ fn fits_type_row(event: &Event) -> bool {
                 && reason_ok
         }
         EventType::Deactivation => {
-            event.prev.is_some() && event.seq >= 1 && event.keys.is_empty() && plain
+            event.prev.is_some()
+                && event.seq >= 1
+                && event.keys.is_empty()
+                && event.reason.is_none()
+                && event.history_cutoff.is_none()
+                && (event.recovery_key.is_none() || event.epoch >= 1)
         }
     }
 }

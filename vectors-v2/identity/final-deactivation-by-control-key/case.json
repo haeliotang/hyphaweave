@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The control key signs a deactivation that names the recovery key.",
+  "exit_code": 1,
+  "id": "identity/final-deactivation-by-control-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -3,7 +3,7 @@
 
 # weave-record/2 — exchange format with post-quantum signatures and recoverable identities
 
-> **Status: draft 0.1, PROVISIONAL, not frozen.** Nothing in this document is covered by the
+> **Status: draft 0.2, PROVISIONAL, not frozen.** Nothing in this document is covered by the
 > acceptance evidence of `weave-record/1`. Do not use it for data that must stay verifiable.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 8174. "v1" is
@@ -422,7 +422,7 @@ All members are required.
 | `type` | `inception`, `rotation`, `recovery` or `deactivation` |
 | `class` | one of the values of `actor.type`; the same in every event of a log |
 | `seq` | integer 0–1023 |
-| `epoch` | integer 0–1023; the number of recoveries up to and including this event |
+| `epoch` | integer 0–1023; the number of recovery-key events (§5.3) up to and including this event |
 | `prev` | digest string of the preceding event, or `null` |
 | `keys` | array of 0–16 closed `{"key","public_key","purpose","valid_until"}`, sorted by `key` |
 | `recovery` | key id of the committed recovery key |
@@ -443,7 +443,7 @@ Checked in this order after the body schema:
 3. the following, all `E_IDENTITY_EVENT`:
    - `origin.instance == actor.identity` and `actor.type == class`;
    - `recovery`, and `recovery_key.key` when present, have the suite `slhdsa-sha2-192s`, and neither
-     occurs in `keys`; they are different from each other;
+     occurs in `keys`; they are different from each other in a `recovery` and equal in a `deactivation`;
    - `valid_until` is `null` for the control key;
    - no key of `cutoffs` occurs in `keys`;
    - the members fit the row of the type:
@@ -453,7 +453,9 @@ Checked in this order after the body schema:
 | `inception` | `null` | 0, 0 | one control key, all composite | `null` | `null` | empty | `null` |
 | `rotation` | digest | ≥ 1, any | one control key, all of one suite | `null` | `null` | any | `null` |
 | `recovery` | digest | ≥ 1, ≥ 1 | one control key, all of one suite; all SLH-DSA if `reason` is `algorithm-failure` | present | present | any | TS if `algorithm-failure`; `null` if `planned`; either if `key-compromise` |
-| `deactivation` | digest | ≥ 1, any | empty | `null` | `null` | any | `null` |
+| `deactivation` | digest | ≥ 1, any; `epoch` ≥ 1 if `recovery_key` is present | empty | `null` or present | `null` | any | `null` |
+
+An event with a `recovery_key` is a **recovery-key event**: a `recovery`, or a **final deactivation**.
 
 ### 5.4 Succession and authorisation
 
@@ -464,14 +466,16 @@ invalid. A key id **occurs** in an event when it is the `key` of an entry of `ke
 the value of `recovery`, or `recovery_key.key`. **Succession** rules, all `E_IDENTITY_SUCCESSION`:
 
 - `seq == p.seq + 1`; `class == p.class`; `p.type` is not `deactivation`;
-- rotation and deactivation: `epoch == p.epoch` and `recovery == p.recovery`;
+- rotation and deactivation: `recovery == p.recovery`; `epoch == p.epoch`, for a final deactivation
+  `epoch == p.epoch + 1`;
 - rotation: all keys have the suite of `p`'s control key; a key that is also in `p.keys` has an
   identical entry there; every other key of `keys` occurs in no ancestor;
 - recovery: `epoch == p.epoch + 1` and `recovery_key.key == p.recovery`; neither `recovery` nor any key
   of `keys` occurs in an ancestor; if the keys are SLH-DSA keys, `reason` is
   `algorithm-failure` or `p`'s control key is an SLH-DSA key;
 - every key of `cutoffs` is a `record` or `manifest` key of an ancestor;
-- deactivation: every `record` and `manifest` key of `p.keys` has an entry in `cutoffs`.
+- deactivation, and recovery with the reason `key-compromise` and `history_cutoff` `null`: every `record`
+  and `manifest` key of `p.keys` has an entry in `cutoffs`.
 
 **Signers.** The set of keys in `signers` MUST be exactly (`E_IDENTITY_AUTH`):
 
@@ -480,7 +484,7 @@ the value of `recovery`, or `recovery_key.key`. **Succession** rules, all `E_IDE
 | `inception` | the anchor (§5.6), not a signature | every key of `keys` |
 | `rotation` | the control key of `p` | every key of `keys` that is not in `p.keys` |
 | `recovery` | `recovery_key.key` | every key of `keys` |
-| `deactivation` | the control key of `p` | none |
+| `deactivation` | the control key of `p`; for a final deactivation `recovery_key.key` instead | none |
 
 Public keys come from `p.keys`, `recovery_key` and `keys`. Every signature MUST verify. Neither a
 recovery nor its proofs of possession need a signature by any earlier key or by the composite suite
@@ -496,10 +500,10 @@ could replace the recovery key and lock the owner out.
 |---|---|---|
 | normal key change | `rotation` | none; a removed key is `retired` (§5.8) |
 | a record or manifest key was exposed | `rotation` with a `compromised` cutoff | the key needs evidence before the cutoff |
-| the control key was exposed or lost | `recovery`, `key-compromise`, `prev` = the last event the owner accepts | everything after `prev` is superseded; cutoffs as declared |
+| the control key was exposed or lost | `recovery`, `key-compromise`, `prev` = the last event the owner accepts | everything after `prev` is superseded; a cutoff is declared for each record and manifest key of `prev` |
 | the recovery key must be replaced | `recovery`, `planned` | none |
 | the composite suite is broken | `recovery`, `algorithm-failure` | every earlier composite key of the log needs evidence before `history_cutoff` |
-| the identity ends | `deactivation` | the last keys need evidence before their cutoffs |
+| the identity ends | `deactivation`, signed with the recovery key if the owner has it | the last keys need evidence before their cutoffs |
 
 An `algorithm-failure` recovery starts a **fallback epoch**: all its ordinary keys are SLH-DSA keys. A
 later recovery from it, for any reason, can again have SLH-DSA keys. It returns to composite keys when
@@ -512,13 +516,30 @@ the old events. Cutoffs for keys removed earlier can be added. The reason `retir
 earlier revocations in force (§7.3); after `compromised` those without earlier evidence lose their effect
 and no key is left to sign them again.
 
+**Cutoffs after a compromise.** A signature of a retired key counts (§5.8). A recovery from a compromise
+that said nothing about the other keys would therefore leave a thief who also has a record key able to sign
+records that are `valid`, and the reader would not see that nobody had thought about it. The owner has to
+say for each key that ends whether and from when its signatures need evidence, or give one `history_cutoff`
+for all. An owner who is sure that only the control key was exposed writes the reason `retired` and an `at`
+far in the future; that is then a statement of the owner and not an omission. A recovery without it is
+invalid and has no effect, so a writer MUST check a recovery with a verifier before the owner relies on it.
+
+**Two ways to end an identity.** A deactivation signed with the control key ends the identity against
+rotations only: a recovery from an event before it undoes it (§5.6). That is needed, because otherwise a
+stolen control key could end an identity for good. A **final deactivation** is signed with the committed
+recovery key and ranks like a recovery: it supersedes what a thief of the control key added, and a later
+recovery of the same epoch, by whoever has a copy of the recovery key, does not undo it but is a conflict
+(`E_IDENTITY_FORK`), which a pin on the deactivation decides. The owner SHOULD use it, and MUST destroy the
+recovery key after it. An owner without the recovery key can use the first form only and SHOULD tell the
+operators to pin it.
+
 **What a recovery undoes.** A recovery supersedes everything the owner signed under events after its
 `prev`, revocations and `cutoffs` included. The recovery MUST therefore repeat every cutoff of a superseded
 event that is still wanted: a key listed at or before `prev` otherwise signs acceptably again. A
 `compromised` cutoff or a `history_cutoff` also ends revocations without earlier evidence (§7.3). The owner MUST
 sign again every grant revocation and consent revocation that is still wanted, at once, under the new state. Until then records show `N_REVOCATION_IGNORED`.
 
-After a recovery the used recovery key MUST be destroyed. It is never committed to again (§5.4), and
+After a recovery-key event the used recovery key MUST be destroyed. It is never committed to again (§5.4), and
 a second recovery signed with it is a conflict (§5.6), not an update.
 
 A lost recovery key cannot be replaced: rotation cannot do it by design. The owner SHOULD keep more
@@ -545,8 +566,8 @@ ancestor of `H`. The path is computed as follows.
 path := [root event]
 repeat
     c := last event of path
-    A := {c} and all events of T reachable from c through rotations and deactivations only
-    Q := the recovery events of T whose prev is in A
+    A := {c} and all events of T reachable from c without a recovery-key event
+    Q := the recovery-key events of T whose prev is in A
     if some q in Q leads to H: Q := {q}
     if |Q| >= 2: CONFLICT
     if |Q| = 1: append the events after c up to and including q.prev, then q; repeat
@@ -578,10 +599,11 @@ alternative, the log is reported with `conflict: true`.
 
 Consequences:
 
-- A recovery beats every rotation of its epoch, whatever their number, order or claimed times.
+- A recovery or a final deactivation beats every rotation of its epoch, and every deactivation by the
+  control key, whatever their number, order or claimed times.
 - Two rotations of one state are a fork and never valid until a recovery or a local pin decides.
 - Rotations signed with an old control key of a *closed* epoch have no effect at all.
-- Two different recoveries of one epoch mean that the recovery key was used twice. This holds also for
+- Two different recovery-key events of one epoch mean that the recovery key was used twice. This holds also for
   an epoch closed long ago, whose recovery public key is known. Only the operator can decide, by a
   pin at or after the right one.
 - A pin never makes a rotation win over a recovery. If the only recovery in the inputs is a thief's
@@ -593,7 +615,7 @@ Consequences:
 ### 5.7 Settled events and policy
 
 An event of the path is **settled** when it is the root event, or `H` or an ancestor of `H`, or an
-ancestor of a recovery event on the path. Settled events are authenticated by the hash chain from a
+ancestor of a recovery-key event on the path. Settled events are authenticated by the hash chain from a
 trusted digest or from a recovery signature, not by the old suite, so the policy state of the old
 suite does not matter for them. For every other event of the path the authorising signature (§5.4:
 control key or recovery key) MUST pass the two suite tests of §5.8 with the event's own evidence
@@ -714,6 +736,7 @@ When `digest_cutoff` is not null and `evaluation_time >= digest_cutoff`:
 |---|---|
 | `grant` | dependency on a `weave.grant` with action `grant` |
 | `at` | TS from which the grant no longer authorises |
+| `cause` | `ended`, or `compromised`: the granter says that from `at` on the grantee may not have been itself |
 | `reason` | string of at most 1024 scalar values, or `null` |
 
 ### 7.2 Who may grant and revoke
@@ -757,16 +780,26 @@ valid parent.
 
 A **revocation of `L`** is a `weave.grant` record of the context with action `revoke` whose
 `revoke.grant.digest` is the digest of `L` and that satisfies the revoker rule of §7.2 for `L`. It
-**counts** when its verdict is not `invalid`, its signer passes S1 and S2 (§11.4), and the signer's key is
-not disowned. A key is **disowned** when `pass(C)` fails with the evidence bound of the revocation, where
-`C` is the cutoff of the key (§5.8) computed without the `cutoffs` entries whose reason is `retired`. A
-revocation that does not count has no effect except the notice `N_REVOCATION_IGNORED` on `R`. (Test the
+**counts** when its verdict is not `invalid`, its signer passes S1 and S2 (§11.4), and its signer
+is not disowned. A key is **disowned** when `pass(C)` fails with the evidence bound of the revocation, where
+`C` is the cutoff of the key (§5.8) computed without the `cutoffs` entries whose reason is `retired`. The
+signer is disowned if its key is, and an **agent** also if a revocation of its own authorising grant
+(`actor.grant` of the revocation) counts, has the `cause` `compromised` and an `at` for which `pass(at)` fails
+with the evidence bound of the revocation of `L`. A revocation that does not count has no effect except the notice `N_REVOCATION_IGNORED` on `R`. (Test the
 definition before the verdict; this keeps the evaluation free of cycles.)
 
 *Why.* Without S1 and S2 anyone could disable a grant with a file that needs no key. A key that its owner
 declared compromised no longer speaks for the owner, so a thief's revocation can be undone; the owner
 signs a genuine one again (§5.5). An expired or retired key or a lapsed suite does not end a revocation;
 otherwise the mere passing of time would re-enable a grant.
+
+An agent's key is not the granter's, so the granter cannot declare a cutoff for it. Without `cause` a thief
+of that key could end everything the agent had delegated, at a time the thief chooses, and the granter had
+no answer. With the `cause` `ended` the agent's own revocations keep their effect, because treating
+them as void could re-enable a grant that an honest agent had ended; only the granter's word `compromised`
+does that, and it does not touch a revocation with evidence from before `at`. The granter who gives it
+SHOULD look at the agent's delegated grants and revoke again what must stay ended: a granter ends a whole
+chain by revoking its own grant.
 
 The time tests mean: when a grant has expired or was revoked, records made under it need a trusted
 timestamp from before that instant. Exporters SHOULD timestamp containers with agent records
@@ -809,8 +842,11 @@ consent withdraws it: `actor.identity` of the revocation equals `actor.identity`
 (`E_CONSENT_REVOKER`). A record with `labels.consent` needs `pass(at)`, with its own evidence bound, for
 every `weave.consent.revoked` record of the context that names that consent, satisfies this revoker rule
 and counts in the sense of §7.3; otherwise it is unverifiable (`E_CONSENT_REVOKED`). One that does not
-count gives `N_REVOCATION_IGNORED`. If the consent itself is not in the context, the revoker rule cannot be
-tested and is taken as satisfied, so leaving out the consent does not hide its revocation. The
+count gives `N_REVOCATION_IGNORED`. If the consent itself is not in the context, nobody can say who gave it.
+A revocation that names it, counts and has an `at` for which `pass(at)` fails then makes the record
+unverifiable with a code of its own (`E_CONSENT_UNDECIDED`), whoever signed it: leaving out the consent does not
+hide its revocation, and a stranger's revocation is not reported as a withdrawal. The remedy is to supply
+the consent record; the revoker rule then decides. The
 consent window is a claim for readers and is not compared with the record, as in v1.
 
 ### 7.7 Erasure
@@ -1381,6 +1417,8 @@ verifier and its libraries, SHA-2, and, for time only, the anchored TSAs until t
 | offering a weaker or unknown algorithm | closed suites, refused (§3.1); state only from local policy (§6) |
 | moving a signature to another purpose, version, identity or state | message fields (§3.2) |
 | stolen control key races the owner | rotations fork, which is never valid; recovery wins and cannot be displaced by rotation (§5.4, §5.6). Until a verifier receives the owner's rotation or recovery it accepts the thief's branch, unless pinned |
+| recovery after the identity was ended | a final deactivation conflicts with it; a deactivation by the control key alone is undone (§5.5) |
+| stolen agent key ends what the agent delegated | the granter revokes with the `cause` `compromised` (§7.3) |
 | stolen recovery key | the thief can take the identity over. If the owner also recovers, the conflict is never valid until the operator pins one branch. If the owner has no copy left, the identity is lost for inputs that contain the thief's event (§5.6). There is no stronger cryptographic answer, because a recovery must not depend on other keys |
 | reuse of a used recovery key | new commitments must be new. A second recovery of an old epoch conflicts with the genuine one whatever the policy says; a verifier that is shown only the second one and has no pin accepts it. A head pinned at or after the last recovery defeats both |
 | old control key | no effect on closed epochs; in the current epoch a fork, answered by a recovery or a pin |
@@ -1483,19 +1521,30 @@ Computed from the constructions above with non-secret dummy inputs.
    format names the responsible party.
 9. Only the identity that gave a consent can withdraw it (§7.6). If that identity is lost or deactivated,
    the format has no withdrawal; the exporter must then act outside it.
-10. A recovery with the reason `key-compromise` may leave `history_cutoff` null and `cutoffs` empty (§5.3), and
-    signatures of retired keys count (§5.8). A record signed after the recovery with the compromised key, with
-    no evidence of time, is then `valid` with the notice `N_KEY_RETIRED`. Found by a review on 2026-12-28 and
-    reproduced in both verifiers. Proposed: a `key-compromise` recovery must declare a cutoff for the keys it
-    replaces. This is point 2 again, with a result that the reader of a `valid` verdict does not expect.
-11. A grant revocation counts when its signer has lost the right to give the grant, has rotated the key away
-    without a cutoff, or uses a suite past its cutoff, and `revoke.at` is a time the signer claims (§7.3).
-    Reproduced: after the grantor revoked an agent's grant, a revocation signed with the agent's key and
-    claiming the year 2000 makes records under a sub-grant `unverifiable` (`E_GRANT_REVOKED`), although they have
-    evidence of time. Nothing forged is accepted, but the grantor cannot disown the agent's key and has no
-    remedy. The claimed time here is the one place where version 2 still orders by a claim.
-12. A consent can be withdrawn by any anchored `human` or `organization` identity when the consent record is not
-    in the context: the rule on who may withdraw is then "taken as met" (§7.6). Reproduced; with the consent
-    present the withdrawal by a stranger has no effect.
-13. A deactivation is not final: a recovery that forks from before it undoes it (§5.5), unless the operator
-    pins the head. The text does not ask that the recovery key be destroyed at deactivation.
+10. **Decided in draft 0.2, for confirmation.** A recovery with the reason `key-compromise` could leave
+    `history_cutoff` null and `cutoffs` empty; a record signed afterwards with the compromised key was then `valid`
+    with the notice `N_KEY_RETIRED`. Now such a recovery must state a cutoff for every record and manifest key
+    of `prev`, or a `history_cutoff` (§5.4, §5.5). It does not stop an owner from writing a date without
+    effect. Point 2 stays open for keys removed by ordinary rotations.
+11. **Decided in draft 0.2, for confirmation.** A thief of an agent's key could end what the agent had
+    delegated, claiming any time, and the granter had no answer. Now a grant revocation has the member `cause`,
+    and `compromised` ends the effect of the agent's revocations that have no earlier evidence (§7.1, §7.3).
+    `revoke.at` stays a claim of the party that may end the grant anyway. Revocations signed with a suite past
+    its cutoff still count; the answer to a broken suite is a `history_cutoff` (§5.5).
+12. **Decided in draft 0.2, for confirmation.** Any anchored `human` or `organization` could withdraw a
+    consent whose record is not in the context. Such a record is still unverifiable, because the withdrawal
+    may be genuine, but with the code `E_CONSENT_UNDECIDED` (§7.6). An alternative is to ignore the withdrawal
+    with a notice; it would let an exporter hide a genuine one by leaving the consent out.
+13. **Decided in draft 0.2, for confirmation.** A deactivation could be undone by a recovery that forks from
+    before it, and nothing asked for the destruction of the recovery key. Now there is a final deactivation,
+    signed with the recovery key (§5.5). With a copy of that key a conflict can still be made; only a pin or the
+    destruction of the key prevents it.
+14. When the composite suite has failed because ML-DSA is broken, `ml-dsa-65` receipts fail with it, and the
+    other permitted TSA algorithms (RSA, ECDSA) are those that a quantum computer breaks. No permitted TSA
+    algorithm rests on hash functions alone, so in that situation new evidence, which a fallback epoch and
+    renewals need (§5.5, §9.4), rests on an algorithm that may be weak too. No public authority offers
+    hash-based receipts as far as this project knows. Found by the second review round of 2026-12-28; no
+    proposal yet.
+
+Points 10 to 13 were found by a review by AI on 2026-12-28 and are implemented in both verifiers with test
+cases. Adopting them is a decision of the project owner, like every other point of this list.

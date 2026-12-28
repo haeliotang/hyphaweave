@@ -118,6 +118,7 @@ As in v1 §1.9.
 | `E_CONSENT_REVOKER` | inv | a consent revocation is not by the identity that gave the consent |
 | `E_CONSENT_VALIDITY` | inv | `valid_from` is later than `valid_until` |
 | `E_CONSENT_REVOKED` | unv | a revocation that counts (§7.6) ended the cited consent and there is no evidence from before that instant |
+| `E_CONSENT_UNDECIDED` | unv | the cited consent is not in the context and a revocation that counts (§7.6) names it, so that nobody can say whether the giver of the consent signed it; there is no evidence from before that instant |
 | `E_LABEL_DOWNGRADE` | inv | a derived record has a lower or absent sensitivity than its source |
 | `E_ERASE_BASIS` | inv | an erasure by a program or device has no `basis` |
 | `E_ERASE_MISMATCH` | inv | the erasure record of a placeholder names another origin, id or digest |

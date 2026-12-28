@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "A revocation without cause.",
+  "exit_code": 1,
+  "id": "grant/revocation-cause-missing",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

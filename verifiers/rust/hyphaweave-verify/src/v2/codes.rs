@@ -76,6 +76,7 @@ pub mod e {
     pub const CONSENT_REVOKER: Code = "E_CONSENT_REVOKER";
     pub const CONSENT_VALIDITY: Code = "E_CONSENT_VALIDITY";
     pub const CONSENT_REVOKED: Code = "E_CONSENT_REVOKED";
+    pub const CONSENT_UNDECIDED: Code = "E_CONSENT_UNDECIDED";
     pub const LABEL_DOWNGRADE: Code = "E_LABEL_DOWNGRADE";
     pub const ERASE_BASIS: Code = "E_ERASE_BASIS";
     pub const ERASE_MISMATCH: Code = "E_ERASE_MISMATCH";
@@ -253,6 +254,7 @@ pub const UNVERIFIABLE_CODES: &[Code] = &[
     e::GRANT_REVOKED,
     e::GRANT_EXPIRED,
     e::CONSENT_REVOKED,
+    e::CONSENT_UNDECIDED,
     e::DIGEST_CUTOFF,
     e::TIME_STALE,
 ];

@@ -249,7 +249,7 @@ def test_revocation_by_a_compromised_or_retired_key(bench, agent):
     old_key_revocation = m.signed(
         owner, "weave.grant", id="r", keys=[m.key("owner/record0")],
         signers=[owner.signer(m.key("owner/record0"), owner.inception)],
-        body={"action": "revoke", "revoke": {"grant": m.reference(fresh), "at": m.T3, "reason": None}},
+        body={"action": "revoke", "revoke": {"grant": m.reference(fresh), "at": m.T3, "cause": "ended", "reason": None}},
     )
     now = act(agent, fresh, owner)
     base = [*logs(owner, agent), fresh, old_key_revocation]
@@ -265,7 +265,7 @@ def test_revocation_by_a_compromised_or_retired_key(bench, agent):
     thief = m.signed(
         owner, "weave.grant", id="r", keys=[m.key("owner/record0")],
         signers=[owner.signer(m.key("owner/record0"), owner.inception)],
-        body={"action": "revoke", "revoke": {"grant": m.reference(fresh), "at": m.T3, "reason": None}},
+        body={"action": "revoke", "revoke": {"grant": m.reference(fresh), "at": m.T3, "cause": "ended", "reason": None}},
     )
     report = bench.record(act(agent, fresh, owner), p, [*logs(owner, agent), fresh, thief, lost])
     assert report["verdict"] == "valid"
@@ -343,8 +343,12 @@ def test_consent(bench, alice):
     assert bench.error(withdrawn, p, [*base, consent]) is None
     assert bench.error(record, p, [*base, consent, withdrawn]) == "E_CONSENT_REVOKED"
     # Leaving out the consent does not hide its revocation: the revocation has an
-    # unresolved dependency, but is not invalid and still counts.
-    assert bench.error(record, p, [*base, withdrawn]) == "E_CONSENT_REVOKED"
+    # unresolved dependency, but is not invalid and still counts. Who gave the
+    # consent is then unknown, so the code says undecided, for a stranger's too.
+    assert bench.error(record, p, [*base, withdrawn]) == "E_CONSENT_UNDECIDED"
+    stranger = m.revoke_consent(bob, consent)
+    assert bench.error(record, p, [*base, stranger]) == "E_CONSENT_UNDECIDED"
+    assert bench.error(record, p, [*base, consent, stranger]) is None
     assert bench.error(record, p, [*base, consent, m.revoke_consent(alice, consent, at=m.LATER)]) is None
 
 

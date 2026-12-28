@@ -124,6 +124,7 @@
           "required": [
             "grant",
             "at",
+            "cause",
             "reason"
           ],
           "properties": {
@@ -132,6 +133,12 @@
             },
             "at": {
               "$ref": "common.json#/$defs/ts"
+            },
+            "cause": {
+              "enum": [
+                "ended",
+                "compromised"
+              ]
             },
             "reason": {
               "anyOf": [

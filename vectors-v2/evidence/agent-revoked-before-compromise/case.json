@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The agent's revocation has evidence from before the grant was ended: it counts.",
+  "exit_code": 1,
+  "id": "evidence/agent-revoked-before-compromise",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

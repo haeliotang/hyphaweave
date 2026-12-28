@@ -5,7 +5,7 @@
   ],
   "category": "consent",
   "context": "context",
-  "description": "The consent is left out, its withdrawal is present: still withdrawn.",
+  "description": "The consent is left out, its withdrawal is present: the withdrawal is not hidden.",
   "exit_code": 1,
   "id": "consent/revoked-hidden-consent",
   "input": "record.json",

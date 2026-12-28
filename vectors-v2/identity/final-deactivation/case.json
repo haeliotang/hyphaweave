@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A deactivation signed with the recovery key; the cutoff of the last key is not reached.",
+  "exit_code": 0,
+  "id": "identity/final-deactivation",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery with the same recovery key does not undo it: two uses are a conflict.",
+  "exit_code": 1,
+  "id": "identity/final-deactivation-not-undone",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

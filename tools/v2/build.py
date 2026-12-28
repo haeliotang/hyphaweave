@@ -44,6 +44,7 @@ SEED = "hyphaweave v2 public test key/"
 WHEN = "2027-01-10T08:00:00.000Z"
 NOW = "2027-06-01T00:00:00.000Z"
 STAMP = "2027-02-01T00:00:00.000Z"
+LATER = "2028-01-01T00:00:00.000Z"
 PROJECT = "demo"
 
 # Optional, for development only: a directory that keeps SLH-DSA signatures between runs.
@@ -205,6 +206,8 @@ def recovery(p: Event, reason: str = "key-compromise", tag: str = "", *, suite: 
     epoch, seq = p.body["epoch"] + 1, p.body["seq"] + 1
     suite = suite or (SLH if reason == "algorithm-failure" else MIX)
     new = keys or {c: key("%s/%s-r%d%s" % (p.name, c, epoch, tag), suite) for c in p.keys}
+    if cutoffs is None and reason == "key-compromise" and history is None:  # 5.4: the owner states one
+        cutoffs = {k: ("retired", LATER) for c, k in p.keys.items() if c.split("-")[0] != "control"}
     used = reserve or key("%s/recovery-%d" % (p.name, p.body["epoch"]), SLH)
     value = p.body | {
         "type": "recovery", "seq": seq, "epoch": epoch, "prev": p.digest, "keys": entries(new),
@@ -215,12 +218,16 @@ def recovery(p: Event, reason: str = "key-compromise", tag: str = "", *, suite: 
     return Event(p.name, p.cls, value, new, signers or [used, *new.values()], p, tag, **over)
 
 
-def deactivation(p: Event, cutoffs: Any, *, body: dict[str, Any] | None = None, **over: Any) -> Event:
+def deactivation(p: Event, cutoffs: Any, *, body: dict[str, Any] | None = None, final: bool = False,
+                 tag: str = "", signers: list[Key] | None = None, **over: Any) -> Event:
+    """The end of a log, signed by the control key or, if ``final``, by the recovery key."""
+    used = key("%s/recovery-%d" % (p.name, p.body["epoch"]), SLH)
     value = p.body | {
         "type": "deactivation", "seq": p.body["seq"] + 1, "prev": p.digest, "keys": [],
         "recovery_key": None, "reason": None, "cutoffs": cut(cutoffs), "history_cutoff": None,
-    } | (body or {})
-    return Event(p.name, p.cls, value, {}, [p.keys["control"]], p, "end", **over)
+    } | ({"epoch": p.body["epoch"] + 1, "recovery_key": {"key": used.id, "public_key": b64(used.public)}}
+         if final else {}) | (body or {})
+    return Event(p.name, p.cls, value, {}, signers or [used if final else p.keys["control"]], p, "end" + tag, **over)
 
 
 # --- records -----------------------------------------------------------------------------------
@@ -270,8 +277,9 @@ def grant(who: Event, to: Event, name: str = "grant", *, inside: dict[str, Any] 
     return make(who, "weave.grant", body, name, grant=parent, **over)
 
 
-def revoke(who: Event, target: dict[str, Any], at: str, name: str = "revocation", *, parent: Any = None, **over: Any) -> dict[str, Any]:
-    body = {"action": "revoke", "revoke": {"at": at, "grant": ref(target), "reason": None}}
+def revoke(who: Event, target: dict[str, Any], at: str, name: str = "revocation", *, parent: Any = None,
+           cause: str = "ended", **over: Any) -> dict[str, Any]:
+    body = {"action": "revoke", "revoke": {"at": at, "cause": cause, "grant": ref(target), "reason": None}}
     return make(who, "weave.grant", body, name, grant=parent, **over)
 
 

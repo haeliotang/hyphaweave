@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A deactivation with the recovery key in epoch 0.",
+  "exit_code": 1,
+  "id": "identity/final-deactivation-epoch-0",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -181,6 +181,12 @@ def grant_cases() -> None:
         lambda: on_record(revoke(bob(), plain(), PAST), [alice(), bob()], [alice(), bob(), plain()]))
     put("revocation-by-other-no-effect", "A forged revocation by another person revokes nothing.", good,
         lambda: act(plain(), bob(), revoke(bob(), plain(), PAST), anchors=[bob()]))
+    for name, text, change in (
+        ("revocation-cause-missing", "A revocation without cause.", lambda r: r["body"]["revoke"].pop("cause") and None),
+        ("revocation-cause-unknown", "A cause that the table does not have.", lambda r: r["body"]["revoke"].update(cause="lost")),
+    ):
+        put(name, text, X("invalid", "E_KIND_BODY_SCHEMA"),
+            lambda change=change: on_record(changed(stop(), change), [alice()], [alice(), plain()]))
     put("revocation-target-missing", "The revoked grant is not in the context.", X("unverifiable", "E_DEP_MISSING"),
         lambda: on_record(stop(), [alice()], [alice()]))
     put("revocation-two-signers", "A revocation with a cosigner.", X("invalid", "E_ENV_SIGNERS"), lambda: on_record(
@@ -253,8 +259,12 @@ def consent_cases() -> None:
         lambda: on_record(consent(bob(), inside={"valid_until": "2026-01-01T00:00:00.000Z"}), [bob()], [bob()]))
     put("revoked", "The consent was withdrawn.", X("unverifiable", "E_CONSENT_REVOKED"),
         lambda: use(yes(), yes(), withdraw(bob(), yes(), PAST)))
-    put("revoked-hidden-consent", "The consent is left out, its withdrawal is present: still withdrawn.",
-        X("unverifiable", "E_CONSENT_REVOKED"), lambda: use(yes(), withdraw(bob(), yes(), PAST)))
+    put("revoked-hidden-consent", "The consent is left out, its withdrawal is present: the withdrawal is not hidden.",
+        X("unverifiable", "E_CONSENT_UNDECIDED"), lambda: use(yes(), withdraw(bob(), yes(), PAST)))
+    put("revoked-by-other-hidden-consent", "The consent is left out and a stranger withdraws it: undecided, not withdrawn.",
+        X("unverifiable", "E_CONSENT_UNDECIDED"), lambda: use(yes(), withdraw(alice(), yes(), PAST)))
+    put("revoked-later-hidden-consent", "The withdrawal takes effect after evaluation_time.",
+        X("valid", notices=OPAQUE + " N_CONSENT_UNRESOLVED"), lambda: use(yes(), withdraw(bob(), yes(), FUTURE)))
     put("revocation-record", "The withdrawal itself.", X("valid"),
         lambda: on_record(withdraw(bob(), yes(), PAST), [bob()], [bob(), yes()]))
     put("revocation-two-signers", "A withdrawal with a cosigner: a missing log of the cosigner could undo it.",
@@ -836,6 +846,28 @@ def evidence_cases() -> None:
     given = lru_cache(maxsize=None)(lambda: grant(lead(), bot()))
     after = lru_cache(maxsize=None)(lambda: rotation(lead()))
     stop = lru_cache(maxsize=None)(lambda: revoke(after(), given(), PAST))
+    # The granter says that the agent was compromised (7.3).
+    wide = lru_cache(maxsize=None)(lambda: grant(alice(), bot(), "wide", inside={"depth": 1}))
+    part = lru_cache(maxsize=None)(lambda: grant(bot(), sub(), "part", parent=wide()))
+    theirs = lru_cache(maxsize=None)(lambda: revoke(bot(), part(), "2000-01-01T00:00:00.000Z", "theirs", parent=wide()))
+    lost = lambda cause="compromised": revoke(alice(), wide(), LATE, "lost", cause=cause)  # noqa: E731
+
+    def ending(*context: Any, inside: tuple[Any, ...] = ()) -> Input:
+        return box(pack([part(), note(sub(), grant=part()), *inside], alice(), stamps=[{}]),
+                   alice(), bot(), sub(), wide(), *context)
+
+    def over(more: str = "") -> X:
+        return X("unverifiable", {"note": "E_GRANT_REVOKED"}, notices="N_NO_HUMAN_SIGNATURE" + more)
+
+    put("agent-disowned", "The granter ended the agent's grant as compromised: a revocation without evidence, signed with the "
+        "agent's key and claiming the year 2000, does not end what the agent delegated before.",
+        X("valid", notices=ROBOT + " N_REVOCATION_IGNORED"), lambda: ending(lost(), theirs()))
+    put("agent-not-disowned", "The granter ended the agent's grant without that word: the agent's revocations keep their effect.",
+        over(), lambda: ending(lost("ended"), theirs()))
+    put("agent-disowned-by-nobody", "The word compromised in a revocation that does not count changes nothing.",
+        over(" N_REVOCATION_IGNORED"), lambda: ending(resigned(lost(), bytes(3373)), theirs()))
+    put("agent-revoked-before-compromise", "The agent's revocation has evidence from before the grant was ended: it counts.",
+        over(), lambda: ending(lost(), theirs(), inside=(theirs(),)))
     put("revocation-history-cutoff", "A history_cutoff ends the key of the revocation too. The grant has evidence from before it, "
         "the revocation has none and must be signed again.", X("valid", notices=ROBOT + " N_REVOCATION_IGNORED"), lambda: box(
             pack([note(bot(), grant=given())], alice(), carried=[evidence_of(

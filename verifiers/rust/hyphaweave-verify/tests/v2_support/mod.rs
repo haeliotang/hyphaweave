@@ -622,6 +622,16 @@ impl State {
         event.recovery = next;
         event.recovery_key = Some(slh(old));
         event.reason = Some(reason);
+        if reason == "key-compromise" {
+            // §5.4: the owner states a cutoff for every key; this one has no effect.
+            event.cutoffs = self
+                .event
+                .keys
+                .iter()
+                .filter(|entry| entry.purpose != "control")
+                .map(|entry| (entry.key.id.clone(), FUTURE, "retired"))
+                .collect();
+        }
         event.signers = event
             .keys
             .iter()
@@ -736,6 +746,7 @@ pub fn revoke(grant: &Rec, at: &str) -> Object {
             "revoke",
             obj([
                 ("at", at.into()),
+                ("cause", "ended".into()),
                 ("grant", grant.reference()),
                 ("reason", Value::Null),
             ]),

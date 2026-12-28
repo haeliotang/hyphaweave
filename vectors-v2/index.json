@@ -2826,6 +2826,122 @@
     "L_OFFLINE_CONTEXT"
    ],
    "context": "context",
+   "description": "A recovery from a key compromise that says nothing about the record key: later signatures of that key would stay valid.",
+   "exit_code": 1,
+   "id": "identity/compromise-without-cutoff",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "It declares a cutoff for the record key and forgets the manifest key.",
+   "exit_code": 1,
+   "id": "identity/compromise-cutoff-of-one-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A deactivation with the recovery key counts as a recovery.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-same-epoch",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "It declares a cutoff for each last key too.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-without-cutoff",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A recovery after a deactivation with the recovery key.",
+   "exit_code": 1,
+   "id": "identity/event-after-final-deactivation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A deactivation with the recovery key in epoch 0.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-epoch-0",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_EVENT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "It names another recovery key than the one that signs it.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-new-commitment",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUCCESSION",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
    "description": "A recovery after a deactivation.",
    "exit_code": 1,
    "id": "identity/event-after-deactivation",
@@ -2933,6 +3049,23 @@
    "description": "The stolen control key signs instead of the recovery key.",
    "exit_code": 1,
    "id": "identity/recovery-by-control-key",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_AUTH",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The control key signs a deactivation that names the recovery key.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-by-control-key",
    "input": "record.json",
    "policy": "policy.json",
    "target": "record",
@@ -3121,6 +3254,110 @@
    "policy": "policy.json",
    "target": "record",
    "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A recovery from before a deactivation undoes it: the control key alone cannot end an identity.",
+   "exit_code": 0,
+   "id": "identity/deactivation-undone",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "A deactivation signed with the recovery key; the cutoff of the last key is not reached.",
+   "exit_code": 0,
+   "id": "identity/final-deactivation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "That event itself.",
+   "exit_code": 0,
+   "id": "identity/final-deactivation-event",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUPERSEDED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "It supersedes the branch of a stolen control key.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-beats-rotation",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_FORK",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A recovery with the same recovery key does not undo it: two uses are a conflict.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-not-undone",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_IDENTITY_SUPERSEDED",
+    "L_IDENTITY_CONFLICT",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A pin on the deactivation decides that conflict.",
+   "exit_code": 1,
+   "id": "identity/final-deactivation-pinned",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
   },
   {
    "attacks": [
@@ -3833,6 +4070,24 @@
    "policy": "policy.json",
    "target": "record",
    "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "identity",
+   "codes": [
+    "E_KEY_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY"
+   ],
+   "context": "context",
+   "description": "A record signed with a key that a key-compromise recovery cut off.",
+   "exit_code": 1,
+   "id": "identity/compromise-cutoff-after-recovery",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
   },
   {
    "attacks": [],
@@ -4684,6 +4939,42 @@
    ],
    "category": "grant",
    "codes": [
+    "E_KIND_BODY_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A revocation without cause.",
+   "exit_code": 1,
+   "id": "grant/revocation-cause-missing",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
+    "E_KIND_BODY_SCHEMA",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "A cause that the table does not have.",
+   "exit_code": 1,
+   "id": "grant/revocation-cause-unknown",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "grant",
+   "codes": [
     "E_DEP_MISSING",
     "L_IDENTITY_FRESHNESS",
     "L_OFFLINE_CONTEXT"
@@ -5076,19 +5367,61 @@
    ],
    "category": "consent",
    "codes": [
-    "E_CONSENT_REVOKED",
+    "E_CONSENT_UNDECIDED",
     "L_IDENTITY_FRESHNESS",
     "L_LABELS_ARE_CLAIMS",
     "L_OFFLINE_CONTEXT"
    ],
    "context": "context",
-   "description": "The consent is left out, its withdrawal is present: still withdrawn.",
+   "description": "The consent is left out, its withdrawal is present: the withdrawal is not hidden.",
    "exit_code": 1,
    "id": "consent/revoked-hidden-consent",
    "input": "record.json",
    "policy": "policy.json",
    "target": "record",
    "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "E_CONSENT_UNDECIDED",
+    "L_IDENTITY_FRESHNESS",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT"
+   ],
+   "context": "context",
+   "description": "The consent is left out and a stranger withdraws it: undecided, not withdrawn.",
+   "exit_code": 1,
+   "id": "consent/revoked-by-other-hidden-consent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [
+    "revocation-bypass"
+   ],
+   "category": "consent",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_LABELS_ARE_CLAIMS",
+    "L_OFFLINE_CONTEXT",
+    "N_CONSENT_UNRESOLVED",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The withdrawal takes effect after evaluation_time.",
+   "exit_code": 0,
+   "id": "consent/revoked-later-hidden-consent",
+   "input": "record.json",
+   "policy": "policy.json",
+   "target": "record",
+   "verdict": "valid"
   },
   {
    "attacks": [
@@ -8299,6 +8632,87 @@
    "description": "The same log without a receipt is undecided.",
    "exit_code": 1,
    "id": "evidence/rotation-without-evidence",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_REVOCATION_IGNORED",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE",
+    "N_NO_HUMAN_SIGNATURE",
+    "N_REVOCATION_IGNORED"
+   ],
+   "context": "context",
+   "description": "The granter ended the agent's grant as compromised: a revocation without evidence, signed with the agent's key and claiming the year 2000, does not end what the agent delegated before.",
+   "exit_code": 0,
+   "id": "evidence/agent-disowned",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "The granter ended the agent's grant without that word: the agent's revocations keep their effect.",
+   "exit_code": 1,
+   "id": "evidence/agent-not-disowned",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_REVOCATION_IGNORED",
+    "L_TS_CLASSICAL",
+    "N_NO_HUMAN_SIGNATURE",
+    "N_REVOCATION_IGNORED"
+   ],
+   "context": "context",
+   "description": "The word compromised in a revocation that does not count changes nothing.",
+   "exit_code": 1,
+   "id": "evidence/agent-disowned-by-nobody",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_GRANT_REVOKED",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_NO_HUMAN_SIGNATURE"
+   ],
+   "context": "context",
+   "description": "The agent's revocation has evidence from before the grant was ended: it counts.",
+   "exit_code": 1,
+   "id": "evidence/agent-revoked-before-compromise",
    "input": "container",
    "policy": "policy.json",
    "target": "container",

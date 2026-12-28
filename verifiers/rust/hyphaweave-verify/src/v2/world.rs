@@ -119,6 +119,8 @@ struct Revocations {
     at: Option<Timestamp>,
     /// Whether one that satisfies the revoker rule does not count.
     ignored: bool,
+    /// The earliest `at` of those of a grant whose cause is `compromised`.
+    compromised: Option<Timestamp>,
 }
 
 /// The context and everything derived from it.
@@ -1051,10 +1053,26 @@ impl<'p> World<'p> {
                 }
             })
             .collect();
+        // An agent revokes under its own grant. If that was revoked as
+        // compromised, the agent's revocations need earlier evidence (§7.3).
+        let above = target
+            .filter(|_| what == Revoked::Grant && !candidates.is_empty())
+            .and_then(|target| target.actor.agent.as_ref())
+            .map(|agent| agent.grant.digest.clone());
+        let disowned = match above {
+            Some(above) => self.revocations_of(&above, Revoked::Grant)?.compromised,
+            None => None,
+        };
         let mut out = Revocations::default();
         for (group, error) in self.verdicts_of(&candidates)? {
-            match self.counting(group, error)? {
-                Some(at) => out.at = crate::v2::evidence::earlier_of(out.at, Some(at)),
+            match self.counting(group, error, disowned)? {
+                Some((at, compromised)) => {
+                    out.at = crate::v2::evidence::earlier_of(out.at, Some(at));
+                    if compromised {
+                        out.compromised =
+                            crate::v2::evidence::earlier_of(out.compromised, Some(at));
+                    }
+                }
                 None => out.ignored = true,
             }
         }
@@ -1062,8 +1080,15 @@ impl<'p> World<'p> {
         Ok(out)
     }
 
-    /// The instant of a revocation that counts (§7.3), or `None`.
-    fn counting(&mut self, group: usize, error: Option<Code>) -> Step<Option<Timestamp>> {
+    /// The instant of a revocation that counts (§7.3) and whether its cause is
+    /// `compromised`, or `None`. `disowned` is the instant from which the grant
+    /// under which an agent revokes is itself revoked as compromised.
+    fn counting(
+        &mut self,
+        group: usize,
+        error: Option<Code>,
+        disowned: Option<Timestamp>,
+    ) -> Step<Option<(Timestamp, bool)>> {
         if error.is_some_and(|code| !is_unverifiable(code)) {
             return Ok(None);
         }
@@ -1076,8 +1101,11 @@ impl<'p> World<'p> {
         let Some(envelope) = file.envelope() else {
             return Ok(None);
         };
-        let at = match &envelope.body {
-            Body::GrantRevocation { at, .. } | Body::ConsentRevocation { at, .. } => *at,
+        let terms = match &envelope.body {
+            Body::GrantRevocation {
+                at, compromised, ..
+            } => (*at, *compromised),
+            Body::ConsentRevocation { at, .. } => (*at, false),
             _ => return Ok(None),
         };
         // R4: exactly one signer.
@@ -1091,10 +1119,11 @@ impl<'p> World<'p> {
         let Ok(log) = self.check_path(signature, root.as_ref()) else {
             return Ok(None);
         };
-        let disowned = !self
+        let owned = self
             .policy
-            .pass(log.cutoffs_of(&signature.key).without_retired, file.at());
-        Ok((!disowned).then_some(at))
+            .pass(log.cutoffs_of(&signature.key).without_retired, file.at())
+            && self.policy.pass(disowned, file.at());
+        Ok(owned.then_some(terms))
     }
 
     /// R11.
@@ -1182,12 +1211,16 @@ impl<'p> World<'p> {
         else {
             return Ok(());
         };
-        if self.by_digest.contains_key(&consent.digest) {
+        let present = self.by_digest.contains_key(&consent.digest);
+        if present {
             self.dependency(consent, Expected::Consent)?;
         }
         let revoked = self.revocations_of(&consent.digest, Revoked::Consent)?;
         if self.policy.pass(revoked.at, bound) {
             Ok(())
+        } else if !present {
+            // §7.6: nobody can say whether the giver of the consent withdrew it.
+            Err(e::CONSENT_UNDECIDED.into())
         } else {
             Err(e::CONSENT_REVOKED.into())
         }

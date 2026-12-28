@@ -226,6 +226,12 @@ class Person:
             "recovery_key": {"key": used.id, "public_key": b64(used.public)},
             "keys": sorted((key_entry(k, p) for k, p in fresh), key=lambda e: e["key"]),
         }
+        if reason == "key-compromise" and not {"cutoffs", "history_cutoff"} & set(members):
+            # §5.4: the owner states a cutoff for every key; this one is without effect.
+            options["cutoffs"] = [
+                {"at": LATER, "key": entry["key"], "reason": "retired"}
+                for entry in prev["body"]["keys"] if entry["purpose"] != "control"
+            ]
         body = self.next_body("recovery", prev, **{**options, **members})
         return self.sign_event(body, [used, *(k for k, _ in fresh)])
 
@@ -306,7 +312,7 @@ def agent_actor(agent: Person, by: dict[str, Any], principal: Person) -> dict[st
 def revoke_grant(
     granter: Person, target: dict[str, Any], at: str = T3, id: str = "revoke-1", **changes: Any
 ) -> dict[str, Any]:
-    body = {"action": "revoke", "revoke": {"grant": reference(target), "at": at, "reason": None}}
+    body = {"action": "revoke", "revoke": {"grant": reference(target), "at": at, "cause": "ended", "reason": None}}
     return signed(granter, "weave.grant", id=id, body=body, **changes)
 
 

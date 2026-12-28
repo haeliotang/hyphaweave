@@ -374,9 +374,10 @@ def _body_grant(body: dict[str, Any]) -> None:
     _closed(body, ("action", body["action"]))
     if body["action"] == "revoke":
         revoke = body["revoke"]
-        _closed(revoke, ("grant", "at", "reason"))
+        _closed(revoke, ("grant", "at", "cause", "reason"))
         check_reference(revoke["grant"])
         _need(is_ts(revoke["at"]))
+        _one_of(revoke["cause"], ("ended", "compromised"))
         _text_or_null(revoke["reason"], 1024)
         return
     grant = body["grant"]
@@ -465,7 +466,8 @@ def _check_event(record: dict[str, Any]) -> None:
         _need(record["origin"]["instance"] == actor["identity"] and actor["type"] == body["class"])
         committed = [body["recovery"]] + ([recovery_key["key"]] if recovery_key is not None else [])
         _need(all(suites.suite_name(key) == SLH_DSA and key not in named for key in committed))
-        _distinct(committed)
+        if body["type"] != "deactivation":  # its recovery key ends the log (§5.4)
+            _distinct(committed)
         control = [entry for entry in keys if entry["purpose"] == "control"]
         _need(all(entry["valid_until"] is None for entry in control))
         _need(not any(entry["key"] in named for entry in body["cutoffs"]))
@@ -487,8 +489,10 @@ def _check_event_row(body: dict[str, Any], controls: int, key_suites: set[str]) 
         _need(controls == 1 and len(key_suites) == 1)
     if kind == "deactivation":
         _need(not body["keys"])
+        if body["recovery_key"] is not None:
+            _need(body["epoch"] >= 1 and body["recovery_key"]["key"] == body["recovery"])
     if kind != "recovery":
-        _need(body["recovery_key"] is None and body["reason"] is None)
+        _need(body["reason"] is None and (body["recovery_key"] is None or kind == "deactivation"))
         _need(body["history_cutoff"] is None)
         return
     _need(body["epoch"] >= 1 and controls == 1 and len(key_suites) == 1)

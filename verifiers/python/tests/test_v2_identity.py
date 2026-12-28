@@ -173,7 +173,7 @@ def test_good_events_of_every_type(bench):
 def _succession_cases():
     p = m.person("alice")
     first = p.inception
-    rotation, recovery = p.rotation("s1"), p.recovery("s1")
+    rotation, recovery = p.rotation("s1"), p.recovery("s1", reason="planned")
     second = p.rotation("s2", rotation)
     old_record = next(e for e in first["body"]["keys"] if e["purpose"] == "record")
     late = m.key("alice/record/late")
@@ -228,6 +228,19 @@ def test_class_and_deactivation_end_the_log(bench):
     ending = _deactivation(alice)
     after = alice.recovery("k", ending)
     assert bench.error(after, p, [*log, ending]) == "E_IDENTITY_SUCCESSION"
+
+
+def test_a_recovery_from_a_compromise_states_a_cutoff_for_each_key(bench):
+    alice = m.person("alice")
+    p, log = m.policy(alice), [alice.inception]
+    both = alice.recovery("kc")["body"]["cutoffs"]
+    assert len(both) == 2  # record and manifest key; the control key is never listed
+    assert bench.error(alice.recovery("kc"), p, log) is None
+    assert bench.error(alice.recovery("kc", history_cutoff=m.T1), p, log) is None
+    assert bench.error(alice.recovery("kc", reason="planned"), p, log) is None
+    for missing in ([], both[:1], both[1:]):
+        event = alice.recovery("kc", cutoffs=missing)
+        assert bench.error(event, p, log) == "E_IDENTITY_SUCCESSION"
 
 
 def test_slh_dsa_keys_only_after_algorithm_failure(bench):

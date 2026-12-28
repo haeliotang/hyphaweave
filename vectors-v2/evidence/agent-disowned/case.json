@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The granter ended the agent's grant as compromised: a revocation without evidence, signed with the agent's key and claiming the year 2000, does not end what the agent delegated before.",
+  "exit_code": 0,
+  "id": "evidence/agent-disowned",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

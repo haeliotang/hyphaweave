@@ -1307,9 +1307,11 @@ fn consent_and_its_withdrawal() {
         "invalid",
         Some("E_CONSENT_REVOKER"),
     );
-    // Without the consent its withdrawal still works.
-    let out = policy.record(&rec, &[&ann.rec, &bob.rec, &gone]);
-    assert_eq!(out.only(), ("unverifiable", Some("E_CONSENT_REVOKED")));
+    // Without the consent nobody can say who gave it: undecided, whoever signs.
+    for withdrawal in [&gone, &foreign] {
+        let out = policy.record(&rec, &[&ann.rec, &bob.rec, withdrawal]);
+        assert_eq!(out.only(), ("unverifiable", Some("E_CONSENT_UNDECIDED")));
+    }
     let out = policy.record(&rec, &[&ann.rec, &bob.rec]);
     assert_eq!(out.only(), ("valid", None));
     assert!(notices(out.entry(0)).contains(&"N_CONSENT_UNRESOLVED"));

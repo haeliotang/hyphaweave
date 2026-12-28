@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery from a key compromise that says nothing about the record key: later signatures of that key would stay valid.",
+  "exit_code": 1,
+  "id": "identity/compromise-without-cutoff",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

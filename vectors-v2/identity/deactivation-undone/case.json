@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery from before a deactivation undoes it: the control key alone cannot end an identity.",
+  "exit_code": 0,
+  "id": "identity/deactivation-undone",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

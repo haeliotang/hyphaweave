@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "The withdrawal takes effect after evaluation_time.",
+  "exit_code": 0,
+  "id": "consent/revoked-later-hidden-consent",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

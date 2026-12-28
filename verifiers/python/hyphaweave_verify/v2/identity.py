@@ -74,6 +74,17 @@ def _limitable(body: dict[str, Any]) -> list[str]:
     return [entry["key"] for entry in body["keys"] if entry["purpose"] != "control"]
 
 
+def _is_recovering(body: dict[str, Any]) -> bool:
+    """Whether the committed recovery key authorises the event (§5.4)."""
+    return body["recovery_key"] is not None
+
+
+def _ends_every_key(body: dict[str, Any], before: dict[str, Any]) -> bool:
+    """Whether ``cutoffs`` has an entry for each record and manifest key of ``p``."""
+    declared = {entry["key"] for entry in body["cutoffs"]}
+    return all(key in declared for key in _limitable(before))
+
+
 def _succession_holds(
     body: dict[str, Any], before: dict[str, Any], occurs: Counter, limitable: Counter
 ) -> bool:
@@ -91,6 +102,11 @@ def _succession_holds(
         return (
             body["epoch"] == before["epoch"] + 1
             and body["recovery_key"]["key"] == before["recovery"]
+            and (
+                body["reason"] != "key-compromise"
+                or body["history_cutoff"] is not None
+                or _ends_every_key(body, before)
+            )
             and not occurs[body["recovery"]]
             and not any(occurs[entry["key"]] for entry in body["keys"])
             and (
@@ -99,11 +115,13 @@ def _succession_holds(
                 or control_suite == SLH_DSA
             )
         )
-    if body["epoch"] != before["epoch"] or body["recovery"] != before["recovery"]:
+    if (
+        body["epoch"] != before["epoch"] + _is_recovering(body)
+        or body["recovery"] != before["recovery"]
+    ):
         return False
     if body["type"] == "deactivation":
-        declared = {entry["key"] for entry in body["cutoffs"]}
-        return all(key in declared for key in _limitable(before))
+        return _ends_every_key(body, before)
     return all(
         suites.suite_name(entry["key"]) == control_suite
         and (
@@ -120,7 +138,7 @@ def _set_signers(event: Event, before: dict[str, Any] | None) -> None:
     if body["type"] == "inception":
         event.public_keys = keys
         return
-    if body["type"] == "recovery":
+    if _is_recovering(body):
         authorising = body["recovery_key"]
     else:
         authorising = _control(before)
@@ -232,11 +250,11 @@ def _find_path(
     while True:
         last = path[-1]
         if look_for_recovery:
-            # A: reachable from the last event through rotations and deactivations.
+            # A: reachable from the last event through events of the control key.
             recoveries, pending = [], [last]
             while pending:
                 for child in successors(pending.pop()):
-                    if events[child].body["type"] == "recovery":
+                    if _is_recovering(events[child].body):
                         recoveries.append(child)
                     else:
                         pending.append(child)
@@ -284,7 +302,7 @@ def _settled_count(forest: Forest, path: list[str], leading: set[str]) -> int:
     for position, digest in enumerate(path):
         if digest in leading:
             settled = max(settled, position + 1)
-        if forest.events[digest].body["type"] == "recovery":
+        if _is_recovering(forest.events[digest].body):
             settled = max(settled, position)
     return settled
 

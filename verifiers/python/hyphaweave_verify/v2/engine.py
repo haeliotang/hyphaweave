@@ -101,6 +101,8 @@ class Revocations:
 
     at: str | None
     ignored: bool
+    #: The earliest instant of those of a grant that say its grantee was compromised.
+    compromised: str | None = None
 
 
 def _same_subject(reference: dict[str, Any], record: dict[str, Any]) -> bool:
@@ -397,7 +399,12 @@ class Engine:
             for other in self._grant_revocations.get(digest, ())
             if _revokes(self.content(other), grant)
         ]
-        return (yield from self._effective(revocations, lambda body: body["revoke"]["at"]))
+        disowned = None
+        if revocations and grant["actor"]["type"] == "agent":
+            # §7.3: the grant under which the agent revokes was itself revoked as compromised.
+            above = yield ("grant_revocations", grant["actor"]["grant"]["digest"])
+            disowned = above.compromised
+        return (yield from self._effective(revocations, lambda body: body["revoke"], disowned))
 
     def _task_consent_revocations(self, digest: str) -> Steps:
         consent = self.content(digest)
@@ -408,11 +415,11 @@ class Engine:
             or consent.get("actor", {}).get("identity")
             == self.content(other)["actor"]["identity"]
         ]
-        return (yield from self._effective(revocations, lambda body: body["at"]))
+        return (yield from self._effective(revocations, lambda body: body))
 
-    def _effective(self, digests: list[str], instant) -> Steps:
+    def _effective(self, digests: list[str], part, disowned: str | None = None) -> Steps:
         """Which revocations count (§7.3); the revoker rule was tested before."""
-        times, ignored = [], False
+        times, compromised, ignored = [], [], False
         for digest in digests:
             record = self.copy(digest)
             outcome = yield ("record", record)
@@ -423,11 +430,15 @@ class Engine:
                 and self.policy.passes(
                     state.log.hard_cutoffs.get(state.signer["key"]), self._time(record)
                 )
+                and self.policy.passes(disowned, self._time(record))
             ):
-                times.append(instant(record.value["body"]))
+                terms = part(record.value["body"])
+                times.append(terms["at"])
+                if terms.get("cause") == "compromised":
+                    compromised.append(terms["at"])
             else:
                 ignored = True
-        return Revocations(min(times) if times else None, ignored)
+        return Revocations(min(times, default=None), ignored, min(compromised, default=None))
 
     # -- dependencies and authorisation -----------------------------------
 
@@ -623,7 +634,10 @@ class Engine:
         revocations = yield ("consent_revocations", consent["digest"])
         if revocations.ignored:
             notices.add("N_REVOCATION_IGNORED")
-        return None if self.policy.passes(revocations.at, time) else "E_CONSENT_REVOKED"
+        if self.policy.passes(revocations.at, time):
+            return None
+        # §7.6: without the consent nobody can say whether its giver withdrew it.
+        return "E_CONSENT_UNDECIDED" if error is not None else "E_CONSENT_REVOKED"
 
     def _add_notices(
         self, record: RecordFile, states: list[SignatureState], notices: set[str]

@@ -408,7 +408,8 @@ def check_grant_body(body: dict[str, Any]) -> bool:
     if closed(body, "action revoke") and body["action"] == "revoke":
         v = body["revoke"]
         return (
-            closed(v, "grant at reason")
+            closed(v, "grant at cause reason")
+            and v["cause"] in ("ended", "compromised")
             and is_ref(v["grant"])
             and is_ts(v["at"])
             and text_or_null(v["reason"], 1024)
@@ -521,7 +522,7 @@ def check_event(r: dict[str, Any]) -> str | None:
         r["origin"]["instance"] == r["actor"]["identity"]
         and r["actor"]["type"] == b["class"]
         and all(suite(k) == SLH and k not in keys for k in reserve)
-        and len(set(reserve)) == len(reserve)
+        and (b["type"] == "deactivation" or len(set(reserve)) == len(reserve))
         and all(k["valid_until"] is None for k in control)
         and not {c["key"] for c in b["cutoffs"]} & set(keys)
     )
@@ -545,7 +546,11 @@ def check_event(r: dict[str, Any]) -> str | None:
         if b["reason"] == "planned":
             good = good and b["history_cutoff"] is None
     else:
-        good = good and b["recovery_key"] is None and b["reason"] is None and b["history_cutoff"] is None
+        good = good and b["reason"] is None and b["history_cutoff"] is None
+        if kind == "deactivation" and b["recovery_key"]:
+            good = good and b["epoch"] >= 1 and b["recovery_key"]["key"] == b["recovery"]
+        else:
+            good = good and b["recovery_key"] is None
     return None if good else "E_IDENTITY_EVENT"
 
 
@@ -765,10 +770,14 @@ class Model:
                 good = good and not ({b["recovery"]} | set(new)) & occurs
                 if {suite(k) for k in new} == {SLH} and b["reason"] != "algorithm-failure":
                     good = good and suite(authority[0]) == SLH
+                if b["reason"] == "key-compromise" and b["history_cutoff"] is None:
+                    online = {k for k in old if old[k]["purpose"] != "control"}
+                    good = good and not online - {c["key"] for c in b["cutoffs"]}
                 publics[rk["key"]] = rk["public_key"]
                 need = {rk["key"]} | set(new)
             else:
-                good = good and b["epoch"] == p["epoch"] and b["recovery"] == p["recovery"]
+                good = good and b["recovery"] == p["recovery"]
+                good = good and b["epoch"] - p["epoch"] == (1 if b["recovery_key"] else 0)
                 if b["type"] == "rotation":
                     good = good and bool(authority) and all(suite(k) == suite(authority[0]) for k in new)
                     good = good and all(old[k] == new[k] if k in old else k not in occurs for k in new)
@@ -776,7 +785,10 @@ class Model:
                 else:
                     last = {k for k in old if old[k]["purpose"] != "control"}
                     good = good and last <= {c["key"] for c in b["cutoffs"]}
-                    need = set(authority)
+                    if b["recovery_key"]:
+                        authority = []
+                        publics[p["recovery"]] = b["recovery_key"]["public_key"]
+                    need = set(authority) or {p["recovery"]}
                 publics.update({k: old[k]["public_key"] for k in authority})
             if not good:
                 return "E_IDENTITY_SUCCESSION", nothing
@@ -832,7 +844,7 @@ class Model:
 
         def children(names: set[str], recovery: bool) -> list[str]:
             return [
-                n for n, b in tree.items() if b["prev"] in names and (b["type"] == "recovery") == recovery
+                n for n, b in tree.items() if b["prev"] in names and (b["recovery_key"] is not None) == recovery
             ]
 
         path, conflict, fork = [root], False, False
@@ -866,7 +878,7 @@ class Model:
             return out | {"error": "E_IDENTITY_FORK"}
         settled = {root} | toward
         for name in path:
-            if tree[name]["type"] == "recovery":
+            if tree[name]["recovery_key"]:
                 settled |= set(self.back(tree, name)) - {name}
         for name in path:
             if name in settled:
@@ -875,7 +887,7 @@ class Model:
             before = tree[b["prev"]]
             by = (
                 b["recovery_key"]["key"]
-                if b["type"] == "recovery"
+                if b["recovery_key"]
                 else next(k["key"] for k in before["keys"] if k["purpose"] == "control")
             )
             if self.suite_test(suite(by), self.lookup(name).bound):
@@ -1057,7 +1069,16 @@ class Model:
         if sig["s"][0] or sig["s"][1]:
             return True
         cutoff = self.key_cutoff(sig["log"], sig["entry"]["key"], skip_retired=True)
-        return self.past(cutoff, item.bound)
+        if self.past(cutoff, item.bound):
+            return True
+        if item.kind == "weave.grant" and item.value["actor"]["type"] == "agent":
+            under = self.lookup(item.value["actor"]["grant"]["digest"])
+            for other in self.grant_revocations(under) if under else ():
+                terms = other.value["body"]["revoke"]
+                if terms["cause"] == "compromised" and self.past(terms["at"], item.bound):
+                    if not self.disowned_or_unproved(other):
+                        return True
+        return False
 
     def grant_revocations(self, grant: Item) -> list[Item]:
         out = []
@@ -1238,7 +1259,7 @@ class Model:
             for revocation in self.consent_revocations(consent["digest"]):
                 if self.past(revocation.value["body"]["at"], item.bound):
                     if not self.disowned_or_unproved(revocation):
-                        return "E_CONSENT_REVOKED"
+                        return "E_CONSENT_UNDECIDED" if code else "E_CONSENT_REVOKED"
         return None
 
     @staticmethod
@@ -1288,7 +1309,7 @@ class Model:
             b = r["body"]
             if b["type"] == "inception":
                 authority = []
-            elif b["type"] == "recovery":
+            elif b["recovery_key"]:
                 authority = [b["recovery_key"]["key"]]
             else:
                 before = self.content(b["prev"], r["actor"]["identity"])

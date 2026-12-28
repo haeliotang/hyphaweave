@@ -167,7 +167,7 @@ fn check_succession(
             if !succeeds(event, parent, ancestors) {
                 return Err(e::IDENTITY_SUCCESSION);
             }
-            if kind == EventType::Recovery {
+            if event.is_recovering() {
                 required.extend(event.recovery_key.iter().map(|(key, _)| key.as_str()));
             } else {
                 required.extend(parent.control().map(|entry| entry.key.as_str()));
@@ -199,11 +199,21 @@ fn succeeds(event: &Event, parent: &Event, ancestors: &HashMap<&str, Occurrence>
         && event.class == parent.class
         && parent.kind != EventType::Deactivation
         && event.cutoffs.iter().all(|cutoff| online(&cutoff.key));
-    let same_epoch = event.epoch == parent.epoch && event.recovery == parent.recovery;
+    let same_recovery = event.recovery == parent.recovery;
+    let same_epoch = event.epoch == parent.epoch;
+    let next_epoch = parent.epoch.checked_add(1) == Some(event.epoch);
+    let ends_every_key = || {
+        parent
+            .keys
+            .iter()
+            .filter(|entry| entry.purpose != KeyPurpose::Control)
+            .all(|entry| event.cutoffs.iter().any(|cutoff| cutoff.key == entry.key))
+    };
     let by_type = match event.kind {
         EventType::Inception => false,
         EventType::Rotation => {
             same_epoch
+                && same_recovery
                 && event.keys.iter().all(|entry| {
                     Some(entry.suite) == parent_suite
                         && match parent.key(&entry.key) {
@@ -215,21 +225,24 @@ fn succeeds(event: &Event, parent: &Event, ancestors: &HashMap<&str, Occurrence>
         EventType::Recovery => {
             let revealed = event.recovery_key.as_ref().map(|(key, _)| key.as_str());
             let fallback = event.keys.iter().any(|entry| entry.suite == Suite::SlhDsa);
-            parent.epoch.checked_add(1) == Some(event.epoch)
+            next_epoch
                 && revealed == Some(parent.recovery.as_str())
                 && !occurs(&event.recovery)
                 && event.keys.iter().all(|entry| !occurs(&entry.key))
                 && (!fallback
                     || event.reason == Some(RecoveryReason::AlgorithmFailure)
                     || parent_suite == Some(Suite::SlhDsa))
+                && (event.reason != Some(RecoveryReason::KeyCompromise)
+                    || event.history_cutoff.is_some()
+                    || ends_every_key())
         }
         EventType::Deactivation => {
-            same_epoch
-                && parent
-                    .keys
-                    .iter()
-                    .filter(|entry| entry.purpose != KeyPurpose::Control)
-                    .all(|entry| event.cutoffs.iter().any(|cutoff| cutoff.key == entry.key))
+            let epoch_ok = if event.is_recovering() {
+                next_epoch
+            } else {
+                same_epoch
+            };
+            epoch_ok && same_recovery && ends_every_key()
         }
     };
     common && by_type
@@ -393,11 +406,7 @@ fn find_path(
     root: usize,
     leads: &HashSet<usize>,
 ) -> Option<Path> {
-    let is_recovery = |index: usize| {
-        source
-            .event(index)
-            .is_some_and(|event| event.kind == EventType::Recovery)
-    };
+    let is_recovery = |index: usize| source.event(index).is_some_and(Event::is_recovering);
     let successors = |index: usize, recovery: bool| {
         source
             .children(index)
@@ -451,11 +460,9 @@ fn find_path(
 /// §5.7: every event of the path that is not settled passes the two suite tests
 /// for its authorising signature.
 fn authorised(source: &dyn Events, path: &[usize], pin: Option<usize>, policy: &Policy) -> bool {
-    let last_recovery = path.iter().rposition(|index| {
-        source
-            .event(*index)
-            .is_some_and(|event| event.kind == EventType::Recovery)
-    });
+    let last_recovery = path
+        .iter()
+        .rposition(|index| source.event(*index).is_some_and(Event::is_recovering));
     // Events before the last recovery and up to the pin are settled.
     let pinned = pin.and_then(|pin| path.iter().position(|index| *index == pin));
     let settled = |position: usize| {
@@ -477,7 +484,8 @@ pub fn authorising_suite(source: &dyn Events, index: usize) -> Option<Suite> {
     let event = source.event(index)?;
     match event.kind {
         EventType::Inception => None,
-        EventType::Recovery => Some(Suite::SlhDsa),
+        _ if event.is_recovering() => Some(Suite::SlhDsa),
+        EventType::Recovery => None,
         EventType::Rotation | EventType::Deactivation => source
             .parent(index)
             .and_then(|parent| source.event(parent))

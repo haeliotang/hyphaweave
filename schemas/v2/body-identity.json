@@ -426,14 +426,25 @@
           "keys": {
             "maxItems": 0
           },
-          "recovery_key": {
-            "type": "null"
-          },
           "reason": {
             "type": "null"
           },
           "history_cutoff": {
             "type": "null"
+          }
+        },
+        "if": {
+          "properties": {
+            "recovery_key": {
+              "type": "object"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "epoch": {
+              "minimum": 1
+            }
           }
         }
       }

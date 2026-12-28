@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A record signed with a key that a key-compromise recovery cut off.",
+  "exit_code": 1,
+  "id": "identity/compromise-cutoff-after-recovery",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

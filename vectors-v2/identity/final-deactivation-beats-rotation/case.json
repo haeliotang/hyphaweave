@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "It supersedes the branch of a stolen control key.",
+  "exit_code": 1,
+  "id": "identity/final-deactivation-beats-rotation",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "It declares a cutoff for the record key and forgets the manifest key.",
+  "exit_code": 1,
+  "id": "identity/compromise-cutoff-of-one-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

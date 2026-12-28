@@ -518,7 +518,25 @@ def identity_cases() -> None:
                lambda: recovery(a(), "planned", suite=SLH).record)
     succession("deactivation-without-cutoff", "A deactivation without a cutoff for a last key.",
                lambda: deactivation(a(), {}).record)
+    succession("compromise-without-cutoff", "A recovery from a key compromise that says nothing about the record key: "
+               "later signatures of that key would stay valid.", lambda: recovery(a(), tag="-n", cutoffs={}).record)
+    full = lru_cache(maxsize=None)(lambda: inception("ann", purposes="control manifest record", tag="-b"))
+    succession("compromise-cutoff-of-one-key", "It declares a cutoff for the record key and forgets the manifest key.",
+               lambda: recovery(full(), cutoffs={full().keys["record"]: ("compromised", PAST)}).record, full)
     ended = lru_cache(maxsize=None)(lambda: deactivation(a(), {a().keys["record"]: ("retired", FUTURE)}))
+    closed = lru_cache(maxsize=None)(lambda: deactivation(a(), {a().keys["record"]: ("retired", FUTURE)}, final=True))
+    succession("final-deactivation-same-epoch", "A deactivation with the recovery key counts as a recovery.",
+               lambda: deactivation(rescue(), {rescue().keys["record"]: ("retired", FUTURE)}, final=True,
+                                    body={"epoch": 1}).record, a, rescue)
+    succession("final-deactivation-without-cutoff", "It declares a cutoff for each last key too.",
+               lambda: deactivation(a(), {}, final=True).record)
+    succession("event-after-final-deactivation", "A recovery after a deactivation with the recovery key.", lambda: recovery(
+        closed(), keys={"control": key("ann/z")}).record, closed)
+    shape("final-deactivation-epoch-0", "A deactivation with the recovery key in epoch 0.", "E_IDENTITY_EVENT",
+          lambda: deactivation(a(), {a().keys["record"]: ("retired", FUTURE)}, final=True, body={"epoch": 0}).record, a)
+    shape("final-deactivation-new-commitment", "It names another recovery key than the one that signs it.", "E_IDENTITY_EVENT",
+          lambda: deactivation(a(), {a().keys["record"]: ("retired", FUTURE)}, final=True,
+                               body={"recovery": key("ann/recovery-1", SLH).id}).record, a)
     succession("event-after-deactivation", "A recovery after a deactivation.", lambda: recovery(
         ended(), keys={"control": key("ann/z")}).record, ended)
     succession("class-changes", "The class changes from human to organization.", lambda: rotation(
@@ -536,6 +554,9 @@ def identity_cases() -> None:
         a(), signers=[a().keys["control"], a().keys["record"], new()]).record)
     auth("recovery-by-control-key", "The stolen control key signs instead of the recovery key.", lambda: recovery(
         a(), signers=[a().keys["control"], key("ann/control-r1"), key("ann/record-r1")]).record)
+    auth("final-deactivation-by-control-key", "The control key signs a deactivation that names the recovery key.",
+         lambda: deactivation(a(), {a().keys["record"]: ("retired", FUTURE)}, final=True,
+                              signers=[a().keys["control"]]).record)
     auth("event-signature-bad", "The control signature of a rotation does not verify.", lambda: changed(
         one().record, lambda r: r["sigs"][[s["key"] for s in r["sigs"]].index(a().keys["control"].id)].update(
             value=b64(bytes(3373)))), "E_SIG_MLDSA")
@@ -587,6 +608,17 @@ def identity_cases() -> None:
         X("unverifiable", fork, logs={"ann": fork}), lambda: on(note(one()), one, thief))
     put("fork-deactivation", "A deactivation and a rotation of one state compete like two rotations.",
         X("unverifiable", fork, logs={"ann": fork}), lambda: on(note(one()), one, ended))
+    put("deactivation-undone", "A recovery from before a deactivation undoes it: the control key alone cannot end an identity.",
+        X("valid", notices=OPAQUE, logs={"ann": "1/1"}), lambda: on(note(rescue()), ended, rescue))
+    put("final-deactivation", "A deactivation signed with the recovery key; the cutoff of the last key is not reached.",
+        X("valid", notices=OPAQUE + " N_KEY_RETIRED", logs={"ann": "1/1"}), lambda: on(note(a()), closed))
+    put("final-deactivation-event", "That event itself.", X("valid", logs={"ann": "1/1"}), lambda: on(closed().record, a))
+    put("final-deactivation-beats-rotation", "It supersedes the branch of a stolen control key.",
+        X("invalid", "E_IDENTITY_SUPERSEDED", logs={"ann": "1/1"}), lambda: on(note(thief()), thief, closed))
+    put("final-deactivation-not-undone", "A recovery with the same recovery key does not undo it: two uses are a conflict.",
+        X("unverifiable", fork, logs={"ann": fork}), lambda: on(note(rescue()), closed, rescue))
+    put("final-deactivation-pinned", "A pin on the deactivation decides that conflict.",
+        X("invalid", "E_IDENTITY_SUPERSEDED", logs={"ann": "1/1"}), lambda: on(note(rescue()), closed, rescue, pin=closed))
     put("fork-pinned", "The operator pins the owner's branch.",
         X("valid", notices=OPAQUE, limits="L_IDENTITY_CONFLICT", logs={"ann": "1/0"}), lambda: on(note(one()), one, thief, pin=one))
     put("fork-pinned-thief-record", "A record of the branch that the pin excludes.", X("invalid", "E_IDENTITY_SUPERSEDED"),
@@ -685,6 +717,9 @@ def identity_cases() -> None:
         lambda: on(note(a()), rotation(stopped("retired", FUTURE), "record", cutoffs={a().keys["record"]: ("compromised", PAST)})))
     put("cutoff-undone-by-recovery", "A cutoff on a superseded branch has no effect (section 5.5).",
         X("valid", notices=OPAQUE + " N_KEY_RETIRED"), lambda: on(note(a()), stopped("compromised"), rescue))
+    put("compromise-cutoff-after-recovery", "A record signed with a key that a key-compromise recovery cut off.",
+        X("unverifiable", "E_KEY_CUTOFF"), lambda: on(note(a()), recovery(
+            a(), tag="-c", cutoffs={a().keys["record"]: ("compromised", PAST)})))
     put("history-cutoff-compromise", "key-compromise with a history_cutoff ends all earlier keys.",
         X("unverifiable", "E_KEY_CUTOFF"), lambda: on(note(a()), recovery(a(), tag="-h", history=PAST)))
     put("deactivated", "After a deactivation the last keys need evidence before their cutoffs.",

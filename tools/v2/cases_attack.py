@@ -338,7 +338,7 @@ def authority_cases() -> None:
         lambda: act(odd(), anchors=[bot()]))
 
     def broken_revocation() -> dict[str, Any]:
-        body = {"action": "revoke", "revoke": {"at": PAST, "grant": ref(plain_grant(), id="other"), "reason": None}}
+        body = {"action": "revoke", "revoke": {"at": PAST, "cause": "ended", "grant": ref(plain_grant(), id="other"), "reason": None}}
         return make(alice(), "weave.grant", body, "revocation")
 
     put("revocation-invalid-ignored", "A revocation by the granter that is itself invalid (its reference has another id).",
@@ -429,7 +429,7 @@ def identity_cases() -> None:
     event("class-not-actor-type", "The inception of a human by an actor of type organization.", wrong,
           lambda: inception("bob", actor={"identity": bob().who, "type": "organization"}))
     event("recovery-keeps-key", "A recovery keeps the old record key.", order, lambda: recovery(
-        bob(), keys={"control": key("bob/control-r1"), "record": bob().keys["record"]}))
+        bob(), "planned", keys={"control": key("bob/control-r1"), "record": bob().keys["record"]}))
     event("recovery-skips-epoch", "A recovery skips an epoch.", order, lambda: recovery(bob(), body={"epoch": 2}))
 
     def committed_to_control() -> Event:

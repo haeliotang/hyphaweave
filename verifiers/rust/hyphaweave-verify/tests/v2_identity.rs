@@ -462,7 +462,7 @@ fn succession_rules_of_a_recovery() {
     let ann = recoverable(1);
     let policy = Policy::new(&[&ann]);
     let check = |edit: &dyn Fn(&mut Event), code: &str| {
-        let mut event = ann.recovery(1, 5, "key-compromise", unused_recovery(5));
+        let mut event = ann.recovery(1, 5, "planned", unused_recovery(5));
         edit(&mut event);
         expect(&policy, &event.build().rec, &[&ann], INV, Some(code));
     };
@@ -482,6 +482,11 @@ fn succession_rules_of_a_recovery() {
             event.keys[1].key = ann.key("record");
             event.signers[1] = ann.key("record");
         },
+        "E_IDENTITY_SUCCESSION",
+    );
+    // §5.4: a recovery from a compromise states a cutoff for every online key.
+    check(
+        &|event| event.reason = Some("key-compromise"),
         "E_IDENTITY_SUCCESSION",
     );
     check(&|event| event.reason = None, "E_IDENTITY_EVENT");
