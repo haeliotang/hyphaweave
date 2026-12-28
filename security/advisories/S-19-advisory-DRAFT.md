@@ -6,13 +6,13 @@
 | | |
 |---|---|
 | Identifier | S-19 (advisory number: to be assigned at publication) |
-| Status | text and rating decided by the founder on 2026-12-28; **not published**; to be published with release 1.1.0, together with S-01 and S-20 |
-| Affected | `weave-record/1` version 1.0, section 9.5 (order of revocations); both verifiers, every release up to 1.0.2 |
-| Not affected | the draft `weave-record/2` |
+| Status | **not published**; to be published with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
+| Affected | `weave-record/1` version 1.0, section 9.5 (order of revocations); both verifiers, releases 1.0.0 to 1.0.2 |
+| Not affected | `weave-record/2` |
 | Kind | design of the format: both verifiers follow the specification |
 | Severity | high (our rating; no CVSS score was calculated). Graver than S-01: it needs no preparation and no timestamp |
 | Found | 2026-12-27 by reading, demonstrated 2026-12-28, in an internal audit made by AI agents. No known use; when this was written, no project had a key with a `key-compromise` revocation |
-| Mitigation | release 1.1.0, whose default is version 1.1 of the specification text |
+| Mitigation | stop using `weave-record/1` and its verifiers. The format is retired; its successor `weave-record/2` comes with release 2.0.0 |
 
 ## Summary
 
@@ -45,7 +45,7 @@ second reviewer; it is not a general remedy.
 
 ## Demonstration
 
-`tools/security_demos.py` builds the cases from the public test keys. With release 1.0.2 of both verifiers, the
+`tools/security_demos.py` (in commit `9c5e2d8`) builds the cases from the public test keys. With release 1.0.2 of both verifiers, the
 keyset holding a `key-compromise` revocation of `human-2` signed by `org-1`, effective 2026-11-04, and the
 container signed with `human-2`:
 
@@ -60,23 +60,33 @@ and a retirement of `human-2` signed with `human-2`, claiming 2026-11-02, is **`
 
 ## What to do
 
-- Verify with release 1.1.0. Who must keep version 1.0 (`--spec-version 1.0`) should add
-  `--strict-revocations`.
-- Under version 1.0 without that option, do not rely on verdicts for records of a key that someone has tried to revoke: look at
-  every `weave.key.revoked` record of the context yourself, the keyset's included.
+- **Do not rely on a `valid` verdict about a version 1 file, and write no new ones.** There will be no fixed version 1 release.
+- If you must judge an old record of a key that someone has tried to revoke, look at every `weave.key.revoked` record of the context
+  yourself, the keyset's included.
 
-## What version 1.1 changes
+## Why there is no fix in version 1
 
-Under version 1.1 every key revocation is judged with no other revocation in force, and all that pass
-their own checks take effect. The time a revocation claims then decides nothing, and no revocation disables
-another: in the cases above the owner's revocation and the attacker's both count, and the records of the stolen
-key are `E_KEY_COMPROMISED`. The price: whoever holds a key that may revoke, a stolen one included, can revoke
-other keys and make honest records fail; that was possible before with a backdated revocation. More signatures
-fail than under version 1.0. With `--spec-version 1.0` the option `--strict-revocations` applies this rule
-alone, and the report names it in the member `strict_options`.
+A stricter text (version 1.1, never released) refused these cases. The price was that whoever holds a key that may revoke, a stolen one included, can revoke other keys and make honest records fail. The format had no users outside the project, so its owner
+retired it on 2026-12-29 instead. Version 1.1 and its verifiers are in the history at commit `9c5e2d8`.
 
-The draft `weave-record/2` has no claimed times in its identity log. A review found one place where it still
-depends on a claim, the time in a grant revocation; draft 0.2 gives the granter an answer (its Appendix B, point 11).
+## How version 2 answers it
+
+Only an identity itself limits its keys, in a log that is ordered by hashes and not by claimed times. Two events that compete
+are a fork, which is never valid until the owner recovers with a separate key that is kept offline (sections 5.4 to 5.6).
+For grants, the granter can end a stolen agent key and undo what it revoked (section 7.3).
+
+| Attack on version 2 | Test case in `vectors-v2/` | Verdict |
+|---|---|---|
+| a stolen control key races the owner | `identity/fork` | `unverifiable` |
+| the owner answers with a recovery | `identity/recovery-beats-rotation` | `valid` for the owner |
+| a record on the thief's branch after the recovery | `identity/thief-record-after-recovery` | `invalid` |
+| the stolen key signs the recovery | `identity/recovery-by-control-key` | `invalid` |
+| a revocation by a thief of the granter's key, after the compromise is declared | `grant/revocation-by-compromised-key` | `valid` for the grant |
+| a stolen agent key ends what the agent delegated | `evidence/agent-disowned` | `valid` for the delegated grant |
+
+The two verifiers agree on these cases. A review by AI looked for the same family of flaws in version 2 and found no way to have
+a forged signature accepted once the owner has answered a compromise as the text asks. Until that answer reaches a verifier, a stolen key
+works. This is not a proof and not an independent audit.
 
 ## Limits of this advisory
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://inceptless.com/hyphaweave/schemas/v2/policy.json",
   "title": "weave-policy/1 local policy",
-  "description": "The only trust input of a weave-record/2 verifier. It is supplied by the operator, never by the input under verification. Draft 0.1, provisional, not frozen. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "description": "The only trust input of a weave-record/2 verifier. It is supplied by the operator, never by the input under verification. Version 2.0. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [

@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hyphaweave-verify-python"
-version = "1.1.0"
-description = "Reference verifier for the weave-record/1 exchange format (version 1.0)"
+version = "2.0.0"
+description = "Offline verifier for the weave-record/2 exchange format"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Inceptless", email = "support@inceptless.com" }]
-keywords = ["weave-record", "canonical-json", "ed25519", "verifier"]
+keywords = ["weave-record", "canonical-json", "post-quantum", "verifier"]
 classifiers = [
-  "Development Status :: 5 - Production/Stable",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",

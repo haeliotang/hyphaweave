@@ -6,13 +6,13 @@
 | | |
 |---|---|
 | Identifier | S-20 (advisory number: to be assigned at publication) |
-| Status | draft; the rating and the rule follow decision 2026-12-29 #1, which the founder has not reviewed yet; **not published**; to be published with release 1.1.0, together with S-01 and S-19 |
-| Affected | `weave-record/1` version 1.0, sections 5.1, 5.3 and 9.2 (material and class of rotated keys); both verifiers, every release up to 1.0.2 |
-| Not affected | the draft `weave-record/2` |
+| Status | **not published**; to be published with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
+| Affected | `weave-record/1` version 1.0, sections 5.1, 5.3 and 9.2 (material and class of rotated keys); both verifiers, releases 1.0.0 to 1.0.2 |
+| Not affected | `weave-record/2` |
 | Kind | design of the format: both verifiers follow the specification |
 | Severity | high (our rating; no CVSS score was calculated) |
 | Found | 2026-12-28 by the second review round, made by AI agents, and run again by the author of the audit. No known use |
-| Mitigation | release 1.1.0, whose default is version 1.1 of the specification text |
+| Mitigation | stop using `weave-record/1` and its verifiers. The format is retired; its successor `weave-record/2` comes with release 2.0.0 |
 
 ## Summary
 
@@ -37,7 +37,7 @@ a reader who relies on the verdict and on `actor.type` is.
 
 ## Demonstration
 
-`tools/security_demos.py` builds the cases from the public test keys. With version 1.0 of the text, which is what
+`tools/security_demos.py` (in commit `9c5e2d8`) builds the cases from the public test keys. With version 1.0 of the text, which is what
 release 1.0.2 applies, both verifiers, and a supplied keyset:
 
 | Container | Version 1.0 | Version 1.1 |
@@ -46,20 +46,35 @@ release 1.0.2 applies, both verifiers, and a supplied keyset:
 | A key declared as `agent` rotates to an undeclared key; that key signs the same erasure as `human` | **`valid`, exit code 0** | `unverifiable`, `E_KEY_UNKNOWN` |
 
 The vectors are `key-lifecycle/s20-rotation-between-undeclared-keys-acts-as-human` and
-`key-lifecycle/s20-agent-rotates-to-key-acting-as-human`, with their `-v1-1` twins.
+`key-lifecycle/s20-agent-rotates-to-key-acting-as-human` in `archive/v1/vectors/`. Version 1.1 was never released.
 
 ## What to do
 
-- Verify with release 1.1.0. Its default is version 1.1.
-- Publish a `weave.key.declared` record for every key that signs, the new key of a rotation included. Without it,
-  records signed with a rotated key are `unverifiable` under version 1.1, also honest ones.
-- With a release up to 1.0.2, or with `--spec-version 1.0`: treat `N_KEY_TOFU` in a report made with a keyset as a
-  reason not to rely on `actor.type`, and look at every rotation record yourself.
+- **Do not rely on a `valid` verdict about a version 1 file, and write no new ones.** There will be no fixed version 1 release.
+- In an old report made with a keyset, take the notice `N_KEY_TOFU` as a reason not to rely on `actor.type`.
 
-## What version 1.1 changes
+## Why there is no fix in version 1
 
-The material that a rotation record lists verifies one signature only: that of the new key on this rotation
-record. For every other signature a key without a declaration is an undeclared key (`E_KEY_UNKNOWN`).
+A stricter text (version 1.1, never released) refused these cases. The price was that honest records signed with a rotated but undeclared key failed. The format had no users outside the project, so its owner
+retired it on 2026-12-29 instead. Version 1.1 and its verifiers are in the history at commit `9c5e2d8`.
+
+## How version 2 answers it
+
+Trust starts only from the operator's policy file or from a grant of an identity that is trusted there, never from a record that
+brings its own keys. The first event of an identity fixes its class, no later event can change it, and `actor.type` must equal it
+(sections 5 and 6).
+
+| Attack on version 2 | Test case in `vectors-v2/` | Verdict |
+|---|---|---|
+| an identity that nobody anchored signs | `identity/record-untrusted` | `unverifiable` |
+| the anchor names a rotation instead of the first event | `identity/anchor-names-rotation` | `unverifiable` |
+| a rotation changes the class to another one | `identity/class-changes` | `invalid` |
+| a record claims another class than its signer has | `signature/class-mismatch` | `invalid` |
+| an unanchored granter introduces an agent | `grant/grant-untrusted` | `unverifiable` |
+
+The two verifiers agree on these cases. A review by AI looked for the same family of flaws in version 2 and found no way to have
+a forged signature accepted once the owner has answered a compromise as the text asks. Until that answer reaches a verifier, a stolen key
+works. This is not a proof and not an independent audit.
 
 ## Limits of this advisory
 

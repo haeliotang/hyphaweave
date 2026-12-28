@@ -4,7 +4,7 @@
 # Threat model
 
 Scope: this repository, that is the format, the two offline verifiers, the vectors and the CI. The detailed
-attack table for version 2 is specification §13.2; it is not repeated here.
+attack table is specification §13.2; it is not repeated here.
 
 ## Assets
 
@@ -34,9 +34,8 @@ the records, so a future quantum computer can sign for them.
 
 ## Trust boundaries
 
-1. **Policy file and how it was obtained.** The root of all trust in version 2.
-2. **Input files.** Fully untrusted. Version 2: size and JSON weight are limited before parsing, work before signature
-   checks. Version 1 has size limits only, and its Rust verifier reads a zip completely before any limit applies.
+1. **Policy file and how it was obtained.** The root of all trust.
+2. **Input files.** Fully untrusted. Size and JSON weight are limited before parsing, work before signature checks.
 3. **Timestamp authorities.** External, trusted for time only, by certificate fingerprint. Mostly classical.
 4. **Libraries.** `cryptography` (with its own OpenSSL), pycryptodome, RustCrypto crates, `curve25519-dalek`.
    Trusted to be correct; checked with public known-answer tests, not audited here.

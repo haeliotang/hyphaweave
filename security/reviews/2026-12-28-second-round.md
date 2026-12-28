@@ -6,6 +6,9 @@
 **This was a review by AI agents. It is not an independent security audit.** The agents belong to the same family of
 models as the author of the code, so a misunderstanding they share would not show.
 
+**Later (2026-12-29):** version 1 was retired and draft 0.2 of version 2 was adopted. What is listed below about version 1 is history; "version 1.1" was
+never released.
+
 Three agents each took a part that the first round had listed as not examined, wrote their own inputs, and ran both
 verifiers on a copy of commit `707ba61`. They could not change the repository. The author of the work ran the
 findings again before changing anything.

@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# Key and identity lifecycle (`weave-record/2` draft)
+# Key and identity lifecycle
 
 Rules are in specification §5 and §6. This repository verifies the results; it does not create, store or
 destroy real keys. Rows marked *writer* are obligations that no verifier can check.
@@ -56,4 +56,4 @@ state pins its digest; a log that does not contain the pinned event is refused.
 
 Read on 2026-12-26 at `5846c1e`, not changed: it writes only version 1 with Ed25519, has no rotation, and its
 key file cannot hold a composite or SLH-DSA key. Its key derivation library does not wipe its main memory
-(finding W-05). It needs its own work before anyone can produce version 2 records with real keys.
+(finding W-05). It needs its own work before anyone can produce version 2 records with real keys, and it should stop writing version 1.

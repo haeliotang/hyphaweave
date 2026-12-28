@@ -5,8 +5,8 @@
 //!
 //! The deepest legal inputs and the limit-plus-one inputs of `MAX_JSON_DEPTH`
 //! and `MAX_LICENCE_NESTING`, and the hostile inputs of the H1 reviews (JSON
-//! nested 1,023 levels, a licence with 400,000 parenthesis pairs), are verified
-//! through the public API on a thread whose stack is 128 KiB. A stack overflow
+//! nested 1,023 levels, a licence with 400,000 parenthesis pairs), are read
+//! by the public functions on a thread whose stack is 128 KiB. A stack overflow
 //! aborts the whole test process, so this test fails loudly if any parser,
 //! writer, `Clone` or `Drop` recursed with the input depth: 400,000 levels at
 //! even 8 bytes a level need about 3 MiB.
@@ -14,43 +14,9 @@
 //! The legal depths are covered with arrays and with objects, because object
 //! levels cost more stack than array levels wherever nesting costs stack.
 //!
-//! Why 128 KiB (debug build, which is what `cargo test` runs):
-//!
-//! - Nesting adds nothing. The JSON parser and writer and `Value`'s `Clone` and
-//!   `Drop` keep open containers on the heap, so on aarch64-apple-darwin the
-//!   peak stack of `verify_record` is 42.3 KiB for the depth-limit-32 record
-//!   with one nested object and with 30 (it was 67.0 KiB with 30 before they
-//!   stopped recursing). The licence parser recurses at most
-//!   `MAX_LICENCE_NESTING` (16) levels and is not on the deepest path: 0, 8
-//!   and 16 levels peak at the same 30.9 KiB.
-//! - The fixed cost dominates, and it is larger on x86_64. Ed25519 verification
-//!   goes through curve25519-dalek's AVX2 backend there, whose debug frames
-//!   are large (`FieldElement2625x4::square_and_negate_D` alone is 28.3 KiB).
-//!   The deepest direct-call chain from `verify_record` in the debug objects
-//!   for x86_64-unknown-linux-gnu is 65.9 KiB, through `is_prime_order` and
-//!   `ExtendedPoint::double`; the same analysis gives 41.0 KiB on aarch64,
-//!   where 42.3 KiB was measured. That chain alone is larger than the former
-//!   64 KiB, which explains the overflow on the ubuntu-latest CI runner.
-//! - glibc carves the thread descriptor (about 2.3 KiB) and the static TLS
-//!   block (about 2 to 3 KiB with its surplus) out of the requested size, and
-//!   the thread entry and this file's closure add about 2 KiB.
-//!
-//! So about 66 + 2 + 5 = 73 KiB is needed on x86_64 Linux; 128 KiB leaves
-//! more than 50 KiB for frame-size drift across toolchains and dependency
-//! versions, and is still far too small for any recursion over 400,000 levels.
-//!
-//! That 128 KiB is dominated by signature verification, so it would not notice
-//! a parser, writer, `Clone` or `Drop` that recursed only up to
-//! `MAX_JSON_DEPTH` again (the recursive parser alone took 58 KiB for 32
-//! object levels on aarch64). The JSON layer is therefore also checked on its
-//! own on a `TIGHT_STACK` thread, at the legal depth through the parser and at
-//! 100,000 levels through the writer, `Clone` and `Drop` (a `Value` can be
-//! built deeper than the parser accepts). In the x86_64-unknown-linux-gnu
-//! debug objects the deepest direct-call chains are 6.8 KiB from
-//! `json::parse_object`, 13.9 KiB from `canonical_object_bytes` (most of it
-//! the stable sort's on-stack scratch), 4.7 KiB from `Value::clone` and 2.7
-//! KiB from `Value::drop`, whatever the depth; with the glibc and thread-entry
-//! overhead above that is about 21 KiB, inside 32 KiB.
+//! The JSON layer is also checked on its own on a `TIGHT_STACK` thread, at the
+//! legal depth through the parser and at 100,000 levels through the writer,
+//! `Clone` and `Drop` (a `Value` can be built deeper than the parser accepts).
 
 use std::fs;
 use std::path::PathBuf;
@@ -58,33 +24,24 @@ use std::path::PathBuf;
 use hyphaweave_verify::error_codes::e;
 use hyphaweave_verify::json::{canonical_object_bytes, canonical_value_bytes, parse_object};
 use hyphaweave_verify::limits::MAX_JSON_DEPTH;
-use hyphaweave_verify::report::Verdict;
 use hyphaweave_verify::value::{Object, Value};
-use hyphaweave_verify::{verify_record, VerifyOptions};
+use hyphaweave_verify::{labels::is_valid_licence_expression, v2::record};
 
 const SMALL_STACK: usize = 128 * 1024;
 const TIGHT_STACK: usize = 32 * 1024;
 
 fn vector(relative: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../vectors")
+        .join("../../../archive/v1/vectors")
         .join(relative);
     fs::read(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
-/// Runs `verify_record` on a `SMALL_STACK` thread and returns `(verdict, errors)`.
-fn on_small_stack(bytes: Vec<u8>) -> (Verdict, Vec<&'static str>) {
+/// Parses a record on a `SMALL_STACK` thread and returns the failing code.
+fn on_small_stack(bytes: Vec<u8>) -> Option<&'static str> {
     std::thread::Builder::new()
         .stack_size(SMALL_STACK)
-        .spawn(move || {
-            let report = verify_record(&bytes, &VerifyOptions::new()).expect("no usage error");
-            let errors = report
-                .records
-                .first()
-                .map(|record| record.errors.clone())
-                .unwrap_or_default();
-            (report.verdict, errors)
-        })
+        .spawn(move || record::parse(&bytes).content.err())
         .expect("spawn small-stack thread")
         .join()
         .expect("the verifier must not crash on a small stack")
@@ -129,43 +86,29 @@ fn depth_vector_with_objects(containers: usize) -> Vec<u8> {
 
 #[test]
 fn json_depth_limit_and_plus_one_on_a_small_stack() {
-    let (verdict, errors) = on_small_stack(vector("jcs/depth-limit-32/record.json"));
-    assert!(
-        !errors.contains(&e::JSON_SIZE),
-        "depth 32 is legal: {verdict:?} {errors:?}"
-    );
-    let (verdict, errors) = on_small_stack(vector("jcs/depth-limit-plus-one/record.json"));
-    assert_eq!((verdict, errors), (Verdict::Invalid, vec![e::JSON_SIZE]));
+    let code = on_small_stack(vector("jcs/depth-limit-32/record.json"));
+    assert_ne!(code, Some(e::JSON_SIZE), "depth 32 is legal");
+    let code = on_small_stack(vector("jcs/depth-limit-plus-one/record.json"));
+    assert_eq!(code, Some(e::JSON_SIZE));
 }
 
 #[test]
 fn hostile_json_nesting_on_a_small_stack() {
     for depth in [33usize, 1_023, 400_000] {
-        let (verdict, errors) = on_small_stack(nested_json(depth));
-        assert_eq!(
-            (verdict, errors),
-            (Verdict::Invalid, vec![e::JSON_SIZE]),
-            "depth {depth}"
-        );
+        let code = on_small_stack(nested_json(depth));
+        assert_eq!(code, Some(e::JSON_SIZE), "depth {depth}");
     }
 }
 
 #[test]
 fn object_nesting_limit_and_hostile_input_on_a_small_stack() {
-    let (verdict, errors) = on_small_stack(depth_vector_with_objects(30));
-    assert!(
-        !errors.contains(&e::JSON_SIZE),
-        "objects to depth 32 are legal: {verdict:?} {errors:?}"
-    );
-    let (verdict, errors) = on_small_stack(depth_vector_with_objects(31));
-    assert_eq!((verdict, errors), (Verdict::Invalid, vec![e::JSON_SIZE]));
+    let code = on_small_stack(depth_vector_with_objects(30));
+    assert_ne!(code, Some(e::JSON_SIZE), "objects to depth 32 are legal");
+    let code = on_small_stack(depth_vector_with_objects(31));
+    assert_eq!(code, Some(e::JSON_SIZE));
     for depth in [33usize, 1_023, 400_000] {
-        let (verdict, errors) = on_small_stack(nested_json_objects(depth));
-        assert_eq!(
-            (verdict, errors),
-            (Verdict::Invalid, vec![e::JSON_SIZE]),
-            "depth {depth}"
-        );
+        let code = on_small_stack(nested_json_objects(depth));
+        assert_eq!(code, Some(e::JSON_SIZE), "depth {depth}");
     }
 }
 
@@ -264,20 +207,14 @@ fn writer_clone_and_drop_at_100_000_levels_on_a_tight_stack() {
 
 #[test]
 fn licence_nesting_limit_and_hostile_input_on_a_small_stack() {
-    let (verdict, errors) = on_small_stack(vector("labels/licence-nesting-limit-16/record.json"));
-    assert!(
-        !errors.contains(&e::ENV_LICENCE),
-        "16 levels are legal: {verdict:?} {errors:?}"
-    );
-    let (verdict, errors) = on_small_stack(vector("labels/licence-nesting-plus-one/record.json"));
-    assert_eq!((verdict, errors), (Verdict::Invalid, vec![e::ENV_LICENCE]));
-    // The H1 review's 400,000 parenthesis pairs (about 800 KB, under 1 MiB).
-    let record = vector("labels/licence-valid/record.json");
-    let text = String::from_utf8(record).expect("UTF-8 vector");
-    let deep = format!("{}MIT{}", "(".repeat(400_000), ")".repeat(400_000));
-    let start = text.find("\"licence\":\"").expect("licence member") + "\"licence\":\"".len();
-    let end = start + text[start..].find('"').expect("licence end");
-    let hostile = format!("{}{}{}", &text[..start], deep, &text[end..]);
-    let (verdict, errors) = on_small_stack(hostile.into_bytes());
-    assert_eq!((verdict, errors), (Verdict::Invalid, vec![e::ENV_LICENCE]));
+    for (depth, valid) in [(16usize, true), (17, false), (400_000, false)] {
+        let text = format!("{}MIT{}", "(".repeat(depth), ")".repeat(depth));
+        let found = std::thread::Builder::new()
+            .stack_size(SMALL_STACK)
+            .spawn(move || is_valid_licence_expression(&text))
+            .expect("spawn small-stack thread")
+            .join()
+            .expect("the licence parser must not crash on a small stack");
+        assert_eq!(found, valid, "depth {depth}");
+    }
 }

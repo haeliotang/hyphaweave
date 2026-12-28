@@ -5,7 +5,41 @@
 
 All notable changes to this repository are recorded here, newest first.
 
-## v1.1.0: version 1.1 of the `weave-record/1` text (S-01, S-19, S-20 closed by default), fixes from the second review, draft of version 2 — 2026-12-29
+Links and paths in the sections about version 1 point to where files were at that time; most are now in `archive/v1/`.
+
+## v2.0.0: `weave-record/2` is the only format; version 1 is retired (NOT YET RELEASED)
+
+Decision 2026-12-29 #4. This takes the place of 1.1.0, which was never released.
+
+**Breaking.** Both verifiers accept only `weave-record/2` and refuse version 1 files. There is no conversion: a version 1 container
+can be sealed in a version 2 record, or its content signed again. The verifiers of releases 1.0.0 to 1.0.2 accept forgeries
+([S-01](security/advisories/S-01-advisory-DRAFT.md), [S-19](security/advisories/S-19-advisory-DRAFT.md),
+[S-20](security/advisories/S-20-advisory-DRAFT.md)); do not use them.
+
+This ends the promise of version 1.0 that a verifier never abandons an old version.
+
+### Added
+
+- Version 2.0 of the format: `spec/weave-record-2.md`, `spec/error-codes-2.md`, `schemas/v2/` and 637 test cases. It has signatures of ML-DSA-65 with
+  Ed25519, identities with rotation and hash-based recovery, SHA-384, a local trust policy, and timestamps that cover signatures.
+- `archive/v1/inherited.json`: what the version 1 cases say about the rules that version 2 takes over (445 entries), run by the tests of both
+  verifiers.
+- A byte-flip gate over all valid version 2 cases, and 106 more single-check removals for the code that both versions shared.
+
+### Changed
+
+- Command line: `record` and `container` with the required `--policy` and the optional `--context`; `--help` and `--version`.
+- Text, schemas, test cases and documents of version 1 are in `archive/v1/`; its frozen set is unchanged.
+
+### Removed
+
+- The version 1 code of both verifiers and its tools; commit `9c5e2d8` is the last one that has them. With them went the commands and options
+  `vectors`, `--keys`, `--tsa-trust`, `--previous`, `--spec-version`, `--strict-revocations`, `--no-compromise-rescue`, `--json` and
+  `--test-hooks`.
+
+The design, the code and the reviews were made by AI agents. There was no independent audit.
+
+## v1.1.0: version 1.1 of the `weave-record/1` text (S-01, S-19, S-20 closed by default), fixes from the second review, draft of version 2 — 2026-12-29 — NEVER RELEASED, replaced by 2.0.0
 
 Decisions 2026-12-28 #17 and 2026-12-29 #1 to #3 (and 2026-12-28 #7 for what was prepared as 1.0.3, which was never
 released; this release takes its place). A release of both reference verifiers and of **version 1.1 of the

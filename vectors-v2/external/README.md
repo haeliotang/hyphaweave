@@ -13,6 +13,8 @@ network at check time.
 | `acvp/` | `usnistgov/ACVP-Server`, `gen-val/json-files/*/internalProjection.json` | commit `3adf0837732eab0f801b387692b2db2166687208` | NIST-Software |
 | `rfc10073/` | RFC 10073, Appendix E | RFC Editor copy | IETF Trust Legal Provisions |
 
+The data for Ed25519 (RFC 8032, Wycheproof) and canonical JSON is described in [its own page](README-ed25519-jcs.md).
+
 - `SOURCE.json`: URL, commit, license, extraction rule and the SHA-256 of the complete upstream file.
 - `SHA256SUMS`: SHA-256 of every stored file.
 - `EXPECTED_COUNTS.json`: the pinned numbers of accepted and refused tests of each run.

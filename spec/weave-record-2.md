@@ -3,11 +3,13 @@
 
 # weave-record/2 — exchange format with post-quantum signatures and recoverable identities
 
-> **Status: draft 0.2, PROVISIONAL, not frozen.** Nothing in this document is covered by the
-> acceptance evidence of `weave-record/1`. Do not use it for data that must stay verifiable.
+> **Status: version 2.0, adopted by the project owner on 2026-12-29.** It is the only version that the
+> verifiers of this repository accept. It is frozen by release 2.0.0; until that release a correction can
+> still change it. It was reviewed by AI only: there was no independent cryptographic review or audit.
+> Nothing in it is covered by the acceptance evidence of `weave-record/1`, which is retired.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and RFC 8174. "v1" is
-`spec/weave-record-1.md`; "v1 §n" is a normative reference to that section. Codes are defined in
+`archive/v1/spec/weave-record-1.md`, the retired version 1; "v1 §n" is a normative reference to that section. Codes are defined in
 `spec/error-codes-2.md`, shapes in `schemas/v2/`. If a schema and this text differ, this text wins.
 
 ## 1. Scope and relation to v1
@@ -20,9 +22,11 @@ key lifecycle, trust input, timestamps and the report. ADR 0001 states the fixed
 
 ### 1.2 Selecting the version
 
-Version 2 verification is selected by the operator, never by the input. A command with `--policy`
-runs this document and refuses every other `format` value; a command without `--policy` runs v1
-unchanged. A verifier never tries one version after the other.
+A verifier of this document refuses every other `format` value. The operator supplies the policy; a
+command without `--policy` is a usage error, whatever the input is, and no version is guessed from the
+input. `weave-record/1` is retired: its files get no verdict other than `invalid` (`E_ENV_FORMAT`,
+`E_MANIFEST_FORMAT`). An implementation that also verifies version 1 MUST do so by a separate command and
+MUST NOT try one version after the other.
 
 ### 1.3 Incorporated from v1 without change
 
@@ -1150,7 +1154,8 @@ bytes give `digest` (`E_SEAL_MISMATCH`). Otherwise, which includes every seal th
 compare the digest with the v1 container.
 
 **Limits.** A seal does not run or replace v1 verification and does not improve a v1 verdict. The v1
-container must be verified separately with a v1 command. A seal says nothing about the time before it:
+container must be verified separately with a v1 verifier; `archive/v1/README.md` says where one is and
+which known defects it has. A seal says nothing about the time before it:
 a v1 signature that was already forged stays forged, and a v1 receipt still does not cover v1
 signatures. Together with a good receipt it proves that all bytes, signatures included, existed before
 the bound; a reader who trusts that Ed25519 and the v1 keys were sound at that instant can conclude
@@ -1171,13 +1176,13 @@ directory whose name ends in `.json` is read, in any order; other files, and sub
 their names are, are ignored. Such a file MUST be a regular file, not a symbolic link to one, and pass
 R1–R4; otherwise it is a usage error. Several files with one record digest are allowed (§4.8).
 
-A command line that has the argument `--policy` before any argument `--` is a version 2 command. Its first argument is
-`record` or `container`. Then come, in any order, exactly one target, `--policy` and its value, and
+The first argument is `record` or `container`. Then come, in any order, exactly one target, `--policy` and its value, and
 optionally `--context` and its value, each option at most once. An option and its value are two arguments;
 the form `--policy=<file>` does not exist. No other argument may start with `-`, neither the target nor a
-value; such a path is written `./-name`. Everything else is a usage error: `--help`, `--version`, `--`, every
-option of v1, and `--context` without `--policy`. A run that did not verify thus never ends with exit code 0
-because of a target or an option that looks like a request for help.
+value; such a path is written `./-name`. Everything else is a usage error: `--`, every option of v1, and a command
+without `--policy`. The only exceptions are the command lines that consist of the single argument `--help` or
+`--version`: they print a text and end with exit code 0. A run with a target thus never ends with exit code 0
+without a verdict because of an argument that looks like a request for help.
 
 ### 11.2 Limits
 
@@ -1501,7 +1506,10 @@ Computed from the constructions above with non-secret dummy inputs.
 - evidence digest for `manifest.json` with the two octets `{}` and no signatures:
   `sha384:c1d3b4b630e7fcf040ddc4b91525a804f22907dbdde70a07a7701fdc1cb6504edf7e29656fe55004e14be04f47ffa0e8`
 
-## Appendix B. Points that need a decision before freezing
+## Appendix B. Decisions and open points
+
+The project owner adopted this version on 2026-12-29 with points 1 to 13 as they are written here. Point 14 is
+open, and so are the tests that points 4, 5 and 7 say were not made.
 
 1. SLH-DSA as the ordinary suite of a fallback epoch (§5.5) extends the use named in ADR 0001 D3.
 2. Signatures of retired keys count unless the owner declares a cutoff (§5.8). A deactivation must
@@ -1521,21 +1529,21 @@ Computed from the constructions above with non-secret dummy inputs.
    format names the responsible party.
 9. Only the identity that gave a consent can withdraw it (§7.6). If that identity is lost or deactivated,
    the format has no withdrawal; the exporter must then act outside it.
-10. **Decided in draft 0.2, for confirmation.** A recovery with the reason `key-compromise` could leave
+10. A recovery with the reason `key-compromise` could leave
     `history_cutoff` null and `cutoffs` empty; a record signed afterwards with the compromised key was then `valid`
     with the notice `N_KEY_RETIRED`. Now such a recovery must state a cutoff for every record and manifest key
     of `prev`, or a `history_cutoff` (§5.4, §5.5). It does not stop an owner from writing a date without
     effect. Point 2 stays open for keys removed by ordinary rotations.
-11. **Decided in draft 0.2, for confirmation.** A thief of an agent's key could end what the agent had
+11. A thief of an agent's key could end what the agent had
     delegated, claiming any time, and the granter had no answer. Now a grant revocation has the member `cause`,
     and `compromised` ends the effect of the agent's revocations that have no earlier evidence (§7.1, §7.3).
     `revoke.at` stays a claim of the party that may end the grant anyway. Revocations signed with a suite past
     its cutoff still count; the answer to a broken suite is a `history_cutoff` (§5.5).
-12. **Decided in draft 0.2, for confirmation.** Any anchored `human` or `organization` could withdraw a
+12. Any anchored `human` or `organization` could withdraw a
     consent whose record is not in the context. Such a record is still unverifiable, because the withdrawal
     may be genuine, but with the code `E_CONSENT_UNDECIDED` (§7.6). An alternative is to ignore the withdrawal
     with a notice; it would let an exporter hide a genuine one by leaving the consent out.
-13. **Decided in draft 0.2, for confirmation.** A deactivation could be undone by a recovery that forks from
+13. A deactivation could be undone by a recovery that forks from
     before it, and nothing asked for the destruction of the recovery key. Now there is a final deactivation,
     signed with the recovery key (§5.5). With a copy of that key a conflict can still be made; only a pin or the
     destruction of the key prevents it.
@@ -1547,4 +1555,4 @@ Computed from the constructions above with non-secret dummy inputs.
     proposal yet.
 
 Points 10 to 13 were found by a review by AI on 2026-12-28 and are implemented in both verifiers with test
-cases. Adopting them is a decision of the project owner, like every other point of this list.
+cases.

@@ -3,9 +3,9 @@
 
 # Code registry for weave-record/2
 
-> **Status: draft 0.1, PROVISIONAL, not frozen.** Section and step numbers refer to
-> `spec/weave-record-2.md`. This registry is separate from `spec/error-codes.md`, which stays the
-> closed registry of `weave-record/1`. Some names occur in both; only the meaning given here applies
+> **Status: version 2.0, adopted on 2026-12-29.** Section and step numbers refer to
+> `spec/weave-record-2.md`. This registry is separate from `archive/v1/spec/error-codes.md`, the
+> closed registry of the retired `weave-record/1`. Some names occur in both; only the meaning given here applies
 > to version 2.
 
 The registry is closed. A verifier MUST NOT report a code, notice or limitation that is not listed,

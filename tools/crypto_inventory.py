@@ -295,14 +295,16 @@ _V2_SUITES = {
     name: tuple(dict.fromkeys((*_V2.get(name, ()), *_V2_TIME.get(name, ()))))
     for name in (*_V2, *(key for key in _V2_TIME if key not in _V2))
 }
-_V1_TIME = {
-    "SHA-256": ("v1-verification", "timestamp"), "SHA-384": ("timestamp",),
+_SHARED_TIME = {
+    "SHA-256": ("timestamp",), "SHA-384": ("timestamp",),
     "SHA-512": ("timestamp",), RSA: ("timestamp-authority-verification",),
     "ECDSA-P256": ("timestamp-authority-verification",),
     "ECDSA-P384": ("timestamp-authority-verification",),
 }
-_V1 = {"SHA-256": ("v1-verification",), "Ed25519": ("v1-verification",)}
-_ED = {**_V1, "SHA-512": ("ed25519-internal",)}
+#: The modules that version 2 took over from version 1: Ed25519 is one half of the
+#: composite, and SHA-256 makes the digest of a version 1 predecessor (§10).
+_SHARED = {"SHA-256": ("v1-predecessor",)}
+_ED = {**_SHARED, "Ed25519": ("composite-component",), "SHA-512": ("ed25519-internal",)}
 _FILES = {"SHA-256": ("file-manifest",)}
 
 PURPOSE_RULES: tuple[tuple[str, dict[str, tuple[str, ...]]], ...] = (
@@ -320,19 +322,18 @@ PURPOSE_RULES: tuple[tuple[str, dict[str, tuple[str, ...]]], ...] = (
     ("tools/crypto_inventory.py", _FILES),
     ("tools/check_secrets.py", _FILES),
     ("tools/check_frozen.py", _FILES),
-    # -- weave-record/1 -------------------------------------------------------
-    ("verifiers/python/hyphaweave_verify/timestamps.py", _V1_TIME),
+    # -- modules shared by the version 2 code ----------------------------------
+    ("verifiers/python/hyphaweave_verify/timestamps.py", _SHARED_TIME),
     ("verifiers/python/hyphaweave_verify/ed25519.py", _ED),
-    ("verifiers/python/hyphaweave_verify/*", _V1),
-    ("verifiers/rust/hyphaweave-verify/src/timestamp.rs", _V1_TIME),
+    ("verifiers/python/hyphaweave_verify/*", _SHARED),
+    ("verifiers/rust/hyphaweave-verify/src/timestamp.rs", _SHARED_TIME),
     ("verifiers/rust/hyphaweave-verify/src/ed25519.rs", _ED),
-    ("verifiers/rust/hyphaweave-verify/src/*", _V1),
+    ("verifiers/rust/hyphaweave-verify/src/*", _SHARED),
     ("verifiers/python/tests/*v2*", _V2_SUITES),
     ("verifiers/rust/hyphaweave-verify/tests/*v2*", _V2_SUITES),
-    ("verifiers/python/tests/*", {**_V1_TIME, **_ED}),
-    ("verifiers/rust/*/tests/*", {**_V1_TIME, **_ED}),
-    ("verifiers/rust/scripts/*", _ED),
-    ("tools/*", {**_V1_TIME, **_ED}),
+    ("verifiers/python/tests/*", {**_SHARED_TIME, **_ED}),
+    ("verifiers/rust/*/tests/*", {**_SHARED_TIME, **_ED}),
+    ("tools/*", {**_SHARED_TIME, **_ED}),
 )
 
 
@@ -386,17 +387,6 @@ _TEST_RECEIPT = (
 )
 _TEST_KEY = "Derives public test keys from their names. No verifier uses it and nothing relies on it."
 EXCEPTIONS: tuple[PolicyException, ...] = (
-    PolicyException(
-        "tools/gen_vectors_extra.py", "SHA-1", 1,
-        "Builds a negative weave-record/1 test receipt whose ESS signingCertificate (version 1) "
-        "attribute is defined with SHA-1. The vector must be refused; nothing relies on the hash.",
-    ),
-    PolicyException(
-        "verifiers/python/hyphaweave_verify/timestamps.py", "ECDSA-P521", 1,
-        "The weave-record/1 Python verifier carries the P-521 group order and has no curve "
-        "allowlist for RFC 3161 signers. Version 1 behaviour is frozen, so this is recorded, "
-        "not approved. weave-record/2 refuses every curve except P-256 and P-384.",
-    ),
     PolicyException("tools/v2/tsa.py", "SHA-1", 2, _TEST_RECEIPT),
     PolicyException("tools/v2/tsa.py", "RSA-PSS", 2, _TEST_RECEIPT),
     PolicyException("tools/v2/tsa.py", "ECDSA-P521", 1, _TEST_RECEIPT),

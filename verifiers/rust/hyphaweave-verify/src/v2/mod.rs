@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifier for `weave-record/2` (draft 0.1, provisional, not frozen).
+//! Verifier for `weave-record/2` (version 2.0).
 //!
 //! Written from `spec/weave-record-2.md`, `spec/error-codes-2.md` and the
-//! schemas in `schemas/v2/` only. The version is selected by the operator, never
-//! by the input (§1.2): the functions here refuse every other `format` value,
-//! and the functions of the crate root never reach this module.
+//! schemas in `schemas/v2/` only. Every other `format` value is refused (§1.2).
 //!
 //! | module | sections |
 //! |---|---|

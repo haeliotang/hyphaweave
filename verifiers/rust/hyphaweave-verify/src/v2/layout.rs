@@ -8,7 +8,6 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crate::container::is_safe_relative_path;
 use crate::options::{ContainerInput, UsageError};
 use crate::v2::codes::{e, Code};
 use crate::v2::deflate;
@@ -16,6 +15,16 @@ use crate::v2::digest::{BlobFacts, BlobHasher};
 use crate::v2::grammar::is_digest_hex;
 use crate::v2::limits;
 use crate::zip;
+
+/// True when a path is a safe container-relative path: no absolute prefix, no
+/// `.`/`..`/empty segments, no NUL bytes, no backslash.
+fn is_safe_relative_path(path: &str) -> bool {
+    if path.is_empty() || path.starts_with('/') || path.contains('\0') || path.contains('\\') {
+        return false;
+    }
+    path.split('/')
+        .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
 
 /// `manifest.json`
 pub const MANIFEST: &str = "manifest.json";
@@ -315,7 +324,7 @@ fn read_zip(bytes: &[u8]) -> Result<Files, Code> {
     if bytes.len() > limits::MAX_ZIP_BYTES {
         return Err(e::CONTAINER_SIZE);
     }
-    let archive = zip::open_version_2(bytes)?;
+    let archive = zip::open(bytes)?;
     let mut members = Vec::with_capacity(archive.entries.len());
     let mut names: HashSet<&str> = HashSet::with_capacity(archive.entries.len());
     for entry in &archive.entries {

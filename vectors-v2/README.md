@@ -3,8 +3,8 @@
 
 # Conformance vectors for `weave-record/2`
 
-**Status: draft 0.1, provisional, not frozen.** The vectors change with `spec/weave-record-2.md`. They
-are separate from `vectors/`, which belongs to `weave-record/1` and is not affected.
+They belong to version 2.0 of `spec/weave-record-2.md`, which release 2.0.0 will freeze. The cases of the retired version 1 are in
+`archive/v1/vectors/`.
 
 All keys are public test keys derived from published names (`tools/v2/build.py`). Never use them.
 
@@ -49,8 +49,9 @@ Every code, notice and limitation of the registry is in at least one expected re
   git cannot store them portably.
 - `E_CONTAINER_SIZE` by the size of the zip file or by 200,000 entries, and blobs, manifests or contexts
   above their limits: the inputs would be too large. The declared total size of a zip is covered.
-- Most DER rules of v1 §12.2 check 1 and most zip rules of v1 §11.9: the vectors have one example of each
-  code, not each rule. The rules Z1 to Z9 of §8.2 have a vector each.
+- Most rules of the JSON reader, of the zip structure and of receipts that version 2 takes over from version 1: the vectors
+  have one example of each code, not of each rule. `archive/v1/inherited.json` has the others, and the tests of both verifiers run it. The
+  rules Z1 to Z9 of §8.2 have a vector each.
 - Limits of counts that need large inputs, such as 50,000 records or 1,024 events, and the JSON weight of
   `--context`. The JSON weight of a container has a vector on each side of its limit.
 - `E_WORK_LIMIT` for a record target; it is covered for a container.

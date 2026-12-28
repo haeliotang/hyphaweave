@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 # SPDX-License-Identifier: Apache-2.0
-"""Gate: verify the frozen conformance-vector directory.
+"""Gate: verify the frozen conformance-vector directory of the retired version 1.
 
-The frozen set (``vectors/frozen/v1.0/``) is the formally frozen regression set of
-``weave-record/1`` version 1.0: a candidate until the J1/J2 acceptance round trips
+No verifier runs this set any more. It is evidence, and this gate shows that the
+archive did not change. The frozen set (``archive/v1/vectors/frozen/v1.0/``) is the
+formally frozen regression set of ``weave-record/1`` version 1.0: a candidate until the J1/J2 acceptance round trips
 passed, made final unchanged by decision 2026-12-06 #1 (V1/F). Its cases never
 change. This gate makes the set's integrity checkable in CI:
 
@@ -46,7 +47,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_SET = REPO / "vectors" / "frozen" / "v1.0"
+DEFAULT_SET = REPO / "archive" / "v1" / "vectors" / "frozen" / "v1.0"
 SUMS_NAME = "SHA256SUMS"
 DOC_NAME = "FROZEN.md"
 COUNT_NAME = "FROZEN_CASE_COUNT"

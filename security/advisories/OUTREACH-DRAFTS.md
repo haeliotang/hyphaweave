@@ -10,13 +10,13 @@ at the release number.
 
 *Title:* Signatures by stolen or undeclared keys can be reported as valid (weave-record/1 version 1.0)
 
-*Package:* the Hyphaweave verifiers in Python and Rust. *Affected:* 1.0.2 and earlier. *Patched:* 1.1.0. *Severity:* high
-(our rating, no CVSS score calculated).
+*Package:* the Hyphaweave verifiers in Python and Rust. *Affected:* 1.0.0 to 1.0.2. *Patched:* 2.0.0, which no longer reads the affected
+format. *Severity:* high (our rating, no CVSS score calculated).
 
 *Text:*
 
 > Version 1.0 of the `weave-record/1` specification has three weaknesses. The verifiers followed the specification, so
-> every release up to 1.0.2 is affected.
+> releases 1.0.0 to 1.0.2 are affected.
 >
 > 1. **A timestamp does not cover signatures.** After a key was revoked as compromised, a signature by that key is still
 >    accepted if a trusted receipt is older than the compromise. The receipt covers the content, not the signatures, so
@@ -29,13 +29,11 @@ at the release number.
 > For the first two an attacker needs a key that was later revoked as compromised. The third needs no key. We know of no
 > use. In all three the content of records that others signed cannot be changed.
 >
-> **Fix.** Verifier 1.1.0 applies version 1.1 of the specification text by default and refuses all three. Files do not
-> change. Some honest records are no longer accepted: signatures by a compromised key made before the compromise, and
-> records signed with a rotated key that was never declared. For the second, publish the declaration.
-> `--spec-version 1.0` reproduces the old verdicts and accepts the attacks.
+> **Fix.** There is no fixed version 1. The format is retired, and release 2.0.0 verifies only its successor `weave-record/2`, whose timestamps
+> cover signatures, whose identities do not depend on claimed times, and whose trust comes only from the operator's policy file. Version 1 files
+> are refused.
 >
-> **Without the update:** do not rely on a `valid` verdict when a key in the context has a `key-compromise` revocation, or
-> when the report shows `N_KEY_TOFU` although a keyset was given.
+> **What to do:** do not rely on a `valid` verdict of releases 1.0.0 to 1.0.2, and write no new version 1 records.
 >
 > The findings and the fix were made and reviewed by AI agents. There has been no independent audit.
 
@@ -43,30 +41,25 @@ at the release number.
 
 ## 2. Notice to projects that write version 1 records
 
-*Subject:* Hyphaweave 1.1.0 changes some verdicts: please check two things before you update
+*Subject:* `weave-record/1` is retired: please stop writing it
 
 > Hello,
 >
-> your project writes or checks `weave-record/1` records. We found three weaknesses in version 1.0 of the specification
-> and closed them in version 1.1, which verifier 1.1.0 applies by default. Please keep this to yourselves until we publish
-> it on [date].
+> your project writes or checks `weave-record/1` records. We found three weaknesses in the design of the format. With a stolen key, and in one
+> case without any key, a forged record can be reported as valid. We have retired the format and replaced it by
+> `weave-record/2`. Please keep this to yourselves until we publish it on [date].
 >
-> Your files stay as they are. Before you update, please check:
+> What we ask you to do:
 >
-> 1. **Have you rotated a key?** Every new key needs its own `weave.key.declared` record in the keyset or the container.
->    Without it, records signed with the new key become `unverifiable` (`E_KEY_UNKNOWN`).
-> 2. **Has a key been revoked with the reason `key-compromise`?** All signatures by it are then refused, also those with an
->    older timestamp. If you need such records, sign the content again with a new key.
+> 1. Stop writing version 1 records.
+> 2. Keep your existing containers unchanged, and make a timestamp receipt over the SHA-256 of each complete container file.
+> 3. Tell us how many version 1 records you have and whether one of your keys was ever lost or revoked. Please send no data and no keys.
+> 4. Plan to create a version 2 identity with new keys and to sign again what you still need. We will tell you when the writer
+>    library supports it; it does not yet.
 >
-> Also run 1.1.0 over your existing containers and compare the verdicts with those of `--spec-version 1.0`. A difference that
-> neither point explains may come from a zip file that is built in an unusual way; please send us the report, not the data.
+> Verifier 2.0.0 refuses version 1 files. If you need to read old ones, keep release 1.0.2 for that alone and do not
+> treat its verdict as proof.
 >
-> Two habits help in any case. Revoke a compromised key as soon as you know. And keep a timestamp receipt over the SHA-256 of
-> each complete container file, outside the container: it covers the signatures, which the receipt inside does not.
->
-> If your tests pin `verifier.version` or compare whole reports: the version is now `1.1.0`, and reports have a new member
-> `spec_version`.
->
-> The findings and the fix come from work by AI agents and have not been audited independently.
+> The findings and the new format come from work by AI agents and have not been audited independently.
 >
 > Contact: support@inceptless.com

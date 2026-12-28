@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! The `weave-record/2` commands (§1.2, §11.1, §11.2): selection of the version
-//! by the operator, usage errors, inputs and exit codes.
+//! The `weave-record/2` commands (§1.2, §11.1, §11.2): usage errors, the refusal of
+//! version 1, inputs and exit codes.
 //!
 //! The signed material is `v2_material.json`. The library test
 //! `the_command_material_is_current` makes it and compares it.
@@ -245,20 +245,41 @@ fn a_digest_cutoff_refuses_a_context() {
 }
 
 #[test]
-fn the_input_never_selects_the_version() {
-    let scratch = Scratch::new("version");
-    let target = scratch.put("ann.json", &part("ann"));
-    // Version 1 commands read version 2 input as malformed version 1 input.
-    // Their report keeps its indented form.
-    let output = run(&["record", &target]);
-    assert_eq!(output.status.code(), Some(1));
+fn help_and_version_are_the_only_other_requests() {
+    let output = run(&["--help"]);
+    assert_eq!(output.status.code(), Some(0));
     assert!(output.stderr.is_empty());
-    let first = parse_object(&output.stdout).expect("JSON");
-    assert_eq!(first.get_str("spec"), Some("weave-record/1"));
-    assert_eq!(first.get_str("verdict"), Some("invalid"));
-    // And the other way round.
+    assert!(String::from_utf8_lossy(&output.stdout).contains("--policy"));
+    let output = run(&["--version"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = String::from_utf8(output.stdout).expect("UTF-8");
+    assert!(text.contains(env!("CARGO_PKG_VERSION")) && text.ends_with("(weave-record/2)\n"));
+    for arguments in [
+        &[][..],
+        &["--help", "--help"],
+        &["--version", "x"],
+        &["-h"],
+        &["vectors", "--help"],
+    ] {
+        usage(arguments);
+    }
+}
+
+#[test]
+fn version_1_is_refused() {
+    let scratch = Scratch::new("version");
+    let old = include_bytes!("../../../../archive/v1/vectors/stage/accepted-signed/record.json");
+    let old = scratch.put("old.json", old);
+    let current = scratch.put("ann.json", &part("ann"));
+    // Without --policy no format is guessed.
+    for target in [&old, &current] {
+        let output = run(&["record", target]);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        let message = String::from_utf8(output.stderr).expect("UTF-8");
+        assert!(message.contains("weave-record/1 is retired"), "{message}");
+    }
     let policy = scratch.put("policy.json", &part("policy"));
-    let old = scratch.put("old.json", b"{\"format\":\"weave-record/1\"}");
     let text = report(&["record", &old, "--policy", &policy], 1);
-    assert!(text.contains("\"verdict\":\"invalid\""));
+    assert!(text.contains("\"verdict\":\"invalid\"") && text.contains("E_ENV_FORMAT"));
 }

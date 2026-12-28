@@ -10,10 +10,10 @@ import pathlib
 
 import pytest
 
-from hyphaweave_verify import encoding, ed25519
+from hyphaweave_verify import ed25519
 from hyphaweave_verify.errors import WeaveError
 
-VECTORS = pathlib.Path(__file__).resolve().parents[3] / "vectors"
+VECTORS = pathlib.Path(__file__).resolve().parents[3] / "archive" / "v1" / "vectors"
 
 # RFC 8032 §7.1, test vector 1 (TEST 1: empty message).
 RFC8032_PUBLIC_KEY = bytes.fromhex(
@@ -55,7 +55,7 @@ def test_rfc8032_vector_1() -> None:
 def test_published_key_signatures_verify() -> None:
     for name in ("human-1", "agent-1", "program-1", "org-1", "key-old"):
         seed, public_key, key_id = _published_key(name)
-        assert encoding.key_id_from_public_key(public_key) == key_id
+        assert key_id == "ed25519:" + hashlib.sha256(public_key).hexdigest()[:32]
         message = b"weave-record/1/sig\nsha256:" + name.encode()
         signature = _sign(seed, message)
         assert ed25519.verify(public_key, message, signature)

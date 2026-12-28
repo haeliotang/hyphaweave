@@ -58,11 +58,6 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "ec.SECP256R1",
-            "additionalContext": "role=tool; library=cryptography; references=2"
-          },
-          {
             "location": "tools/v2/tsa.py",
             "symbol": "'P-256'",
             "additionalContext": "role=tool; library=pycryptodome; references=1"
@@ -78,7 +73,7 @@
             "additionalContext": "role=verifier; library=cryptography; references=1"
           },
           {
-            "location": "verifiers/python/tests/test_s2_fix1.py",
+            "location": "verifiers/python/tests/test_der.py",
             "symbol": "'secp256r1', ec.SECP256R1",
             "additionalContext": "role=test; library=cryptography; references=2"
           },
@@ -156,11 +151,6 @@
       },
       "evidence": {
         "occurrences": [
-          {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "ec.SECP384R1",
-            "additionalContext": "role=tool; library=cryptography; references=1"
-          },
           {
             "location": "tools/v2/tsa.py",
             "symbol": "'P-384'",
@@ -256,11 +246,6 @@
             "additionalContext": "role=tool; library=pycryptodome; references=1"
           },
           {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
-            "symbol": "'secp521r1'",
-            "additionalContext": "role=verifier; library=cryptography; references=1"
-          },
-          {
             "location": "verifiers/python/tests/test_v2_evidence.py",
             "symbol": "ec.SECP521R1",
             "additionalContext": "role=test; library=cryptography; references=1"
@@ -294,10 +279,6 @@
         },
         {
           "name": "hyphaweave:exception-reason",
-          "value": "The weave-record/1 Python verifier carries the P-521 group order and has no curve allowlist for RFC 3161 signers. Version 1 behaviour is frozen, so this is recorded, not approved. weave-record/2 refuses every curve except P-256 and P-384."
-        },
-        {
-          "name": "hyphaweave:exception-reason",
           "value": "Creates a receipt signer key on a curve that weave-record/2 refuses; the test requires E_TS_ALGORITHM. No verifier uses it."
         }
       ]
@@ -324,75 +305,14 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "tools/v2/bench.py",
-            "symbol": "Ed25519PrivateKey",
-            "additionalContext": "role=tool; library=cryptography; references=4"
-          },
-          {
-            "location": "verifiers/python/tests/test_v2_evidence.py",
-            "symbol": "Ed25519PrivateKey, ed25519",
-            "additionalContext": "role=test; library=cryptography; references=2"
-          },
-          {
-            "location": "verifiers/python/tests/v2_material.py",
-            "symbol": "Ed25519PrivateKey",
-            "additionalContext": "role=test; library=cryptography; references=2"
-          }
-        ]
-      },
-      "properties": [
-        {
-          "name": "hyphaweave:purpose",
-          "value": "composite-component"
-        },
-        {
-          "name": "hyphaweave:policy-state",
-          "value": "legacy"
-        },
-        {
-          "name": "hyphaweave:quantum-status",
-          "value": "broken-by-crqc"
-        },
-        {
-          "name": "hyphaweave:standard",
-          "value": "RFC 8032"
-        },
-        {
-          "name": "hyphaweave:library",
-          "value": "pkg:pypi/cryptography@51.0.1"
-        }
-      ]
-    },
-    {
-      "type": "cryptographic-asset",
-      "bom-ref": "crypto/Ed25519/v1-verification",
-      "name": "Ed25519",
-      "cryptoProperties": {
-        "assetType": "algorithm",
-        "algorithmProperties": {
-          "primitive": "signature",
-          "curve": "edwards25519",
-          "certificationLevel": [
-            "none"
-          ],
-          "cryptoFunctions": [
-            "verify"
-          ],
-          "classicalSecurityLevel": 128,
-          "nistQuantumSecurityLevel": 0
-        }
-      },
-      "evidence": {
-        "occurrences": [
-          {
             "location": "tools/edcraft.py",
             "symbol": "field prime 2**255 - 19",
             "additionalContext": "role=tool; library=in-tree; references=1"
           },
           {
-            "location": "tools/keyutil.py",
-            "symbol": "Ed25519PrivateKey, Ed25519PublicKey, ed25519",
-            "additionalContext": "role=tool; library=cryptography; references=7"
+            "location": "tools/v2/bench.py",
+            "symbol": "Ed25519PrivateKey",
+            "additionalContext": "role=tool; library=cryptography; references=4"
           },
           {
             "location": "verifiers/python/hyphaweave_verify/ed25519.py",
@@ -410,40 +330,35 @@
             "additionalContext": "role=test; library=cryptography; references=2"
           },
           {
-            "location": "verifiers/python/tests/test_s1_rulings.py",
-            "symbol": "Ed25519PrivateKey",
-            "additionalContext": "role=test; library=cryptography; references=2"
-          },
-          {
             "location": "verifiers/python/tests/test_security_gates.py",
             "symbol": "Ed25519PrivateKey",
             "additionalContext": "role=test; library=cryptography; references=2"
           },
           {
-            "location": "verifiers/python/tests/test_semantics.py",
+            "location": "verifiers/python/tests/test_v2_evidence.py",
+            "symbol": "Ed25519PrivateKey, ed25519",
+            "additionalContext": "role=test; library=cryptography; references=2"
+          },
+          {
+            "location": "verifiers/python/tests/v2_material.py",
             "symbol": "Ed25519PrivateKey",
-            "additionalContext": "role=test; library=cryptography; references=3"
+            "additionalContext": "role=test; library=cryptography; references=2"
           },
           {
             "location": "verifiers/rust/hyphaweave-verify/src/ed25519.rs",
             "symbol": "curve25519_dalek",
             "additionalContext": "role=verifier; library=curve25519-dalek; references=4"
-          },
-          {
-            "location": "verifiers/rust/scripts/diff_fuzz.py",
-            "symbol": "Ed25519PrivateKey",
-            "additionalContext": "role=tool; library=cryptography; references=5"
           }
         ]
       },
       "properties": [
         {
           "name": "hyphaweave:purpose",
-          "value": "v1-verification"
+          "value": "composite-component"
         },
         {
           "name": "hyphaweave:policy-state",
-          "value": "legacy"
+          "value": "approved"
         },
         {
           "name": "hyphaweave:quantum-status",
@@ -706,34 +621,14 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "PKCS1v15, RSAPrivateNumbers, RSAPublicNumbers, rsa",
-            "additionalContext": "role=tool; library=cryptography; references=9"
-          },
-          {
-            "location": "tools/make_keys.py",
-            "symbol": "RSAPrivateKey, generate_private_key, rsa",
-            "additionalContext": "role=tool; library=cryptography; references=4"
-          },
-          {
             "location": "tools/v2/tsa.py",
             "symbol": "RSA, generate, import_key, new, pkcs1_15",
             "additionalContext": "role=tool; library=pycryptodome; references=6"
           },
           {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
-            "symbol": "PKCS1v15, RSAPublicKey, rsa",
-            "additionalContext": "role=verifier; library=cryptography; references=3"
-          },
-          {
             "location": "verifiers/python/hyphaweave_verify/v2/suites.py",
             "symbol": "PKCS1v15, RSAPublicNumbers, rsa",
             "additionalContext": "role=verifier; library=cryptography; references=3"
-          },
-          {
-            "location": "verifiers/python/tests/test_s2_fix1.py",
-            "symbol": "RSAPublicKey, RSAPublicNumbers, rsa",
-            "additionalContext": "role=test; library=cryptography; references=3"
           },
           {
             "location": "verifiers/python/tests/test_v2_evidence.py",
@@ -749,11 +644,6 @@
             "location": "verifiers/rust/hyphaweave-verify/src/timestamp.rs",
             "symbol": "rsa",
             "additionalContext": "role=verifier; library=rsa; references=3"
-          },
-          {
-            "location": "verifiers/rust/hyphaweave-verify/tests/l2_probes.rs",
-            "symbol": "rsa",
-            "additionalContext": "role=test; library=rsa; references=4"
           }
         ]
       },
@@ -858,11 +748,6 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "hashlib.sha1",
-            "additionalContext": "role=tool; library=hashlib; references=1"
-          },
-          {
             "location": "tools/v2/tsa.py",
             "symbol": "Hash.SHA1",
             "additionalContext": "role=tool; library=pycryptodome; references=2"
@@ -884,15 +769,7 @@
         },
         {
           "name": "hyphaweave:library",
-          "value": "library/python-hashlib"
-        },
-        {
-          "name": "hyphaweave:library",
           "value": "pkg:pypi/pycryptodome@4.8.0"
-        },
-        {
-          "name": "hyphaweave:exception-reason",
-          "value": "Builds a negative weave-record/1 test receipt whose ESS signingCertificate (version 1) attribute is defined with SHA-1. The vector must be refused; nothing relies on the hash."
         },
         {
           "name": "hyphaweave:exception-reason",
@@ -960,6 +837,11 @@
             "location": "tools/v2/extract_external.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=2"
+          },
+          {
+            "location": "tools/v2/gen_inherited.py",
+            "symbol": "hashlib.sha256",
+            "additionalContext": "role=tool; library=hashlib; references=1"
           },
           {
             "location": "tools/v2/tsa.py",
@@ -1052,6 +934,11 @@
             "additionalContext": "role=tool; library=hashlib; references=2"
           },
           {
+            "location": "tools/v2/gen_inherited.py",
+            "symbol": "hashlib.sha256",
+            "additionalContext": "role=tool; library=hashlib; references=1"
+          },
+          {
             "location": "tools/v2/tsa.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=2"
@@ -1065,16 +952,6 @@
             "location": "tools/v2/tsa.py",
             "symbol": "Hash.SHA256",
             "additionalContext": "role=tool; library=pycryptodome; references=2"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
-            "symbol": "hashes.SHA256",
-            "additionalContext": "role=verifier; library=cryptography; references=4"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=verifier; library=hashlib; references=5"
           },
           {
             "location": "verifiers/python/hyphaweave_verify/v2/receipts.py",
@@ -1099,7 +976,7 @@
           {
             "location": "verifiers/rust/hyphaweave-verify/src/timestamp.rs",
             "symbol": "Sha256",
-            "additionalContext": "role=verifier; library=sha2; references=13"
+            "additionalContext": "role=verifier; library=sha2; references=10"
           },
           {
             "location": "verifiers/rust/hyphaweave-verify/src/v2/receipt.rs",
@@ -1150,7 +1027,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "crypto/SHA-256/v1-verification",
+      "bom-ref": "crypto/SHA-256/v1-predecessor",
       "name": "SHA-256",
       "cryptoProperties": {
         "assetType": "algorithm",
@@ -1170,19 +1047,9 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "tools/byte_flip_gate.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=tool; library=hashlib; references=1"
-          },
-          {
             "location": "tools/check_external.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=2"
-          },
-          {
-            "location": "tools/crash_fuzz.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=tool; library=hashlib; references=3"
           },
           {
             "location": "tools/edcraft.py",
@@ -1190,49 +1057,9 @@
             "additionalContext": "role=tool; library=hashlib; references=3"
           },
           {
-            "location": "tools/gen_vectors.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=tool; library=hashlib; references=1"
-          },
-          {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "hashes.SHA256",
-            "additionalContext": "role=tool; library=cryptography; references=8"
-          },
-          {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=tool; library=hashlib; references=11"
-          },
-          {
-            "location": "tools/keyutil.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=tool; library=hashlib; references=1"
-          },
-          {
-            "location": "tools/make_keys.py",
-            "symbol": "hashes.SHA256",
-            "additionalContext": "role=tool; library=cryptography; references=1"
-          },
-          {
-            "location": "tools/make_keys.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=tool; library=hashlib; references=3"
-          },
-          {
             "location": "tools/wcj.py",
             "symbol": "hashlib.sha256",
             "additionalContext": "role=tool; library=hashlib; references=1"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/cli.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=verifier; library=hashlib; references=1"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/container.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=verifier; library=hashlib; references=3"
           },
           {
             "location": "verifiers/python/hyphaweave_verify/ed25519.py",
@@ -1245,44 +1072,14 @@
             "additionalContext": "role=verifier; library=hashlib; references=1"
           },
           {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
-            "symbol": "hashes.SHA256",
-            "additionalContext": "role=verifier; library=cryptography; references=4"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
+            "location": "verifiers/python/tests/test_ed25519.py",
             "symbol": "hashlib.sha256",
-            "additionalContext": "role=verifier; library=hashlib; references=5"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/vectors_runner.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=verifier; library=hashlib; references=3"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/verifier.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=verifier; library=hashlib; references=1"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/zipread.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=verifier; library=hashlib; references=1"
-          },
-          {
-            "location": "verifiers/python/tests/test_container.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=test; library=hashlib; references=2"
+            "additionalContext": "role=test; library=hashlib; references=1"
           },
           {
             "location": "verifiers/python/tests/test_encoding.py",
             "symbol": "hashlib.sha256",
-            "additionalContext": "role=test; library=hashlib; references=3"
-          },
-          {
-            "location": "verifiers/python/tests/test_l2_timestamps.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=test; library=hashlib; references=2"
+            "additionalContext": "role=test; library=hashlib; references=1"
           },
           {
             "location": "verifiers/python/tests/test_security_gates.py",
@@ -1290,31 +1087,21 @@
             "additionalContext": "role=test; library=hashlib; references=3"
           },
           {
-            "location": "verifiers/rust/hyphaweave-verify/src/container.rs",
+            "location": "verifiers/rust/hyphaweave-verify/src/digest.rs",
             "symbol": "Sha256",
             "additionalContext": "role=verifier; library=sha2; references=2"
           },
           {
-            "location": "verifiers/rust/hyphaweave-verify/src/digest.rs",
+            "location": "verifiers/rust/hyphaweave-verify/tests/external_ed25519.rs",
             "symbol": "Sha256",
-            "additionalContext": "role=verifier; library=sha2; references=3"
-          },
-          {
-            "location": "verifiers/rust/hyphaweave-verify/src/timestamp.rs",
-            "symbol": "Sha256",
-            "additionalContext": "role=verifier; library=sha2; references=13"
-          },
-          {
-            "location": "verifiers/rust/scripts/diff_fuzz.py",
-            "symbol": "hashlib.sha256",
-            "additionalContext": "role=tool; library=hashlib; references=3"
+            "additionalContext": "role=test; library=sha2; references=2"
           }
         ]
       },
       "properties": [
         {
           "name": "hyphaweave:purpose",
-          "value": "v1-verification"
+          "value": "v1-predecessor"
         },
         {
           "name": "hyphaweave:policy-state",
@@ -1335,10 +1122,6 @@
         {
           "name": "hyphaweave:library",
           "value": "pkg:cargo/sha2@0.10.9"
-        },
-        {
-          "name": "hyphaweave:library",
-          "value": "pkg:pypi/cryptography@51.0.1"
         }
       ]
     },
@@ -1364,16 +1147,6 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "hashes.SHA384",
-            "additionalContext": "role=tool; library=cryptography; references=2"
-          },
-          {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "hashlib.sha384",
-            "additionalContext": "role=tool; library=hashlib; references=1"
-          },
-          {
             "location": "tools/v2/common.py",
             "symbol": "hashlib.sha384",
             "additionalContext": "role=tool; library=hashlib; references=2"
@@ -1397,11 +1170,6 @@
             "location": "tools/v2/tsa.py",
             "symbol": "Hash.SHA384",
             "additionalContext": "role=tool; library=pycryptodome; references=2"
-          },
-          {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
-            "symbol": "hashes.SHA384",
-            "additionalContext": "role=verifier; library=cryptography; references=3"
           },
           {
             "location": "verifiers/python/hyphaweave_verify/v2/evidence.py",
@@ -1451,7 +1219,7 @@
           {
             "location": "verifiers/rust/hyphaweave-verify/src/timestamp.rs",
             "symbol": "Sha384",
-            "additionalContext": "role=verifier; library=sha2; references=12"
+            "additionalContext": "role=verifier; library=sha2; references=10"
           },
           {
             "location": "verifiers/rust/hyphaweave-verify/src/v2/evidence.rs",
@@ -1991,16 +1759,6 @@
             "additionalContext": "role=tool; library=hashlib; references=4"
           },
           {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "hashes.SHA512",
-            "additionalContext": "role=tool; library=cryptography; references=1"
-          },
-          {
-            "location": "tools/gen_vectors_extra.py",
-            "symbol": "hashlib.sha512",
-            "additionalContext": "role=tool; library=hashlib; references=3"
-          },
-          {
             "location": "verifiers/python/hyphaweave_verify/ed25519.py",
             "symbol": "hashlib.sha512",
             "additionalContext": "role=verifier; library=hashlib; references=1"
@@ -2041,10 +1799,6 @@
         {
           "name": "hyphaweave:library",
           "value": "pkg:cargo/sha2@0.10.9"
-        },
-        {
-          "name": "hyphaweave:library",
-          "value": "pkg:pypi/cryptography@51.0.1"
         }
       ]
     },
@@ -2100,11 +1854,6 @@
             "additionalContext": "role=tool; library=pycryptodome; references=2"
           },
           {
-            "location": "verifiers/python/hyphaweave_verify/timestamps.py",
-            "symbol": "hashes.SHA512",
-            "additionalContext": "role=verifier; library=cryptography; references=2"
-          },
-          {
             "location": "verifiers/python/hyphaweave_verify/v2/evidence.py",
             "symbol": "chosen by name",
             "additionalContext": "role=verifier; library=hashlib; references=2"
@@ -2142,7 +1891,7 @@
           {
             "location": "verifiers/rust/hyphaweave-verify/src/timestamp.rs",
             "symbol": "Sha512",
-            "additionalContext": "role=verifier; library=sha2; references=7"
+            "additionalContext": "role=verifier; library=sha2; references=6"
           },
           {
             "location": "verifiers/rust/hyphaweave-verify/src/v2/evidence.rs",
@@ -3759,7 +3508,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7c2c99f26221488a4be8b2e07ae59d6688da90183d2ea9642a8fb90fbb65108c"
+          "content": "8675c865524fc38d75ec5fcc57d221e11ff6eba2fd1af87f15f5198c7ada4eb5"
         }
       ],
       "properties": [
@@ -3774,10 +3523,9 @@
     {
       "ref": "library/python-hashlib",
       "provides": [
-        "crypto/SHA-1/exception",
         "crypto/SHA-256/file-manifest",
         "crypto/SHA-256/timestamp",
-        "crypto/SHA-256/v1-verification",
+        "crypto/SHA-256/v1-predecessor",
         "crypto/SHA-384/timestamp",
         "crypto/SHA-384/v2-digest",
         "crypto/SHA-384/v2-key-id",
@@ -3790,7 +3538,7 @@
     {
       "ref": "pkg:cargo/curve25519-dalek@5.1.0",
       "provides": [
-        "crypto/Ed25519/v1-verification"
+        "crypto/Ed25519/composite-component"
       ]
     },
     {
@@ -3822,7 +3570,7 @@
       "ref": "pkg:cargo/sha2@0.10.9",
       "provides": [
         "crypto/SHA-256/timestamp",
-        "crypto/SHA-256/v1-verification",
+        "crypto/SHA-256/v1-predecessor",
         "crypto/SHA-384/timestamp",
         "crypto/SHA-384/v2-digest",
         "crypto/SHA-384/v2-key-id",
@@ -3845,17 +3593,14 @@
         "crypto/ECDSA-P384/timestamp-authority-verification",
         "crypto/ECDSA-P521/exception",
         "crypto/Ed25519/composite-component",
-        "crypto/Ed25519/v1-verification",
         "crypto/ML-DSA-65/composite-component",
         "crypto/ML-DSA-65/v2-timestamp-authority",
         "crypto/RSA-PKCS1-v1_5/timestamp-authority-verification",
         "crypto/SHA-256/timestamp",
-        "crypto/SHA-256/v1-verification",
         "crypto/SHA-384/timestamp",
         "crypto/SHA-384/v2-digest",
         "crypto/SHA-384/v2-key-id",
         "crypto/SHA-512/composite-prehash",
-        "crypto/SHA-512/ed25519-internal",
         "crypto/SHA-512/timestamp"
       ]
     },
@@ -3898,43 +3643,31 @@
     },
     {
       "name": "hyphaweave:import:asn1crypto",
-      "value": "tools/byte_flip_gate.py, tools/gen_vectors_extra.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/tests/test_s1_fix3.py"
+      "value": "verifiers/python/hyphaweave_verify/timestamps.py"
     },
     {
       "name": "hyphaweave:import:asn1crypto.core",
-      "value": "verifiers/python/tests/test_s1_fix5.py"
-    },
-    {
-      "name": "hyphaweave:import:cryptography",
-      "value": "tools/gen_vectors_extra.py, tools/make_keys.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/tests/test_s1_fix4.py"
+      "value": "verifiers/python/tests/test_der.py"
     },
     {
       "name": "hyphaweave:import:cryptography.exceptions",
-      "value": "tools/keyutil.py, tools/v2/check_kat.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/hyphaweave_verify/timestamps.py"
+      "value": "tools/v2/check_kat.py, verifiers/python/hyphaweave_verify/ed25519.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives",
-      "value": "tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
+      "value": "verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.asymmetric",
-      "value": "tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/v2/check_kat.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_s2_fix1.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
+      "value": "tools/v2/check_kat.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_der.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.asymmetric.ed25519",
-      "value": "tools/v2/bench.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_s1_rulings.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_semantics.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
+      "value": "tools/v2/bench.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:cryptography.hazmat.primitives.asymmetric.mldsa",
       "value": "tools/v2/bench.py, verifiers/python/hyphaweave_verify/v2/suites.py"
-    },
-    {
-      "name": "hyphaweave:import:cryptography.hazmat.primitives.serialization",
-      "value": "verifiers/python/tests/test_s1_fix4.py, verifiers/rust/scripts/diff_fuzz.py"
-    },
-    {
-      "name": "hyphaweave:import:cryptography.x509.oid",
-      "value": "tools/make_keys.py"
     },
     {
       "name": "hyphaweave:import:curve25519_dalek",
@@ -3942,7 +3675,7 @@
     },
     {
       "name": "hyphaweave:import:hashlib",
-      "value": "tools/byte_flip_gate.py, tools/check_external.py, tools/check_frozen.py, tools/check_secrets.py, tools/crash_fuzz.py, tools/crypto_inventory.py, tools/edcraft.py, tools/gen_vectors.py, tools/gen_vectors_extra.py, tools/keyutil.py, tools/make_keys.py, tools/recordlib.py, tools/v2/ablate.py, tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/diff_fuzz.py, tools/v2/extract_external.py, tools/v2/tsa.py, tools/wcj.py, verifiers/python/hyphaweave_verify/cli.py, verifiers/python/hyphaweave_verify/container.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/hyphaweave_verify/encoding.py, verifiers/python/hyphaweave_verify/timestamps.py, verifiers/python/hyphaweave_verify/v2/cli.py, verifiers/python/hyphaweave_verify/v2/container.py, verifiers/python/hyphaweave_verify/v2/encoding.py, verifiers/python/hyphaweave_verify/v2/evidence.py, verifiers/python/hyphaweave_verify/v2/receipts.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/hyphaweave_verify/vectors_runner.py, verifiers/python/hyphaweave_verify/verifier.py, verifiers/python/hyphaweave_verify/zipread.py, verifiers/python/tests/test_container.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_encoding.py, verifiers/python/tests/test_l2_timestamps.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/test_v2_container.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py, verifiers/rust/scripts/diff_fuzz.py"
+      "value": "tools/check_external.py, tools/check_frozen.py, tools/check_secrets.py, tools/crypto_inventory.py, tools/edcraft.py, tools/v2/ablate.py, tools/v2/build.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/diff_fuzz.py, tools/v2/extract_external.py, tools/v2/gen_inherited.py, tools/v2/tsa.py, tools/wcj.py, verifiers/python/hyphaweave_verify/ed25519.py, verifiers/python/hyphaweave_verify/encoding.py, verifiers/python/hyphaweave_verify/v2/cli.py, verifiers/python/hyphaweave_verify/v2/container.py, verifiers/python/hyphaweave_verify/v2/encoding.py, verifiers/python/hyphaweave_verify/v2/evidence.py, verifiers/python/hyphaweave_verify/v2/receipts.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_ed25519.py, verifiers/python/tests/test_encoding.py, verifiers/python/tests/test_security_gates.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/test_v2_container.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:ml_dsa",
@@ -3958,11 +3691,11 @@
     },
     {
       "name": "hyphaweave:import:rsa",
-      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/tests/l2_probes.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/timestamp.rs"
     },
     {
       "name": "hyphaweave:import:sha2",
-      "value": "verifiers/rust/hyphaweave-verify/src/container.rs, verifiers/rust/hyphaweave-verify/src/digest.rs, verifiers/rust/hyphaweave-verify/src/ed25519.rs, verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/digest.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/digest.rs, verifiers/rust/hyphaweave-verify/src/ed25519.rs, verifiers/rust/hyphaweave-verify/src/timestamp.rs, verifiers/rust/hyphaweave-verify/src/v2/digest.rs, verifiers/rust/hyphaweave-verify/tests/external_ed25519.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
     },
     {
       "name": "hyphaweave:import:signature",

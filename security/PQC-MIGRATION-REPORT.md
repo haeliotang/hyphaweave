@@ -3,7 +3,7 @@
 
 # Post-quantum migration report
 
-As of 2026-12-29. `weave-record/2` is a draft; no project writes it yet. This repository can verify it.
+As of 2026-12-29. `weave-record/2` is the only format of this repository; `weave-record/1` is retired. No project writes version 2 yet.
 
 ## Coverage
 
@@ -13,9 +13,9 @@ As of 2026-12-29. `weave-record/2` is a draft; no project writes it yet. This re
 | Identity recovery, version 2 | did not exist | SLH-DSA-SHA2-192s | yes, resting on SHA-2 |
 | Digests and key identifiers, version 2 | did not exist | SHA-384, complete | yes |
 | Timestamps, version 2 | did not exist | ML-DSA-65, RSA or ECDSA, as the authority offers | only with an ML-DSA-65 authority; none was tested |
-| Everything in version 1 | Ed25519, SHA-256, RSA, ECDSA | unchanged | **no** |
+| Everything in version 1 | Ed25519, SHA-256, RSA, ECDSA | retired, no longer verified | **no** |
 | Confidentiality | none in this repository | none | not applicable |
-| Writer library, other projects | version 1 only | unchanged | **no** |
+| Writer library, other projects (not in this repository) | version 1 only | unchanged | **no** |
 
 Reports state this for each signature and each piece of evidence (`quantum`: `hybrid`, `hash-based`, `lattice`,
 `classical`, `none`).
@@ -42,7 +42,7 @@ verifiers are not in them but dominate the Python verifier, which needs about 6 
 
 | Suite | Public key | Signature | Key generation | Sign | Verify |
 |---|---|---|---|---|---|
-| Ed25519 (version 1) | 32 B | 64 B | 0.028 ms | 0.028 ms | 0.082 ms |
+| Ed25519 (version 1, for comparison) | 32 B | 64 B | 0.028 ms | 0.028 ms | 0.082 ms |
 | ML-DSA-65 with Ed25519 | 1,984 B | 3,373 B | 0.127 ms | 0.294 ms (95 %: 0.84) | 0.156 ms |
 | SLH-DSA-SHA2-192s | 48 B | 16,224 B | 12.5 ms | 176 ms | 1.03 ms |
 
@@ -61,16 +61,16 @@ limit (200,000 units; extrapolated to more than half an hour in Python).
 
 ## Moving from version 1
 
-1. Adopt or change the draft (decisions in specification Appendix B), then freeze it.
-2. Give the writer library version 2, a new key file and rotation. Another repository, needs its own approval.
-3. Each owner creates a version 2 identity with new keys and hands out its first event digest through a separate channel.
-4. Verify every version 1 container with the version 1 command, then seal its exact bytes in a version 2 record and
-   have that container timestamped. **This has to happen while Ed25519 and the version 1 keys are still sound**; a
-   seal does not repair a signature that was already forged.
-5. Renew timestamps before the cutoff of their authority, and use an ML-DSA-65 authority when one can be tested.
-6. Keep the version 1 verifier: old containers stay verifiable. Their acceptance evidence is not inherited by version 2.
+No conversion exists, because a signature cannot be converted. The founder states that nobody outside uses version 1 yet, so little should be affected.
 
-**Going back.** Version 2 is reached only with `--policy`. Removing it does not affect version 1. The 1.1.0
-verifiers change verdicts of version 1 for another reason, version 1.1 of its text; with `--spec-version 1.0` no
-expectation of an older vector changed. One behaviour outside the vectors did change with `cryptography` 51: see R-3 in [the audit](CRYPTO-AUDIT.md). Going back to 46.0.5 (with the lock files)
-would undo that, bring back its published advisories, and disable version 2 in Python, because it has no ML-DSA.
+1. Give the writer library version 2, a new key file and rotation. Another repository; it needs its own approval.
+2. Stop writing version 1 there.
+3. Each owner creates a version 2 identity with new keys and hands out its first event digest through a separate channel.
+4. Sign again, in version 2, the content that is still needed. Where the old octets themselves matter, seal the exact version 1 container in a
+   version 2 record (`weave.seal`) and have that timestamped. A seal does not repair a signature that was already forged; check the old
+   container with release 1.0.2 and the [advisories](advisories/) in mind before sealing it.
+5. Repeat the round trips between projects (J1, J2). The acceptance of version 1 is not inherited.
+6. Renew timestamps before the cutoff of their authority, and use an ML-DSA-65 authority when one can be tested.
+
+**Going back.** The branch is not merged and nothing is released, so leaving it out changes nothing for others. After a release, going back to
+1.0.2 would bring back the three weaknesses; it is not a way out.

@@ -13,7 +13,7 @@ path = [
     ".gitignore",
     "schemas/**",
     "security/**",
-    "vectors/**",
+    "archive/**",
     "vectors-v2/**",
     "verifiers/python/**",
     "verifiers/rust/**",
@@ -55,7 +55,7 @@ SPDX-License-Identifier = "LicenseRef-Inceptless-Brand"
 # directory carries SOURCE.json and PROVENANCE.md). Upstream bytes follow the
 # entry below.
 [[annotations]]
-path = ["vectors/external/rfc8785-jcs/**", "vectors/external/wycheproof/**"]
+path = ["vectors-v2/external/rfc8785-jcs/**", "vectors-v2/external/wycheproof-ed25519/**"]
 precedence = "closest"
 SPDX-FileCopyrightText = "The upstream authors of the referenced test data"
 SPDX-License-Identifier = "Apache-2.0"
@@ -64,11 +64,11 @@ SPDX-License-Identifier = "Apache-2.0"
 # external-data directories: it is ours, not the upstream authors'.
 [[annotations]]
 path = [
-    "vectors/external/rfc8785-jcs/SOURCE.json",
-    "vectors/external/rfc8785-jcs/SHA256SUMS",
-    "vectors/external/wycheproof/SOURCE.json",
-    "vectors/external/wycheproof/SHA256SUMS",
-    "vectors/external/wycheproof/EXPECTED_OUTCOMES.json",
+    "vectors-v2/external/rfc8785-jcs/SOURCE.json",
+    "vectors-v2/external/rfc8785-jcs/SHA256SUMS",
+    "vectors-v2/external/wycheproof-ed25519/SOURCE.json",
+    "vectors-v2/external/wycheproof-ed25519/SHA256SUMS",
+    "vectors-v2/external/wycheproof-ed25519/EXPECTED_OUTCOMES.json",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Inceptless <support@inceptless.com>"
@@ -81,19 +81,19 @@ SPDX-License-Identifier = "Apache-2.0"
 # SOURCE.json's license string contains the words "Copyright Notice", which
 # file-content scanning would otherwise take for a copyright statement.
 [[annotations]]
-path = "vectors/external/rfc8032/**"
+path = "vectors-v2/external/rfc8032/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Inceptless <support@inceptless.com>"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = ["vectors/external/rfc8032/SOURCE.json", "vectors/external/rfc8032/SHA256SUMS"]
+path = ["vectors-v2/external/rfc8032/SOURCE.json", "vectors-v2/external/rfc8032/SHA256SUMS"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Inceptless <support@inceptless.com>"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = "vectors/external/rfc8032/rfc8032.txt"
+path = "vectors-v2/external/rfc8032/rfc8032.txt"
 precedence = "override"
 SPDX-FileCopyrightText = "IETF Trust and the persons identified as the document authors"
 SPDX-License-Identifier = "LicenseRef-IETF-Trust"

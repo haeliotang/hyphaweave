@@ -6,13 +6,13 @@
 | | |
 |---|---|
 | Identifier | S-01 (advisory number: to be assigned at publication) |
-| Status | text and rating decided by the founder on 2026-12-28; **not published**; to be published with release 1.1.0, together with S-19 and S-20 |
-| Affected | `weave-record/1` version 1.0, section 9.4 (compromise rescue); both verifiers, every release up to 1.0.2 |
-| Not affected | any verification in which no key has a valid `key-compromise` revocation; the draft `weave-record/2` |
+| Status | **not published**; to be published with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
+| Affected | `weave-record/1` version 1.0, section 9.4 (compromise rescue); both verifiers, releases 1.0.0 to 1.0.2 |
+| Not affected | any verification in which no key has a valid `key-compromise` revocation; `weave-record/2` |
 | Kind | design of the format, not an implementation error: both verifiers follow the specification |
 | Severity | high (our rating; no CVSS score was calculated) |
 | Found | 2026-12-27, in an internal audit made by AI agents. No report from outside, no known use; when this was written, no project had a key with a `key-compromise` revocation |
-| Mitigation | release 1.1.0, whose default is version 1.1 of the specification text |
+| Mitigation | stop using `weave-record/1` and its verifiers. The format is retired; its successor `weave-record/2` comes with release 2.0.0 |
 
 ## Summary
 
@@ -54,7 +54,7 @@ Two related cases:
 
 ## Demonstration
 
-`tools/security_demos.py` builds the cases from the public test keys and runs any version 1 verifier on them. With
+`tools/security_demos.py` (in commit `9c5e2d8`) builds the cases from the public test keys and runs any version 1 verifier on them. With
 release 1.0.2 of both verifiers:
 
 | Case | Verdict |
@@ -69,30 +69,34 @@ Nothing in the reports names the rescue.
 
 ## What to do
 
-- Read a version 1 receipt as "this content existed at that time", never as "this signature existed at that
-  time".
-- Verify with release 1.1.0. Its default, version 1.1 of the text, refuses every case of this advisory, the
-  `--previous` case included.
-- Who must keep version 1.0 (`--spec-version 1.0`) should add `--no-compromise-rescue` and `--strict-revocations` when a
-  context holds, or may come to hold, a `key-compromise` revocation. The first option alone can be evaded
-  through S-19. The first option does not cover the `--previous` case.
-- When you publish a container, keep a timestamp receipt over the SHA-256 of the complete container file, outside
-  the container. That receipt covers the signatures. The version 1 verifiers do not read it; it is evidence for a
-  dispute.
-- Revoke a compromised key as soon as you know.
+- **Do not rely on a `valid` verdict about a version 1 file, and write no new ones.** There will be no fixed version 1 release.
+- Read a version 1 receipt as "this content existed at that time", never as "this signature existed at that time".
+- To keep the content of an old container, check it by other means and sign it again as version 2 records.
+- If you published version 1 containers, keep a timestamp receipt over the SHA-256 of the complete container file. It covers the signatures
+  and is evidence in a dispute.
 
-## What version 1.1 changes
+## Why there is no fix in version 1
 
-Under version 1.1 no receipt is evidence for section 9.4: every signature by a key with a valid
-`key-compromise` revocation is `E_KEY_COMPROMISED`, in the container and in the keyset. Signatures that were truly
-made before the compromise fail too. A `--previous` manifest signed with such a key breaks the link, whatever
-time it claims (section 11.5). `--spec-version 1.0` brings the old verdicts back; the option
-`--no-compromise-rescue` then applies the first of the two rules alone, and the report names it in the member
-`strict_options`. A verdict can get better in one case: when a revocation signed with a compromised key was
-itself rescued and made honest records fail, they pass again.
+A stricter text (version 1.1, never released) refused these cases. The price was that signatures truly made before a compromise failed too, because no receipt could tell them apart. The format had no users outside the project, so its owner
+retired it on 2026-12-29 instead. Version 1.1 and its verifiers are in the history at commit `9c5e2d8`.
 
-The draft `weave-record/2` stamps a value that covers the signatures (section 9.2) and can seal an existing
-version 1 container (section 10). It is a draft and must not be used for real records yet.
+## How version 2 answers it
+
+The stamped value covers the manifest, every record file with its signatures, and the manifest signatures (section 9.2). A
+signature made later is a different file and is not covered. The `--previous` case does not exist: a claimed time never
+decides (section 5.8).
+
+| Attack on version 2 | Test case in `vectors-v2/` | Verdict |
+|---|---|---|
+| the record is signed again after the stamp | `evidence/carried-other-signature` | `unverifiable` |
+| the manifest is signed again with the same key after the stamp | `evidence/s-01-same-key-signed-again` | `invalid` |
+| the manifest gets one more signer after the stamp | `evidence/s-01-manifest-signed-later` | `invalid` |
+| the thief claims a time before the compromise | `identity/key-compromised-backdated` | `unverifiable` |
+| for comparison: a genuine signature with evidence from before the compromise | `evidence/compromised-key-with-evidence` | `valid` |
+
+The two verifiers agree on these cases. A review by AI looked for the same family of flaws in version 2 and found no way to have
+a forged signature accepted once the owner has answered a compromise as the text asks. Until that answer reaches a verifier, a stolen key
+works. This is not a proof and not an independent audit.
 
 ## Limits of this advisory
 

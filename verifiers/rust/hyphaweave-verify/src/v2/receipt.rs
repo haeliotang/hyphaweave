@@ -72,6 +72,15 @@ pub struct Checked {
 /// # Errors
 /// The code of the first failing step.
 pub fn check(bytes: &[u8], hash: EvidenceHash, imprint: Option<&[u8]>) -> Result<Checked, Code> {
+    let algorithm = match hash {
+        EvidenceHash::Sha384 => v1::ID_SHA384,
+        EvidenceHash::Sha512 => v1::ID_SHA512,
+    };
+    check_imprint(bytes, algorithm, imprint)
+}
+
+/// [`check`] with the object identifier of the imprint algorithm.
+fn check_imprint(bytes: &[u8], expected: &str, imprint: Option<&[u8]>) -> Result<Checked, Code> {
     // T1.
     let token = v1::check_one_with(bytes, v1::names_signer_v2).map_err(|_| e::TS_SCHEMA)?;
     if !v1::is_oid(token.econtent_type, v1::ID_CT_TSTINFO) {
@@ -87,10 +96,6 @@ pub fn check(bytes: &[u8], hash: EvidenceHash, imprint: Option<&[u8]>) -> Result
         return Err(e::TS_SCHEMA);
     }
     // T2.
-    let expected = match hash {
-        EvidenceHash::Sha384 => v1::ID_SHA384,
-        EvidenceHash::Sha512 => v1::ID_SHA512,
-    };
     if !v1::is_oid(info.imprint_algorithm, expected) || !info.imprint_parameters_ok {
         return Err(e::TS_IMPRINT);
     }
@@ -243,4 +248,47 @@ fn rsa_key_ok(key: &[u8]) -> Option<bool> {
             && v1::magnitude_cmp(exponent, &[0x01, 0x00, 0x01]) != std::cmp::Ordering::Less
             && exponent.last().is_some_and(|octet| octet & 1 == 1),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json;
+    use crate::value::Value;
+
+    /// The receipts of the archived version 1 cases, whose imprint is SHA-256,
+    /// with the answers of `archive/v1/inherited.json`.
+    #[test]
+    fn inherited_receipts() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let table = std::fs::read(root.join("archive/v1/inherited.json")).expect("table");
+        let table = json::parse_value(&table).expect("JSON");
+        let mut count = 0;
+        for entry in table.as_array().expect("array") {
+            let entry = entry.as_object().expect("object");
+            if entry.get_str("layer") != Some("receipt") {
+                continue;
+            }
+            let file = entry.get_str("file").expect("file");
+            let imprint: Vec<u8> = entry
+                .get_str("imprint")
+                .expect("imprint")
+                .as_bytes()
+                .chunks(2)
+                .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+                .collect();
+            let bytes = std::fs::read(root.join(file)).expect("receipt");
+            let found = match check_imprint(&bytes, v1::ID_SHA256, Some(&imprint)) {
+                Ok(_) => "ok",
+                Err(code) => code,
+            };
+            assert_eq!(
+                entry.get("expected").and_then(Value::as_str),
+                Some(found),
+                "{file}"
+            );
+            count += 1;
+        }
+        assert!(count >= 120, "{count}");
+    }
 }

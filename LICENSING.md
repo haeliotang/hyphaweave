@@ -17,16 +17,16 @@ any other copyleft license.
 | --- | --- | --- |
 | Code (`verifiers/`, `tools/`, CI workflow) | `Apache-2.0` | Patent grant; safe to embed in any implementation, including closed-source ones. |
 | JSON Schemas (`schemas/`) | `Apache-2.0` | Machine-readable part of the format; should be vendorable without friction. |
-| Conformance vectors and test data (`vectors/`, `vectors-v2/`, including the v1.0 frozen regression set and public test keys) | `Apache-2.0` | Test data that must be copyable into every implementation's test suite. |
+| Conformance vectors and test data (`vectors-v2/`, `archive/v1/vectors/`, including public test keys) | `Apache-2.0` | Test data that must be copyable into every implementation's test suite. |
 | Specification and prose documentation (`spec/`, `docs/`, root Markdown files) | `CC-BY-4.0` | Prose should be quotable and translatable with attribution; a software license is a poor fit for text. |
 | Brand assets (`assets/`, project logo and icons) | `LicenseRef-Inceptless-Brand`, all rights reserved | The project logo is excluded from the licenses above. It may be used to refer to the project, but not in a way that suggests official status or endorsement. |
-| External data under `vectors/external/` and `vectors-v2/external/` | The upstream license recorded for each source | This repository redistributes official test data, unmodified or as an extract described in its provenance file; each directory carries `SOURCE.json` / `PROVENANCE.md` with the source URL, commit, SHA-256 and license. Those terms continue to apply to those bytes. |
+| External data under `vectors-v2/external/` | The upstream license recorded for each source | This repository redistributes official test data, unmodified or as an extract described in its provenance file; each directory carries `SOURCE.json` / `PROVENANCE.md` with the source URL, commit, SHA-256 and license. Those terms continue to apply to those bytes. |
 
 The ACVP data under `vectors-v2/external/acvp/` is under the NIST software
 notice (`LICENSES/NIST-Software.txt`), and the RFC 10073 excerpt beside it is
 under the same terms as the RFC 8032 text described next.
 
-Two of the three sources under `vectors/external/` are Apache-2.0. The RFC 8032 text is an IETF
+The Wycheproof and RFC 8785 data is Apache-2.0. The RFC 8032 text is an IETF
 document under the IETF Trust Legal Provisions (BCP 78), which have no SPDX
 license identifier; it is annotated with the local reference
 `LicenseRef-IETF-Trust`, whose file in `LICENSES/` points to the authoritative
@@ -87,15 +87,9 @@ copy of `LICENSES/Apache-2.0.txt`.
 | `LICENSES/Apache-2.0.txt`, `LICENSE` | https://www.apache.org/licenses/LICENSE-2.0.txt | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
 | `LICENSES/CC-BY-4.0.txt` | https://creativecommons.org/licenses/by/4.0/legalcode.txt | `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411` |
 
-## Revision 1 note
+## The archive
 
-The semantic changes of H0 revision 1 (decision 2026-11-10 #34) and the new
-repository tooling (`verifiers/python/constraints.txt`, the ablation, byte-flip,
-specification-example and frozen-candidate checks, and the candidate regression
-set) do not change the split above: they are code or test material and are
-Apache-2.0, while documentation prose stays CC-BY-4.0. The regression set is test
-material; it was a candidate until J1/J2 acceptance and is frozen as
-`vectors/frozen/v1.0/` since version 1.0.
+`archive/v1/` keeps the licences of its parts: its specification and documents are CC-BY-4.0, its schemas, vectors and other data Apache-2.0.
 
 ## Contributions and the CLA
 
@@ -104,8 +98,7 @@ Inceptless Contributor License Agreement (`CLA.md`), which allows Inceptless to
 offer the projects under other terms while keeping every accepted contribution
 available under its open-source license. **CLA version 1.0 is in force since
 2026-11-10** (decision #27); signing runs through CLA Assistant (decision #28),
-and the signing link and the current public-repository status (the project is
-public while the format remains a draft) are described in `CONTRIBUTING.md`.
+and the signing link is described in `CONTRIBUTING.md`.
 There is no DCO sign-off in this repository.
 
 ## What this license does not promise

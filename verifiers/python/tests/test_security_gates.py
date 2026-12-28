@@ -61,8 +61,7 @@ def _v2_problems(schemas: pathlib.Path) -> str:
     return "\n".join(check_schemas.check_v2_schemas(schemas / "v2")[0])
 
 
-def test_schema_sets_pass_unchanged(schemas: pathlib.Path) -> None:
-    assert check_schemas.SchemaSet(schemas).load() == []
+def test_schema_set_passes_unchanged(schemas: pathlib.Path) -> None:
     problems, stats = check_schemas.check_v2_schemas(schemas / "v2")
     assert problems == []
     assert stats["files"] == len(check_schemas.V2_EXPECTED_SCHEMA_RELS)
@@ -92,7 +91,7 @@ def test_v2_missing_schema(schemas: pathlib.Path) -> None:
         (lambda d: d["$defs"].update({"x": {"$ref": "common.json#/$defs/none"}}),
          "does not resolve"),
         (lambda d: d["$defs"].update({"x": {"$ref": "gone.json"}}), "does not resolve"),
-        # The two sets are separate: version 2 must not lean on a version 1 schema.
+        # Nothing outside the set.
         (lambda d: d["$defs"].update({"x": {"$ref": "../v1/envelope.json"}}), "does not resolve"),
         (lambda d: d["$defs"].update({"x": {"$ref": "#/$defs/origin/type"}}), "is not a schema"),
     ],
@@ -107,16 +106,6 @@ def test_v2_duplicate_member(schemas: pathlib.Path) -> None:
     path.write_text(path.read_text(encoding="utf-8").replace("{", '{"title": "a",', 1),
                     encoding="utf-8")
     assert "duplicate JSON member" in _v2_problems(schemas)
-
-
-@pytest.mark.parametrize("name", ["extra.json", "kinds/extra.json", "v3/envelope.json",
-                                  "kinds/v2/envelope.json"])
-def test_v1_schema_list_stays_closed(schemas: pathlib.Path, name: str) -> None:
-    path = schemas / name
-    path.parent.mkdir(exist_ok=True)
-    path.write_text("{}", encoding="utf-8")
-    assert any("unexpected schema file " + name in problem
-               for problem in check_schemas.SchemaSet(schemas).load())
 
 
 # --------------------------------------------------------------------------- #
@@ -552,19 +541,22 @@ def test_committed_v2_cases_can_be_loaded() -> None:
 NOT_SCHEDULED = "    if: github.event_name != 'schedule'\n"
 ADVISORY_JOBS = {"python-advisories", "osv-advisories", "rust-advisories"}
 GATE_COMMANDS = (
+    "python tools/check_frozen.py\n",
+    "python tools/check_external.py\n",
     "python tools/check_schemas.py\n",
     "python tools/crypto_inventory.py --check\n",
     "python tools/check_secrets.py --self-test\n",
     "python tools/check_secrets.py\n",
     "python tools/v2/check_kat.py\n",
     "python tools/v2/gen_vectors.py --check\n",
+    "python tools/v2/gen_inherited.py --check\n",
     "python tools/v2/run_conformance.py --verifier hyphaweave-verify\n",
     "--against verifiers/rust/target/release/hyphaweave-verify-rs\n",
 )
 
 
 def _ci_problems(text: str) -> list[str]:
-    parts = re.split(r"(?m)^  ([a-z][a-z-]*):\n", text.split("\njobs:\n", 1)[1])
+    parts = re.split(r"(?m)^  ([a-z][a-z0-9-]*):\n", text.split("\njobs:\n", 1)[1])
     jobs = dict(zip(parts[1::2], parts[2::2]))
     # Whole lines only: a comment that mentions a command does not run it.
     lines = [line for line in text.splitlines(keepends=True) if not line.lstrip().startswith("#")]

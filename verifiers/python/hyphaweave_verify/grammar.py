@@ -28,8 +28,6 @@ MAX_ID_SCALARS = 256
 MAX_HINT_BYTES = 2048
 MAX_REFS = 256
 MAX_HINTS = 8
-MAX_SIGS = 16
-MAX_SALT_BYTES = 16
 
 #: Closed ``rel`` vocabulary (Q7: the eight Inceptless relations plus
 #: ``supersedes`` and ``correction_of``; erasure/revocation use body references).
@@ -50,29 +48,6 @@ RELS = (
 DERIVATION_RELS = frozenset(
     {"derived_from", "reshaped_from", "migrated_from", "correction_of"}
 )
-
-#: Algorithm-name grammar used by ``sigs[].alg`` (spec §4.3 / Q13).
-ALGORITHM_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
-ALGORITHM_MAX_BYTES = 32
-
-#: Generic key-id shape for signatures whose algorithm is not ed25519.
-GENERIC_KEY_ID_PATTERN = re.compile(
-    r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*:[0-9a-f]{1,128}$"
-)
-
-
-def is_algorithm_name(value: object) -> bool:
-    """Whether ``value`` is a well-formed signature algorithm name."""
-    if not isinstance(value, str):
-        return False
-    if len(value.encode("utf-8")) > ALGORITHM_MAX_BYTES:
-        return False
-    return ALGORITHM_PATTERN.fullmatch(value) is not None
-
-
-def is_generic_key_id(value: object) -> bool:
-    """The ``<alg>:<lowercase hex>`` key-id shape for non-ed25519 algorithms."""
-    return isinstance(value, str) and GENERIC_KEY_ID_PATTERN.fullmatch(value) is not None
 
 
 def is_valid_project_slug(value: object) -> bool:
@@ -104,15 +79,6 @@ def is_valid_id(value: object) -> bool:
     return not has_control_characters(value)
 
 
-def is_valid_idempotency_key(value: object) -> bool:
-    """§4.2: 1-256 Unicode scalar values, no control characters (edge spaces are allowed)."""
-    return (
-        isinstance(value, str)
-        and 1 <= len(value) <= MAX_ID_SCALARS
-        and not has_control_characters(value)
-    )
-
-
 def is_valid_model(value: object) -> bool:
     """The ``provider/model@version`` grammar for agent models (ASCII, 1-256 bytes)."""
     if not isinstance(value, str):
@@ -120,11 +86,6 @@ def is_valid_model(value: object) -> bool:
     if not 1 <= len(value.encode("utf-8")) <= 256:
         return False
     return MODEL_PATTERN.fullmatch(value) is not None
-
-
-def is_valid_scope_string(value: object) -> bool:
-    """A grant/consent scope item: 1-256 Unicode scalar values."""
-    return isinstance(value, str) and 1 <= len(value) <= 256
 
 
 def is_valid_text(value: object, minimum: int, maximum: int) -> bool:
@@ -240,3 +201,22 @@ def is_valid_spdx_expression(value: object) -> bool:
     except (ValueError, IndexError):
         return False
     return index == len(tokens)
+
+
+KIND_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9]*)*$")
+KIND_NAME_MAX_BYTES = 128
+
+
+def is_kind_syntax(value: object) -> bool:
+    """Kind name grammar: dotted lowercase name, at most 128 bytes.
+
+    The specification reserves the ``weave.`` namespace and requires a project
+    segment, so a name without a dot is syntactically invalid (spec §7.1).
+    """
+    if not isinstance(value, str):
+        return False
+    if len(value.encode("utf-8")) > KIND_NAME_MAX_BYTES:
+        return False
+    if "." not in value:
+        return False
+    return KIND_NAME_PATTERN.fullmatch(value) is not None

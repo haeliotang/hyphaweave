@@ -6,18 +6,18 @@
 //! Everything is read from the committed third-party data, resolved relative to
 //! `env!("CARGO_MANIFEST_DIR")`; no network access and no Python code:
 //!
-//! - `vectors/external/rfc8032/rfc8032.txt`: every RFC 8032 §7.1 vector must
+//! - `vectors-v2/external/rfc8032/rfc8032.txt`: every RFC 8032 §7.1 vector must
 //!   pass — the derived public key equals the published one, the deterministic
 //!   signature equals the published one, and the published signature verifies.
-//! - `vectors/external/wycheproof/testvectors_v1/ed25519_test.json` together
+//! - `vectors-v2/external/wycheproof-ed25519/testvectors_v1/ed25519_test.json` together
 //!   with `EXPECTED_OUTCOMES.json`: every Wycheproof Ed25519 case mapped by
 //!   §3.7 — `valid` accepted, `invalid` rejected, `acceptable` rejected, with
 //!   `E_SIG_SMALL_ORDER_A` / `E_SIG_MIXED_ORDER_A` for the two defect classes
 //!   present in the corpus.
-//! - `vectors/keys/edge-points/`: the hostile edge public-key encodings (eight
+//! - `archive/v1/vectors/keys/edge-points/`: the hostile edge public-key encodings (eight
 //!   canonical small-order points, `x0-sign-bit`, `noncanonical-y-p`,
 //!   `mixed-order-a`), used both as public keys and as `R`.
-//! - `vectors/sig/`: the crafted record-signature cases whose pinned defect is
+//! - `archive/v1/vectors/sig/`: the crafted record-signature cases whose pinned defect is
 //!   inside §3.4, verified over the real §2.3 signature message so the identity
 //!   and mixed-order forgeries are exercised end-to-end.
 //!
@@ -30,11 +30,17 @@ use hyphaweave_verify::ed25519;
 use hyphaweave_verify::error_codes::{e, Code};
 use hyphaweave_verify::json;
 use hyphaweave_verify::value::{Object, Value};
-use hyphaweave_verify::{b64, digest, limits};
+use hyphaweave_verify::{b64, digest};
+use sha2::{Digest, Sha256};
 
-/// The repository's `vectors/` directory, from the crate root.
+/// `vectors-v2/external/`, from the crate root.
+fn external_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../vectors-v2/external")
+}
+
+/// The archived version 1 vectors.
 fn vectors_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../vectors")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../archive/v1/vectors")
 }
 
 fn read_bytes(path: &Path) -> Vec<u8> {
@@ -198,7 +204,7 @@ fn parse_rfc8032_vectors(text: &str) -> Vec<RfcVector> {
 }
 
 fn check_rfc8032() -> usize {
-    let path = vectors_dir().join("external/rfc8032/rfc8032.txt");
+    let path = external_dir().join("rfc8032/rfc8032.txt");
     let text = String::from_utf8(read_bytes(&path))
         .unwrap_or_else(|error| panic!("{} is not UTF-8: {error}", path.display()));
     let vectors = parse_rfc8032_vectors(&text);
@@ -308,7 +314,7 @@ fn verify_wycheproof(case: &WycheproofCase) -> Result<(), Code> {
 /// Returns `(valid accepted, invalid rejected, acceptable rejected,
 /// small-order acceptable, mixed-order acceptable)`.
 fn check_wycheproof() -> (usize, usize, usize, usize, usize) {
-    let directory = vectors_dir().join("external/wycheproof");
+    let directory = external_dir().join("wycheproof-ed25519");
     let cases = parse_wycheproof_corpus(&directory.join("testvectors_v1/ed25519_test.json"));
     assert_eq!(cases.len(), 210, "Wycheproof Ed25519 corpus size");
 
@@ -511,7 +517,7 @@ fn check_edge_points() -> (usize, usize) {
 // Project sig vectors: the crafted-signature cases pinned by their own vectors
 // ---------------------------------------------------------------------------
 
-/// The §3.4 crypto-stage code that each `vectors/sig/` case pins. Only the
+/// The §3.4 crypto-stage code that each `archive/v1/vectors/sig/` case pins. Only the
 /// cases whose defect is inside §3.4 are listed; the remaining sig vectors fail
 /// at the envelope or signature-obligation stage owned by other modules.
 const SIG_VECTOR_CODES: [(&str, Code); 24] = [
@@ -551,7 +557,7 @@ fn decode_public_key(text: &str) -> [u8; 32] {
 
 fn read_canonical_record(path: &Path) -> Object {
     let bytes = read_bytes(path);
-    json::parse_canonical_object(&bytes, limits::MAX_RECORD_BYTES)
+    json::parse_canonical_object(&bytes, 1 << 20)
         .unwrap_or_else(|code| panic!("cannot parse canonical record {}: {code}", path.display()))
 }
 
@@ -588,7 +594,16 @@ fn load_keyset() -> BTreeMap<String, [u8; 32]> {
     keys
 }
 
-/// Verifies the record-signature bytes of the crafted `vectors/sig/` cases with
+/// The message of a version 1 record signature (v1 §2.2, §2.3).
+fn version_1_message(record: &Object) -> Vec<u8> {
+    let mut hash = Sha256::new();
+    hash.update(b"weave-record/1/digest\n");
+    hash.update(json::canonical_object_bytes(&record.without("sigs")));
+    let value = digest::to_lower_hex(&hash.finalize());
+    format!("weave-record/1/sig\nsha256:{value}").into_bytes()
+}
+
+/// Verifies the record-signature bytes of the crafted `archive/v1/vectors/sig/` cases with
 /// the real §2.3 message construction. This exercises the identity-point
 /// forgery, the mixed-order forgery (whose crafted signature satisfies the
 /// cofactorless equation, so only step 6 rejects it) and the non-canonical
@@ -630,7 +645,7 @@ fn check_project_sig_vectors() -> usize {
             64,
         )
         .unwrap_or_else(|_| panic!("{case}: signature is not 64 base64url bytes"));
-        let message = digest::record_signature_message(&digest::record_digest(&record));
+        let message = version_1_message(&record);
         assert_eq!(
             ed25519::verify(&public_key, &signature, &message),
             Err(expected),

@@ -27,7 +27,7 @@
       "reason": "Published test vector of RFC 10073."
     },
     {
-      "path": "vectors/external/rfc8032/rfc8032.txt",
+      "path": "vectors-v2/external/rfc8032/rfc8032.txt",
       "sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
       "rules": [
         "seed"
@@ -35,95 +35,95 @@
       "reason": "Published test vectors of RFC 8032, unmodified."
     },
     {
-      "path": "vectors/keys/agent-1.seed",
+      "path": "archive/v1/vectors/keys/agent-1.seed",
       "sha256": "a19732665ee4e7a0534e3c38f4aee605f4d797676334cb0e37ce89611f9d0c7d",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/agent-2.seed",
+      "path": "archive/v1/vectors/keys/agent-2.seed",
       "sha256": "9c7e79cf9448fd2051ed157fd2b357dbb78500b27daadce138270c621ebf5ec3",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/device-1.seed",
+      "path": "archive/v1/vectors/keys/device-1.seed",
       "sha256": "032bf42772b8822ffbaba17b57e2a3dc0732841d73b382e4334c16b825d0bcd5",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/edge-points/mixed-order-a.seed",
+      "path": "archive/v1/vectors/keys/edge-points/mixed-order-a.seed",
       "sha256": "97d643d66e1d93ff4d629fb8f94a3458d3cb72aba784017ad5fc710d2b619b73",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/human-1.seed",
+      "path": "archive/v1/vectors/keys/human-1.seed",
       "sha256": "d9614a29794b023a6eddb730f3d50f9da44329a3c17ad1fbf60c6f63871b5c1e",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/human-2.seed",
+      "path": "archive/v1/vectors/keys/human-2.seed",
       "sha256": "05110a502539f93390ccba18c997462241ca60262f1b0cf43108e0d963217228",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/key-compromised.seed",
+      "path": "archive/v1/vectors/keys/key-compromised.seed",
       "sha256": "67503958330d8bdd0291812d518fb8a220d12cd269d8c6a3fbf0f8dfd71cf81d",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/key-new.seed",
+      "path": "archive/v1/vectors/keys/key-new.seed",
       "sha256": "5b40dc38c17b25b07b2a325468289a36cd8d1978b19e4beccc3041d171e740fd",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/key-old.seed",
+      "path": "archive/v1/vectors/keys/key-old.seed",
       "sha256": "51fd255e8575b3bcfe1891e9df201c03ccbd1afc34e7907d80a054ed08837f5c",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/org-1.seed",
+      "path": "archive/v1/vectors/keys/org-1.seed",
       "sha256": "b9716662454c219b4c38328e92ab390521f9991b4087d55276ee6590bed1bd6e",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/program-1.seed",
+      "path": "archive/v1/vectors/keys/program-1.seed",
       "sha256": "449e4e1be1820d51b41592aaee7a9fab55bfe6ea63d9399cbed1b49518904abe",
       "rules": [
         "filename"
       ],
-      "reason": "Public test key: SHA-256 of a published label (vectors/keys/README.md); tools/make_keys.py --check proves the derivation."
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
     },
     {
-      "path": "vectors/keys/tsa/tsa.key.pem",
+      "path": "archive/v1/vectors/keys/tsa/tsa.key.pem",
       "sha256": "49a9b51647ee2e0bb34f95e7dc220dc4610819e418ab28f808e557fc4be07c18",
       "rules": [
         "filename",
@@ -133,7 +133,7 @@
     },
     {
       "path": "verifiers/rust/hyphaweave-verify/src/ed25519.rs",
-      "sha256": "d0be9fc71c27b47292548f11e4c85fcf226366f5a59f0d9ae38389ef17218a58",
+      "sha256": "b59498a33fc35f8be65c4367cb6baaa94e841aa3aa586cff57d7005ccafb397e",
       "rules": [
         "seed"
       ],

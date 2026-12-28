@@ -7,7 +7,7 @@
 mod v2_support;
 
 use hyphaweave_verify::value::{Object, Value};
-use hyphaweave_verify::{b64, json, v2, verify_record, VerifyOptions};
+use hyphaweave_verify::{b64, json, v2};
 use v2_support::*;
 
 /// Asserts the outcome of a target under a policy and context.
@@ -884,12 +884,11 @@ fn context_files_are_operator_inputs() {
 }
 
 #[test]
-fn versions_are_never_mixed() {
+fn version_1_is_refused() {
     let ann = person(1);
     let rec = ann.note("n1");
-    let v1 = verify_record(&rec.bytes, &VerifyOptions::new()).expect("report");
-    assert_eq!(v1.verdict.as_str(), "invalid");
-    let v1_record = include_bytes!("../../../../vectors/README.md");
+    let v1_record =
+        include_bytes!("../../../../archive/v1/vectors/stage/accepted-signed/record.json");
     let out = Policy::new(&[]).record_bytes(v1_record, &[]);
     assert_eq!(out.only().0, "invalid");
     assert_eq!(

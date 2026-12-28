@@ -40,18 +40,6 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-__all__ = [
-    "DerViolation",
-    "WalkContext",
-    "reencode",
-    "TIME_STAMP_RESP",
-    "TST_INFO",
-    "SIGNER_DIGEST_PARAMETERS",
-    "SIGNER_SIGNATURE_PARAMETERS",
-    "DEFAULTS",
-    "KNOWN_ATTRIBUTES",
-]
-
 
 class DerViolation(ValueError):
     """The bytes do not decode under the schema, or are not DER."""
@@ -475,7 +463,6 @@ BOOLEAN = _Primitive(1, "boolean")
 BIT_STRING = _Primitive(3, "bits")
 NAMED_BIT_STRING = _Primitive(3, "named-bits")
 OCTET_STRING = _Primitive(4, "octets")
-NULL = _Primitive(5, "null")
 OBJECT_IDENTIFIER = _Primitive(6, "oid")
 UTF8_STRING = _Primitive(12, "string")
 PRINTABLE_STRING = _Primitive(19, "string")

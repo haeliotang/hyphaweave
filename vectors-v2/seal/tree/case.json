@@ -4,7 +4,7 @@
   ],
   "category": "seal",
   "context": "context",
-  "description": "The directory form of vectors/frozen/v1.0/integrity-levels/l2-valid/container is sealed.",
+  "description": "The directory form of archive/v1/vectors/frozen/v1.0/integrity-levels/l2-valid/container is sealed.",
   "exit_code": 0,
   "id": "seal/tree",
   "input": "container",

@@ -5,8 +5,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Implemented as a **draft**; not adopted, not frozen. Adoption is the founder's decision. |
-| Date | 2026-12-26 |
+| Status | **Adopted** by the founder on 2026-12-29, together with the retirement of version 1; release 2.0.0 is pending |
+| Date | 2026-12-26; status and D1 updated 2026-12-29 |
 | Scope | This repository: specification, schemas, vectors, the two verifiers, tools, CI. No other repository. |
 
 ## Permanent constraints
@@ -24,7 +24,9 @@
 
 ## Context
 
-`weave-record/1` 1.0 is frozen and a verifier never stops verifying it (§0.3). It cannot be
+When this was written, `weave-record/1` 1.0 was frozen, and its §0.3 promised that a verifier never
+stops verifying it. The decision of 2026-12-29 ended that promise: it had no outside users, and three weaknesses of its
+design could not be repaired without refusing honest records. It cannot be
 migrated in place: it ignores signatures of unknown algorithms, caps their values at 2,048
 bytes (ML-DSA-65 needs 3,309), names keys by a 128-bit truncated hash, equates an actor with a
 key, authorises succession by the old key alone, and its timestamps do not cover signatures.
@@ -32,7 +34,8 @@ key, authorises succession by the old key alone, and its timestamps do not cover
 ## Decisions
 
 - **D1 New format version.** Post-quantum protection is `weave-record/2`. The text, vectors and
-  verdicts of version 1 do not change, and none of its acceptance evidence carries over.
+  verdicts of version 1 do not change, and none of its acceptance evidence carries over. Since
+  2026-12-29 version 2 is the only format, and the verifiers refuse version 1.
 - **D2 Closed suites.** A signature names a suite of a closed registry. An unknown suite is never
   ignored and never yields `valid`. A local, trusted policy gives every suite a state (approved,
   deprecated, prohibited); a file can never choose its own policy.

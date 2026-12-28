@@ -3,8 +3,8 @@
 
 # Cryptographic architecture
 
-Status: `weave-record/1` is stable and frozen. `weave-record/2` is a **draft (0.1), not adopted and not
-frozen**. The decisions and their reasons are in [ADR 0001](../docs/adr/0001-cryptographic-agility-and-weave-record-2.md);
+Status: `weave-record/2` was adopted on 2026-12-29 as the only format and is not released yet. `weave-record/1` is retired
+([archive](../archive/v1/README.md)); the verifiers have no code for it. The decisions and their reasons are in [ADR 0001](../docs/adr/0001-cryptographic-agility-and-weave-record-2.md);
 the normative text is [`spec/weave-record-2.md`](../spec/weave-record-2.md). This page only maps them.
 
 ## What this repository does with cryptography
@@ -15,7 +15,7 @@ keys. Real keys, key files and signing belong to the separate writer library, wh
 
 ## Before and after
 
-| Property | `weave-record/1` (kept as it is) | `weave-record/2` (draft) |
+| Property | `weave-record/1` (retired) | `weave-record/2` |
 |---|---|---|
 | Record and manifest signature | Ed25519 | composite `id-MLDSA65-Ed25519-SHA512` (RFC 10073); both parts must verify |
 | Recovery | none | SLH-DSA-SHA2-192s (FIPS 205), committed by hash in advance |
@@ -28,7 +28,7 @@ keys. Real keys, key files and signing belong to the separate writer library, wh
 | Trust in identities | keyset given by the operator | anchors in the policy file, optional pin of the log head |
 | Timestamp covers | manifest digest only | manifest, record files with their signatures, manifest signatures |
 | Timestamp signer | RSA, ECDSA | RSA, ECDSA, ML-DSA-65 (RFC 9882) |
-| Selected by | default | `--policy`; the input never selects a version |
+| Selected by | | the only format; every other `format` value is refused |
 
 ## Where the code is
 
@@ -39,7 +39,7 @@ keys. Real keys, key files and signing belong to the separate writer library, wh
 | identity log, rotation, recovery | `v2/identity.py` | `src/v2/identity.rs`, `world.rs` |
 | timestamps and evidence bound | `v2/receipts.py`, `v2/evidence.py` | `src/v2/receipt.rs`, `evidence.rs` |
 | records, grants, consent, erasure | `v2/records.py`, `v2/engine.py` | `src/v2/record.rs`, `world.rs` |
-| container and zip | `v2/container.py`, shared `zipread.py` | `src/v2/layout.rs`, `manifest.rs`, `deflate.rs`, shared `zip.rs` |
+| container and zip | `v2/container.py`, `zipread.py` | `src/v2/layout.rs`, `manifest.rs`, `deflate.rs`, `zip.rs` |
 
 The two verifiers were first written from the specification by separate authors who did not read each other's
 code. The expected results of `vectors-v2/` come from a third derivation, `tools/v2/oracle.py`, which imports
@@ -47,10 +47,9 @@ neither, except for defects of zip structure, receipts and the work limit, which
 independent. All authors were AI agents working from one text: a wrong rule in the text would not show as a
 disagreement.
 
-Files shared with version 1 (`zipread.py`, `zip.rs`, `timestamps.py`, `timestamp.rs`) take the version 2
-rules through a parameter. Ed25519, canonical JSON, base64url, DER and time are shared unchanged; a defect there
-affects both versions. The reports of version 1 on all its vectors are byte-identical to those from
-before this work.
+The modules outside `v2/` (JSON, base64url, times, Ed25519, DER, receipts, zip) were written for version 1 and carry the rules that
+version 2 takes over from it (its section 1.3). What the version 1 test cases say about these rules is kept in
+`archive/v1/inherited.json`, and the tests of both verifiers run it.
 
 ## Replacing an algorithm
 

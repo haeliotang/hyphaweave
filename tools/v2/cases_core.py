@@ -21,7 +21,7 @@ from common import (
 from harness import Expect as X
 from harness import add, on_record
 
-V1 = ROOT / "vectors" / "frozen" / "v1.0"
+V1 = ROOT / "archive" / "v1" / "vectors" / "frozen" / "v1.0"
 OPAQUE = "N_KIND_OPAQUE"
 FRESH = "L_IDENTITY_FRESHNESS"
 

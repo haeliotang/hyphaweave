@@ -32,10 +32,15 @@ USAGE = (
     "       hyphaweave-verify container <dir|zip> --policy <file> [--context <dir>]"
 )
 
+NO_POLICY = (
+    "--policy is required. weave-record/1 is retired and is not verified; "
+    "see archive/v1/README.md\n" + USAGE
+)
+
 
 @dataclass(frozen=True)
 class Command:
-    """A version 2 command line."""
+    """A command line."""
 
     name: str
     target: str
@@ -45,8 +50,10 @@ class Command:
 
 def parse_arguments(arguments: Sequence[str]) -> Command:
     """§11.1. Not argparse: that would answer ``-h`` with exit code 0."""
+    if "--policy" not in arguments:
+        raise UsageError(NO_POLICY)
     if not arguments or arguments[0] not in ("record", "container"):
-        raise UsageError("--policy needs the command record or container first\n" + USAGE)
+        raise UsageError("the first argument must be the command record or container\n" + USAGE)
     options: dict[str, str] = {}
     targets = []
     rest = iter(arguments[1:])
@@ -59,7 +66,7 @@ def parse_arguments(arguments: Sequence[str]) -> Command:
                 raise UsageError("%s needs a value that does not start with '-'" % argument)
             options[argument] = value
         elif argument.startswith("-"):
-            raise UsageError("%s is not allowed together with --policy\n%s" % (argument, USAGE))
+            raise UsageError("%s is not an option\n%s" % (argument, USAGE))
         else:
             targets.append(argument)
     if len(targets) != 1 or "--policy" not in options:

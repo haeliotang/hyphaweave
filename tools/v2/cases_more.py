@@ -1008,7 +1008,7 @@ def seal_cases() -> None:
         return {"blob": None, "digest": digest("seal-tree", canon(listing)), "form": "tree",
                 "size": sum(map(len, files.values()))}
 
-    put("tree", "The directory form of vectors/frozen/v1.0/integrity-levels/l2-valid/container is sealed.",
+    put("tree", "The directory form of archive/v1/vectors/frozen/v1.0/integrity-levels/l2-valid/container is sealed.",
         X("valid", notices="N_SEAL_DETACHED"), lambda: box(tree(), []))
     put("tree-with-blob", "A tree has no blob.", X("invalid", "E_KIND_BODY_SCHEMA"),
         lambda: box(tree() | {"blob": digest("blob", data())}))

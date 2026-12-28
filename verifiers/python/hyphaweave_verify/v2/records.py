@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .. import canonical, encoding as v1_encoding, grammar, kinds
+from .. import canonical, encoding as v1_encoding, grammar
 from ..errors import WeaveError
 from . import encoding, suites
 from .codes import V2Error
@@ -146,7 +146,7 @@ def check_reference(value: Any, *, allow_v1: bool = False) -> None:
         check_origin(value["origin"])
     _need(grammar.is_valid_id(value["id"]))
     if "kind" in value:
-        _need(kinds.is_kind_syntax(value["kind"]))
+        _need(grammar.is_kind_syntax(value["kind"]))
     if "hints" in value:
         for hint in _array(value["hints"], 0, grammar.MAX_HINTS):
             _need(grammar.is_valid_hint(hint))
@@ -280,7 +280,7 @@ def _check_signers_member(record: dict[str, Any]) -> None:
 
 #: The members in the order of the table of §4.1, with their codes.
 _MEMBERS: tuple[tuple[str, str, Callable[[dict[str, Any]], None]], ...] = (
-    ("kind", "E_ENV_KIND_SYNTAX", lambda r: _need(kinds.is_kind_syntax(r["kind"]))),
+    ("kind", "E_ENV_KIND_SYNTAX", lambda r: _need(grammar.is_kind_syntax(r["kind"]))),
     ("origin", "E_ENV_ORIGIN", lambda r: check_origin(r["origin"])),
     ("id", "E_ENV_ID", lambda r: _need(grammar.is_valid_id(r["id"]))),
     ("stage", "E_ENV_STAGE", _check_stage),
@@ -388,7 +388,7 @@ def _body_grant(body: dict[str, Any]) -> None:
     _closed(grant["grantee"], ("identity", "inception"))
     _need(is_identity(grant["grantee"]["identity"]) and is_digest(grant["grantee"]["inception"]))
     for name in _array(grant["kinds"], 1, 64):
-        _need(kinds.is_kind_syntax(name))
+        _need(grammar.is_kind_syntax(name))
     _distinct(grant["kinds"])
     for name in _array(grant["actions"], 1, 6):
         _one_of(name, ACTIONS)

@@ -53,9 +53,12 @@ from ablate_catalogue import PYTHON, RUST, Ablation
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "verifiers/python/hyphaweave_verify"
-PYTHON_TESTS = sorted((ROOT / "verifiers/python/tests").glob("test_v2_*.py"))
+#: Every test of the verifier; ``test_security_gates.py`` tests the tools instead.
+PYTHON_TESTS = sorted(path for path in (ROOT / "verifiers/python/tests").glob("test_*.py")
+                      if path.name != "test_security_gates.py")
 RUST_WORKSPACE = ROOT / "verifiers/rust"
-RUST_TESTS = ("v2_records", "v2_identity", "v2_containers")
+#: The unit tests of the library and these test programs.
+RUST_TESTS = ("hyphaweave_verify", "inherited", "v2_records", "v2_identity", "v2_containers")
 #: Slow in Python; run only for the entries that name it.
 HEAVY = "container/work-limit"
 
@@ -297,7 +300,7 @@ def prepare_rust(entries: list[Ablation], work: Path, jobs: int) -> tuple[Path, 
     workspace = copy / "verifiers/rust"
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(RUST_WORKSPACE, workspace, ignore=shutil.ignore_patterns("target"))
-    for name in ("vectors", "vectors-v2", "spec", "schemas"):  # read by tests
+    for name in ("archive", "vectors-v2", "spec", "schemas"):  # read by tests
         (copy / name).symlink_to(ROOT / name)
     sources = workspace / "hyphaweave-verify/src"
     for number, entry in enumerate(RUST, 1):
@@ -312,7 +315,7 @@ def prepare_rust(entries: list[Ablation], work: Path, jobs: int) -> tuple[Path, 
     tests = [base[0], "test", *base[1:], "--no-run", "--message-format", "json",
              "--package", "hyphaweave-verify"]
     for name in RUST_TESTS:
-        tests += ["--test", name]
+        tests += ["--lib"] if name == RUST_TESTS[0] else ["--test", name]
     programs = []
     for command in (build, tests):
         done = subprocess.run(command, cwd=workspace, env=environment, capture_output=True,

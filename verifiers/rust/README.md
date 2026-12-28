@@ -1,250 +1,65 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# `hyphaweave-verify-rs` — independent Rust verifier for `weave-record/1`
+# `hyphaweave-verify-rs`: the Rust verifier for `weave-record/2`
 
-This workspace is milestone H1: a second, independent verifier for
-`weave-record/1`, written in Rust. It implements the record envelope, references,
-labels and consent, key lifecycle and grants, erasure, the L0/L1/L2 container
-format including RFC 3161 timestamp verification, and the deterministic report
-format of §14.
+An offline, deterministic verifier, written from [the specification](../../spec/weave-record-2.md), the error codes and the schemas, and not from the
+Python verifier. For the same input both write the same report, byte for byte. It had no independent audit.
 
-**The implementation was written from the specification (`spec/`) and the
-conformance vectors (`vectors/`) only.** It never reads the Python reference
-verifier or the vector generators. The Python verifier is executed only as a
-black box by the gate-3 comparison script, after the Rust verifier passes every
-committed vector; even that script never reads the Python source.
-
-**Review status.** H1 was reviewed by two independent reviewers on 2026-11-11;
-H1-FIX1 (2026-11-14) brings the verifier up to specification revision 3 (the
-S1 rounds, decision 2026-11-11 #2 and its follow-ups) and handles every review
-item; H1-FIX2 and H1-FIX2B follow the two re-reviews, and H1-S2 (2026-11-15,
-decision 2026-11-15 #20) follows the S2 round of revision 3, its revisions
-S2-FIX1, S2-FIX2 and S2-FIX3 and the supplement S2-FIX2b (decisions 2026-11-15
-#8, #18, #22 and #32, 2026-11-16 #1), so both implementations now follow
-revision 3 including S2; H1-S3 (decision 2026-11-16 #10) follows S2-FIX4 and
-S2-FIX5 (decisions 2026-11-16 #4 and #9), and H1-S4 (decision 2026-11-16 #13) fixes
-what the pre-merge reviews of H1-S2 and H1-S3 found; H1-S5 (decision 2026-11-16 #14)
-follows S2-FIX6 (decision 2026-11-16 #13). H1-S4 and H1-S5 have not themselves been
-reviewed yet. The format
-`weave-record/1` is at version 1.0: it passed the J1 (2026-11-25) and J2
-(2026-12-05) acceptance round trips, and the regression set in
-`vectors/frozen/v1.0/` is frozen. Nothing in this file claims that a CI run or a gate has passed; run the
-commands below on your checkout.
-
-## Workspace layout
-
-```
-verifiers/rust/
-  Cargo.toml                     workspace (resolver 2), shared metadata and deps
-  hyphaweave-verify/             library crate: the verifier
-    src/lib.rs                   public API (three entry points + report constants)
-    src/options.rs               VerifyOptions, ContainerInput, UsageError
-    src/report.rs                Report model (§14.6)
-    src/report_json.rs           deterministic report bytes (§14.6)
-    src/envelope.rs              record envelope, sigs grammar, refs and labels
-    src/record.rs                single-record pipeline (§14.5)
-    src/context.rs               trust/key/grant state and cross-record checks
-    src/container.rs             container pipeline (§11), report assembly
-    src/zip.rs                   zip structure parser (§11.9 phases, ZIP64, bounded DEFLATE)
-    src/vectors.rs               conformance-vector runner (§14.10)
-    src/ed25519.rs               strict Ed25519 profile (§3, RFC 8032)
-    src/timestamp.rs             RFC 3161 / CMS / X.509 profile (§12), schema walk of check 1
-    src/der.rs                   strict DER reader written from X.690 (§12.2 1a)
-    src/operator.rs              operator inputs: --keys, --tsa-trust, --previous (§14.1)
-    src/limitations.rs           closed L_* limitation identifiers (§14.9)
-    src/kinds.rs                 registered-kind body schemas and obligations (§7)
-    src/json.rs, src/value.rs    WR-CJ parser/writer (§1)
-    src/digest.rs, src/b64.rs    byte constructions and encodings (§2)
-    src/time.rs, src/patterns.rs TS literals and shared grammars (§2.8)
-    src/limits.rs                §13 size and nesting limits
-    src/labels.rs                SPDX licence expression syntax (§8.7)
-    src/error_codes.rs           closed error/notice registry
-    src/v2/                      `weave-record/2` (draft): see below
-  hyphaweave-verify-rs/          command-line front end (§14.1)
-  tests in hyphaweave-verify/tests/   external-vector and report-byte integration tests
-  deny.toml                      cargo-deny policy (licences, bans, sources, advisories)
-  scripts/                       gate 3 comparison, crash-fuzz gate, differential fuzzing
-                                 (tooling, not part of the verifier)
-```
-
-The library crate and the CLI are in one Cargo workspace. The library has no
-I/O of its own: `record` targets are raw bytes and containers are a directory,
-zip bytes or an already-materialised file map. A directory container is read
-by the library through bounded probes (§13); the `operator` module offers the
-bounded, `lstat`-first readers that the CLI uses for operator inputs and
-targets. The CLI is the only place that reads the environment.
-
-## `weave-record/2` (draft, provisional)
-
-`src/v2/` verifies the draft format of `spec/weave-record-2.md`. The operator
-selects it with a local policy; the input never selects a version, and the
-version 1 commands are unchanged:
+## Use
 
 ```bash
-hyphaweave-verify-rs record <file> --policy <file> [--context <dir>]
-hyphaweave-verify-rs container <dir|zip> --policy <file> [--context <dir>]
+cargo build --locked --release --manifest-path verifiers/rust/Cargo.toml
+verifiers/rust/target/release/hyphaweave-verify-rs record <file> --policy <file> [--context <dir>]
+verifiers/rust/target/release/hyphaweave-verify-rs container <dir|zip> --policy <file> [--context <dir>]
 ```
 
-It is written from `spec/weave-record-2.md`, `spec/error-codes-2.md` and
-`schemas/v2/`. It shares the JSON, base64url, time, DER, Ed25519 and zip readers
-with version 1. ML-DSA-65 and SLH-DSA-SHA2-192s come from the crates `ml-dsa`
-and `slh-dsa` and are called only in `src/v2/suites.rs`. Neither crate has a
-FIPS validation, and this verifier has had no external review. The tests
-`tests/v2_*.rs` sign their own material with public test keys.
+Options, exit codes and report are those of [the Python verifier](../python/README.md). The minimum Rust version is 1.88. As a library:
+`hyphaweave_verify::v2::{Options, verify_record, verify_container}`.
 
-Memory: a zip file within its limit (1,140,850,688 bytes) is read into memory as
-a whole, and so is each file of a container except blobs. A larger zip file, and
-a file above the limit of its class in a directory, is refused by its size and
-not read. The JSON weight limit (its §11.2) bounds the memory of parsed values.
+A zip file within its limit (1,140,850,688 bytes) is read into memory as a whole, and so is each file of a container except
+blobs. Anything larger is refused by its size and not read.
 
-## Building
+## Code
 
-The crate needs a stable Rust toolchain (MSRV `1.88`). From the repository root:
+| Path in `hyphaweave-verify/src/` | Content |
+|---|---|
+| `json.rs`, `value.rs`, `b64.rs`, `patterns.rs`, `time.rs` | JSON, encodings, grammars, times |
+| `ed25519.rs` | strict Ed25519 on `curve25519-dalek` |
+| `der.rs`, `timestamp.rs` | strict DER, RFC 3161 receipts |
+| `zip.rs`, `v2/deflate.rs` | zip structure, deflate |
+| `v2/suites.rs` | the only place that calls the signature libraries for records |
+| `v2/policy.rs`, `identity.rs`, `world.rs`, `record.rs` | policy, identity log, context, records |
+| `v2/container.rs`, `layout.rs`, `manifest.rs`, `receipt.rs`, `evidence.rs` | containers, timestamps, evidence |
+| `v2/work.rs`, `limits.rs`, `report.rs` | work limit, sizes, report |
+
+`hyphaweave-verify-rs/` is the command line only.
+
+## Tests
 
 ```bash
-cargo build --manifest-path verifiers/rust/Cargo.toml
-cargo build --manifest-path verifiers/rust/Cargo.toml --release
+cargo test --locked --manifest-path verifiers/rust/Cargo.toml --workspace
+cargo test --locked --release --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify --test byte_flip -- --include-ignored --nocapture
 ```
 
-The local development sandbox used during H1 keeps the cargo registry cache
-inside the repository (the directory is already ignored). This is a sandbox
-workaround only; CI and normal checkouts do not need it:
-
-```bash
-export PATH="$HOME/.cargo/bin:$PATH"
-export CARGO_HOME="$PWD/.tmp-work/cargo-home"
-```
-
-## Running the CLI
-
-The command surface is the §14.1 surface of an independent implementation:
-
-```
-hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--strict-revocations] [--spec-version <1.0|1.1>] [--json]
-hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--strict-revocations] [--spec-version <1.0|1.1>] [--json]
-hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--spec-version <1.0|1.1>] [--json]
-hyphaweave-verify-rs --help | --version
-```
-
-`--spec-version <1.0|1.1>` (all three commands, default `1.1`) selects the version of the specification
-text (§0.3). Version 1.1 refuses every signature by a key that has a valid `key-compromise` revocation,
-whatever a receipt shows (§9.4); lets every valid key revocation take effect, whatever time it claims (§9.5,
-§11.5); and gives a key that only a rotation record names no material outside that rotation record (§5.3).
-A report made under version 1.1 has the member `"spec_version": "1.1"`. `--spec-version 1.0` gives the
-verdicts of version 1.0, and the frozen set is run with it.
-
-`--no-compromise-rescue` (container command) and `--strict-revocations` (record and container commands)
-matter only under `--spec-version 1.0`: there they apply the §9.4 and the §9.5 rule of version 1.1 one at a
-time, and the report names them in a member `strict_options`. Under version 1.1 they change nothing and are
-not named ([`security/advisories/`](../../security/advisories/)).
-
-`--json` is accepted and is the default. A run prints exactly one deterministic
-JSON report to standard output; usage and I/O errors go to standard error and
-exit code `2`. Operator inputs (`--keys`, `--tsa-trust`, `--previous`) are
-checked before verification: their kind is established with `lstat`, reads are
-bounded, and any failure is exit `2` naming the option and file (§14.1).
-
-The test-only check-skip hook of §14.7 is reachable only through the global
-`--test-hooks` switch: `WEAVE_VERIFY_SKIP_CHECKS` is read only when that switch
-is present, an unregistered token is a usage error, and a report with a
-non-empty `checks_disabled` exits with `3`. Never use it in production.
-
-Exit codes (§14.8): `0` valid (or `erased` for a placeholder record, or every
-vector case matched), `1` invalid, unverifiable or a vector mismatch, `2` usage
-or I/O error (no report), `3` a report was produced with checks disabled by the
-test hook.
-
-Examples from the repository root:
-
-```bash
-# one record target, with the public synthetic test keyset as context
-cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    record vectors/digest/record-unsigned/record.json --keys vectors/keys/keyset
-
-# one L0 container target
-cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    container vectors/container/l0-minimal/container --keys vectors/keys/keyset
-
-# an L2 container with the test TSA anchor
-cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    container vectors/integrity-levels/l2-valid/container \
-    --keys vectors/keys/keyset \
-    --tsa-trust vectors/integrity-levels/l2-valid/tsa.crt.pem
-
-# every committed conformance case
-cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    vectors vectors
-cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    vectors vectors/frozen/v1.0 --spec-version 1.0
-```
-
-All key material under `vectors/keys/` is synthetic, deliberately public test
-material; never trust it outside this repository's tests.
-
-## Library API
-
-The public surface is deliberately small: three entry points that take input
-plus `VerifyOptions` and return a `Report` (or a `UsageError` for I/O and usage
-problems), and the report serializer.
-
-```rust
-use hyphaweave_verify::{report_json, verify_record, VerifyOptions};
-
-let record_bytes = std::fs::read("record.json").unwrap();
-let report = verify_record(&record_bytes, &VerifyOptions::new()).unwrap();
-let bytes = report_json::to_bytes(&report);       // deterministic §14.6 bytes
-std::io::stdout().write_all(&bytes).unwrap();
-```
-
-`verify_container` accepts `ContainerInput::Directory`, `ContainerInput::Zip`
-and `ContainerInput::Files`; `verify_vectors` runs a conformance directory.
-`VerifyOptions` carries the local keyset bytes (`--keys`), TSA trust anchors
-(`--tsa-trust`) and an optional previous container (`--previous`). The
-test-only skip set (`VerifyOptions::skip_checks`) exists only when the crate is
-built with the `test-hooks` cargo feature; a default build has no such field.
-`report.input.sha256`/`size` are `Option`s (`null` for an oversize record
-target or a directory container without a readable manifest, §14.6).
-`operator::{load_keyset, read_tsa_trust, open_previous, open_container,
-read_record_target}` are the bounded readers the CLI uses. Reports are
-deterministic: no clock, locale, time zone, environment or filesystem-order
-dependence, and `report_json::to_bytes` implements the §14.6 byte rule
-(UTF-16 member order, two-space indent, ASCII output with lowercase `\uXXXX`
-escapes, one trailing LF) without a JSON serialization dependency.
+The second one changes every octet of every valid test case and takes long; it is ignored by default.
 
 ## Dependencies
 
-The direct dependencies and their purposes are listed below; the versions are
-the ones pinned in `Cargo.lock`. `Cargo.lock` pins 65 third-party packages
-(67 with the two workspace crates); a host build compiles 53 of them,
-the rest are optional or target-specific. All are permissive and all come from
-crates.io. `cargo tree` and `cargo metadata` are the authoritative sources:
-
-```bash
-cargo tree --manifest-path verifiers/rust/Cargo.toml --workspace
-```
-
-H1-FIX1 (R2) removed `der`, `cms`, `x509-cert`, `spki` and `const-oid` as
-direct dependencies: RFC 3161 receipts, CMS `SignedData` and X.509 certificates
-are walked by the verifier's own strict DER module (`src/der.rs`), whose rules
-come from X.690 and the ASN.1 modules, not from a parsing library. Some of those
-crates remain in the tree only as internals of `rsa`/`p256`/`p384`, where they
-decode the signer's `SubjectPublicKeyInfo` after the verifier has checked its
-DER itself.
-
-### Direct dependencies
+Versions are pinned in `Cargo.lock`; all crates come from crates.io.
 
 | crate | version | purpose | licence |
 |---|---|---|---|
-| `sha2` | 0.10.9 | SHA-256, SHA-384 and SHA-512 for the byte constructions and digests (§2.2–§2.5) | MIT OR Apache-2.0 |
-| `curve25519-dalek` | 5.1.0 | Edwards point/scalar arithmetic for the strict §3 profile (not its convenience verifier) | BSD-3-Clause |
-| `miniz_oxide` | 0.8.9 | raw DEFLATE decoding for zip-form containers (§11.9); the zip structure itself is parsed by the verifier | MIT OR Zlib OR Apache-2.0 |
-| `rsa` | 0.10.0 | RSA PKCS#1 v1.5 signature verification for timestamp signers (§12.2, X6) | MIT OR Apache-2.0 |
-| `p256` | 0.14.0 | ECDSA P-256 verification for timestamp signers (§12.2, X6) | Apache-2.0 OR MIT |
-| `p384` | 0.14.0 | ECDSA P-384 verification for timestamp signers (§12.2, X6) | Apache-2.0 OR MIT |
-| `signature` | 3.0.0 | signature-trait glue between the verifier and `rsa`/`ecdsa` | Apache-2.0 OR MIT |
-| `ml-dsa` | 0.1.3 | ML-DSA-65 verification for `weave-record/2` (draft) | Apache-2.0 OR MIT |
-| `slh-dsa` | 0.2.0 | SLH-DSA-SHA2-192s verification for `weave-record/2` (draft) | Apache-2.0 OR MIT |
+| `sha2` | 0.10.9 | SHA-256, SHA-384 and SHA-512 | MIT OR Apache-2.0 |
+| `curve25519-dalek` | 5.1.0 | point and scalar arithmetic for the strict Ed25519 profile | BSD-3-Clause |
+| `ml-dsa` | 0.1.3 | ML-DSA-65 verification | Apache-2.0 OR MIT |
+| `slh-dsa` | 0.2.0 | SLH-DSA-SHA2-192s verification | Apache-2.0 OR MIT |
+| `miniz_oxide` | 0.8.9 | raw deflate | MIT OR Zlib OR Apache-2.0 |
+| `rsa` | 0.10.0 | RSA PKCS #1 v1.5 of timestamp authorities | MIT OR Apache-2.0 |
+| `p256`, `p384` | 0.14.0 | ECDSA of timestamp authorities | Apache-2.0 OR MIT |
+| `signature` | 3.0.0 | traits of the crates above | Apache-2.0 OR MIT |
+
+None of them is claimed to have a FIPS validation or an audit.
 
 ### Transitive dependencies
 
@@ -328,65 +143,4 @@ BSD-1-Clause, Zlib) and are resolved by an allowed branch; add one to the allow 
 future dependency requires it outright. crates.io is the only allowed source:
 unknown registries and git dependencies are denied.
 
-The advisory check ignores nothing. H1-FIX1 (R2) moved to `rsa` 0.10 and
-`p256`/`p384` 0.14, which removed RUSTSEC-2023-0071 (`rsa` 0.9) and
-RUSTSEC-2026-0387 (`crypto-bigint` 0.5) from the tree; `cargo audit` runs
-without `--ignore`.
-
-## Tests and gates
-
-```bash
-# from the repository root
-cargo fmt --manifest-path verifiers/rust/Cargo.toml --all --check
-cargo clippy --manifest-path verifiers/rust/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path verifiers/rust/Cargo.toml --workspace
-
-# conformance vectors (exit 0 = every case matched)
-cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
-cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    vectors vectors/frozen/v1.0 --spec-version 1.0
-
-# supply chain (run from verifiers/rust/)
-( cd verifiers/rust && cargo deny check )
-( cd verifiers/rust && cargo audit )
-
-# crash-fuzz gate (deterministic mutants of the vectors; Rust CLI only)
-cargo build --release --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs
-python3 verifiers/rust/scripts/crash_fuzz.py --count 2000 --jobs 2
-
-# gate 3: two-implementation report comparison (only after the vectors pass)
-./.venv/bin/python verifiers/rust/scripts/compare_reports.py --include-frozen
-```
-
-The test suite has three layers:
-
-1. **Unit tests** in the modules themselves, covering the WR-CJ parser, the
-   fixed Ed25519 verification order, TS arithmetic, label propagation, grant
-   subsets, limits and report serialization.
-2. **Integration tests** in `hyphaweave-verify/tests/`: the RFC 8032 and
-   Wycheproof Ed25519 vectors, the RFC 8785-derived canonical-JSON material,
-   the report byte format, the committed L2 timestamp cases, the targeted
-   probes that pin the checks the vectors do not reach (`tests/probes.rs`, R4;
-   `tests/identity.rs`, the full record identity of §6.3/§10.3; and
-   `tests/l2_probes.rs`, the `Extension.critical` DEFAULT row and the
-   chain-head `renews` rule on a re-signed receipt; `tests/precedence.rs`,
-   a §5.5.2 check-order case, H1-FIX2) and the small-stack nesting test
-   (`tests/small_stack.rs`, R6: the whole verifier on a 128 KiB stack, the
-   JSON parser, writer, `Clone` and `Drop` on a 32 KiB stack). The slow
-   corpus-wide ablation and byte-flip gates in `tests/gates.rs` are `#[ignore]`d
-   and run with `--release --include-ignored`; CI runs them in a job of their own.
-3. **The conformance runner** (`vectors <dir>`) over every case in `vectors/`
-   and the frozen regression set, which is also what CI runs.
-
-The full gate list, including the Python job, is in
-[`CONTRIBUTING.md`](../../CONTRIBUTING.md) and
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). The Rust job in
-that workflow builds this workspace, runs the commands above and then runs the
-gate-3 comparison script; it does not claim a particular run passed.
-
-## Licence
-
-Code in this directory is Apache-2.0. Specification prose and the rest of the
-repository prose are CC-BY-4.0. See [`LICENSING.md`](../../LICENSING.md) for the
-file-level split and [`SECURITY.md`](../../SECURITY.md) for what a valid
-signature does and does not prove.
+No advisory is ignored; `cargo audit` runs without `--ignore`.

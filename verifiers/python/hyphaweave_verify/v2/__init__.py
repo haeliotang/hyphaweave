@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 # SPDX-License-Identifier: Apache-2.0
 
-"""Verifier for the draft format ``weave-record/2`` (``spec/weave-record-2.md``).
+"""Verifier for the format ``weave-record/2`` (``spec/weave-record-2.md``).
 
-Selected by the operator with ``--policy``; version 1 behaviour is unchanged.
+The only format of this verifier. ``weave-record/1`` is retired (archive/v1/).
 
 * :mod:`.codes` -- the closed registry of codes;
 * :mod:`.encoding` -- digests, identifiers and time arithmetic;
@@ -16,17 +16,3 @@ Selected by the operator with ``--policy``; version 1 behaviour is unchanged.
 * :mod:`.engine` -- signatures, dependencies and record verdicts;
 * :mod:`.cli` -- inputs, report and exit codes.
 """
-
-from __future__ import annotations
-
-from typing import Sequence
-
-
-def selected(arguments: Sequence[str]) -> bool:
-    """Whether ``--policy`` is given as an option (§1.2)."""
-    for argument in arguments:
-        if argument == "--":
-            return False
-        if argument == "--policy" or argument.startswith("--policy="):
-            return True
-    return False

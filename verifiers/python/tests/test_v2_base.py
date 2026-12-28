@@ -17,6 +17,7 @@ import sys
 import pytest
 
 import v2_material as m
+from conftest import V1_VECTORS
 from hyphaweave_verify import v2
 from hyphaweave_verify.v2 import codes, encoding, suites
 from hyphaweave_verify.v2 import cli as v2_cli
@@ -372,23 +373,30 @@ def test_usage_errors(good, arguments):
     assert (code, output) == (2, b"") and errors and "Traceback" not in errors
 
 
-def test_policy_after_a_double_dash_does_not_select_version_2():
-    assert v2.selected(["record", "x", "--policy", "p"])
-    assert v2.selected(["record", "x", "--policy=p"])
-    assert not v2.selected(["record", "x", "--", "--policy"])
-    assert not v2.selected(["record", "x"])
+def test_help_and_version_are_the_only_other_requests():
+    from hyphaweave_verify import __version__
+
+    code, output, errors = command("--help")
+    assert code == 0 and b"--policy" in output and not errors
+    code, output, errors = command("--version")
+    assert (code, errors) == (0, "") and output.decode().split() == [
+        "hyphaweave-verify", __version__, "(weave-record/2)"
+    ]
+    for arguments in ((), ("--help", "--help"), ("--version", "x"), ("-h",), ("vectors", "--help")):
+        assert command(*arguments)[:2] == (2, b"")
 
 
-def test_versions_are_never_tried_after_one_another(bench, good):
+def test_version_1_is_refused(good):
+    """Without --policy no format is guessed; with it a version 1 file is invalid."""
     path, policy, _ = good
-    v1_record = pathlib.Path(__file__).resolve().parents[3] / "vectors"
-    sample = next(iter(sorted(v1_record.glob("**/record.json"))), None)
-    assert sample is not None
+    sample = V1_VECTORS / "stage" / "accepted-signed" / "record.json"
+    for arguments in (("record", str(sample)), ("record", path), ("container", str(sample.parent))):
+        code, output, errors = command(*arguments)
+        assert (code, output) == (2, b"") and "weave-record/1 is retired" in errors
     code, output, _ = command("record", str(sample), "--policy", policy)
-    assert code == 1 and json.loads(output)["records"][0]["error"] == "E_ENV_FORMAT"
-    code, output, _ = command("record", path, "--json")
-    v1_report = json.loads(output)
-    assert code == 1 and v1_report["spec"] == "weave-record/1" and v1_report["verdict"] == "invalid"
+    report = json.loads(output)
+    assert code == 1 and report["verdict"] == "invalid"
+    assert report["records"][0]["error"] == "E_ENV_FORMAT"
 
 
 def test_internal_failure_gives_no_report_and_no_traceback(good, monkeypatch):

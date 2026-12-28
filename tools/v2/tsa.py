@@ -6,7 +6,7 @@
 
 The DER is written by hand so that every defect is exactly the one asked for.
 All keys are public test keys: the RSA key is the published one of
-``vectors/keys/tsa/``, the others are derived from their names. ``rsa-1024`` and
+``archive/v1/vectors/keys/tsa/``, the others are derived from their names. ``rsa-1024`` and
 ``rsa-e3`` are deliberately weak keys that a verifier has to refuse.
 """
 
@@ -113,7 +113,7 @@ def derived(kind: str, size: int) -> bytes:
 @lru_cache(maxsize=None)
 def private(kind: str) -> Any:
     if kind == "rsa":
-        return RSA.import_key((ROOT / "vectors" / "keys" / "tsa" / "tsa.key.pem").read_bytes())
+        return RSA.import_key((ROOT / "archive" / "v1" / "vectors" / "keys" / "tsa" / "tsa.key.pem").read_bytes())
     if kind == "rsa-1024":
         return RSA.generate(1024, io.BytesIO(derived(kind, 1 << 20)).read, 65537)
     if kind == "rsa-e3":

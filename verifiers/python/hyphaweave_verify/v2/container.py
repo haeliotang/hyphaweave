@@ -13,8 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable
 
-from .. import encoding as v1_encoding, grammar, kinds, zipread
-from ..container import _is_safe_relative_path
+from .. import encoding as v1_encoding, grammar, zipread
 from ..errors import UsageError
 from . import encoding, evidence, records, suites
 from .codes import V2Error
@@ -42,6 +41,18 @@ _BLOB = re.compile(r"blobs/sha384/([0-9a-f]{96})")
 _RECEIPT = re.compile(r"signatures/timestamp-" + _NUMBER + r"\.tsr")
 _SET_JSON = re.compile(r"evidence/" + _NUMBER + r"/(manifest\.json|manifest\.sig\.json)")
 _SET_RECEIPT = re.compile(r"evidence/" + _NUMBER + r"/timestamp-" + _NUMBER + r"\.tsr")
+
+
+def _is_safe_relative_path(name: str) -> bool:
+    if not name or name.startswith("/") or "\\" in name or "\x00" in name:
+        return False
+    if name.endswith("/"):
+        return False
+    segments = name.split("/")
+    for segment in segments:
+        if segment in ("", ".", ".."):
+            return False
+    return True
 
 
 def class_limit(path: str) -> int | None:
@@ -216,8 +227,6 @@ def _read_zip(handle: BinaryIO) -> dict[str, ContainerFile]:
             handle,
             max_entries=MAX_ENTRIES,
             max_declared_total=MAX_TOTAL_BYTES,
-            settled=True,
-            count_readable=True,
         )
     except zipread.ZipLimitError:
         raise V2Error("E_CONTAINER_SIZE", "entries or declared total") from None
@@ -232,7 +241,7 @@ def _read_zip(handle: BinaryIO) -> dict[str, ContainerFile]:
     if any(class_limit(entry.name) is None for entry in members):
         raise V2Error("E_CONTAINER_ENTRY", "outside the layout")
     return {
-        entry.name: _read_file(zipread._iter_entry_chunks(handle, entry, settled=True), entry.name)
+        entry.name: _read_file(zipread._iter_entry_chunks(handle, entry), entry.name)
         for entry in members
     }
 
@@ -308,7 +317,7 @@ def check_manifest(manifest: dict[str, Any]) -> None:
         for entry in _array(manifest["records"], 1, 50_000):
             _closed(entry, ("digest", "file_digest", "id", "kind"))
             _need(is_digest(entry["digest"]) and is_digest(entry["file_digest"]))
-            _need(grammar.is_valid_id(entry["id"]) and kinds.is_kind_syntax(entry["kind"]))
+            _need(grammar.is_valid_id(entry["id"]) and grammar.is_kind_syntax(entry["kind"]))
         _ascending([entry["digest"] for entry in manifest["records"]])
         for entry in _array(manifest["blobs"], 0, 10_000):
             _closed(entry, ("digest", "size"))

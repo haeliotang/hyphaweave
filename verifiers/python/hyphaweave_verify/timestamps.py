@@ -1,64 +1,24 @@
 # SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 # SPDX-License-Identifier: Apache-2.0
 
-"""L2 external anchors: the RFC 3161 verification profile (decision #34 / S5).
+"""RFC 3161 receipts: the parsing and certificate checks of version 1 §12.2.
 
-The profile is a fixed MUST list; each failing check maps to one registry code
-and the first failing check of a token decides that token's state:
-
-1. DER ``TimeStampResp`` with ``PKIStatusInfo.status == 0`` (granted) —
-   ``E_TS_SCHEMA`` (grantedWithMods and every other status fail);
-2. CMS ``SignedData`` encapsulating ``id-ct-TSTInfo``, TSTInfo version 1 —
-   ``E_TS_SCHEMA``;
-3. ``messageImprint.hashAlgorithm == sha256`` — ``E_TS_SCHEMA``;
-4. ``messageImprint.hashedMessage`` equals the manifest digest for the chain
-   head, or ``SHA-256(previous TSR bytes || manifest digest)`` for a renewal —
-   ``E_TS_IMPRINT``;
-5. ``signerInfo.digestAlgorithm == sha256`` — ``E_TS_SCHEMA``;
-6. signature algorithm allowlist (RSA PKCS#1 v1.5 SHA-256/384/512, ECDSA
-   SHA-256/384; RSA-PSS and everything else) — ``E_TS_CERT``;
-7. the signer certificate MUST be carried inside the token — ``E_TS_CMS``;
-8. ESS ``signingCertificateV2`` MUST be present and match the signer
-   certificate (v1-only or missing fails) — ``E_TS_CMS``;
-9. the signed-attributes ``messageDigest`` equals ``SHA-256(eContent)`` —
-   ``E_TS_CMS``;
-10. the CMS signature over ``DER(SET OF signedAttrs)`` verifies under the signer
-    certificate — ``E_TS_CMS``;
-11. EKU ``id-kp-timeStamping`` and (when present) KeyUsage
-    ``digitalSignature`` — ``E_TS_CERT``;
-12. the certificate validity window covers ``genTime`` — ``E_TS_CERT``;
-13. trust anchor: a ``--tsa-trust`` certificate whose DER SHA-256 equals the
-    signer leaf certificate; otherwise the timestamp is ``present-unverified``
-    with ``E_TS_UNTRUSTED`` (the container may not be valid);
-14. ``genTime`` normalised to integer milliseconds (fraction beyond ms floored);
-15. renewal chain structure is a single chain rooted at ``renews = null``; the
-    chain order is defined by the ``renews`` links alone and the receipt number
-    strictly increases along it (§12.2 check 14, §12.4) — ``E_TS_RENEWAL``.
-
-No network access, no wall clock, no trust-store discovery: anchors are supplied
-by the caller (``--tsa-trust``).
+weave-record-2 §1.3 incorporates checks 1, 2, 11 and 12 of that section; §9.4 adapts
+them. The other checks (imprint, algorithms, CMS signature, trust) are in
+:mod:`.v2.receipts`. Every failure here is ``E_TS_SCHEMA`` or ``E_TS_CERT``. No network
+access, no wall clock, no trust store.
 """
 
 from __future__ import annotations
 
-import calendar
 import datetime as _datetime
-import hashlib
 import re
-import warnings
-from dataclasses import dataclass, field
-from pathlib import Path
 
 from asn1crypto import tsp
-from cryptography import x509 as cryptography_x509
-from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 
-from . import der_schema, operator_input
-from .errors import UsageError, WeaveError
+from . import der_schema
+from .errors import WeaveError
 
-MAX_TIMESTAMP_BYTES = 1_048_576
 
 #: Internal strict-DER violation marker (check 1a scan and the 1b/1c walk).
 _DerViolation = der_schema.DerViolation
@@ -74,473 +34,10 @@ _DER_ACCESS_ERRORS = (
     UnicodeError,
 )
 
-#: V2/X2: the per-receipt boundary also catches the parsing-class exceptions the
-#: DER/X.509 libraries raise for structures that parse far enough to be handed to
-#: them (cryptography's InvalidVersion for a malformed certificate version), plus
-#: AttributeError from asn1crypto's lazy objects for an unexpected tag type. The
-#: specification says any DER decoding or receipt-structure failure, wherever
-#: discovered, is check 1's E_TS_SCHEMA.
-_RECEIPT_PARSE_ERRORS = _DER_ACCESS_ERRORS + (
-    cryptography_x509.InvalidVersion,
-    AttributeError,
-)
-
-#: S11/§13: total accuracy of one receipt, in seconds. A receipt whose
-#: normalised accuracy exceeds this (or whose conversion overflows a signed
-#: 64-bit microsecond value) is invalid with ``E_TS_SCHEMA`` and can never
-#: rescue a compromised-key signature.
-MAX_TS_ACCURACY_SECONDS = 86_400
-MAX_TS_ACCURACY_US = MAX_TS_ACCURACY_SECONDS * 1_000_000
-
-#: Signed 64-bit bound used by the rescue arithmetic (§9.4/S11).
-INT64_MAX = (1 << 63) - 1
-
-STATE_VERIFIED = "verified"
-STATE_PRESENT_UNVERIFIED = "present-unverified"
-STATE_INVALID = "invalid"
-
-#: RDNSequence OIDs (dotted) of the accepted CMS signature algorithms.
-_RSA_PKCS1V15_OIDS = {
-    # `openssl ts` emits the generic rsaEncryption OID and carries the digest
-    # algorithm in signerInfo.digestAlgorithm (which MUST be sha256, check 5).
-    "1.2.840.113549.1.1.1": hashes.SHA256,
-    "1.2.840.113549.1.1.11": hashes.SHA256,
-    "1.2.840.113549.1.1.12": hashes.SHA384,
-    "1.2.840.113549.1.1.13": hashes.SHA512,
-}
-_ECDSA_OIDS = {
-    "1.2.840.10045.4.3.2": hashes.SHA256,
-    "1.2.840.10045.4.3.3": hashes.SHA384,
-}
-_SHA256_OID = "2.16.840.1.101.3.4.2.1"
-
-
-@dataclass(frozen=True)
-class TimestampResult:
-    """The verification outcome for one listed TSR.
-
-    ``gen_time_us`` is genTime in integer microseconds; ``accuracy_us`` is the
-    TSTInfo accuracy normalised to microseconds (absent fields count as 0).
-    Compromise rescue uses ``gen_time_us + accuracy_us < effective_at_us``.
-    """
-
-    path: str
-    digest: str
-    state: str
-    gen_time: str | None
-    gen_time_ms: int | None
-    error: str | None
-    gen_time_us: int | None = None
-    accuracy_us: int = 0
-    #: T3: the receipt's accuracy is above MAX_TS_ACCURACY (or its conversion
-    #: overflows). It is *unusable evidence*, not a format error: the receipt is
-    #: present-unverified with E_TS_UNTRUSTED and can neither rescue a
-    #: compromised-key signature nor support an L2 claim.
-    unusable: bool = False
-
-    def to_report(self, index: int) -> dict[str, object]:
-        return {
-            "gen_time": self.gen_time,
-            "index": index,
-            "path": self.path,
-            "state": self.state,
-        }
-
-
-@dataclass
-class TimestampArchive:
-    """The outcome of verifying a container's timestamp archive (all listed TSRs)."""
-
-    results: list[TimestampResult] = field(default_factory=list)
-    chain_paths: tuple[str, ...] = ()
-    errors: list[str] = field(default_factory=list)
-    anchor_verified: bool = False
-
-    @property
-    def earliest_verified_gen_time_ms(self) -> int | None:
-        values = [
-            result.gen_time_ms
-            for result in self.results
-            if result.state == STATE_VERIFIED and result.gen_time_ms is not None
-        ]
-        return min(values) if values else None
-
-    def verified_results(self) -> list[TimestampResult]:
-        """Every individually verified receipt (used for compromise rescue evidence)."""
-        return [result for result in self.results if result.state == STATE_VERIFIED]
-
-
-#: W4/§14.1: the exception types the trust-anchor PEM loader can raise for a
-#: malformed operator file. ``load_pem_x509_certificates`` raises ``ValueError``
-#: for a missing/garbled PEM block or undecodable DER and
-#: ``cryptography.x509.InvalidVersion`` (not a ``ValueError``) for a certificate
-#: whose version field is out of range (recheck3 H4, crash_fuzz seed 777);
-#: ``UnsupportedAlgorithm`` and ``TypeError``/``OverflowError``/``UnicodeError``
-#: are the remaining parsing-class types of the cryptography API surface used
-#: here. Every one of them is a usage error (exit 2), never a crash.
-TRUST_ANCHOR_PARSE_ERRORS = (
-    ValueError,
-    TypeError,
-    OverflowError,
-    UnicodeError,
-    cryptography_x509.InvalidVersion,
-    UnsupportedAlgorithm,
-)
-
-
-_PEM_BLOCK = re.compile(
-    rb"-----BEGIN CERTIFICATE-----\r?\n(.*?)-----END CERTIFICATE-----", re.DOTALL
-)
-_PEM_BASE64_LINE = re.compile(rb"^[A-Za-z0-9+/]*={0,2}$")
-
-
-def parse_trust_anchors(pem_bytes: bytes) -> frozenset[bytes]:
-    """Parse a PEM bundle of trust-anchor certificates into DER SHA-256 fingerprints.
-
-    W4/§14.1: ``--tsa-trust`` is operator input exactly like ``--keys``. A file
-    that is not a bundle of one or more well-formed PEM certificates is a usage
-    error (:class:`UsageError`, exit 2, no report); it is never silently treated
-    as an empty anchor set.
-
-    S2/F62/F63 (§14.1): each certificate "decodes as an X.509 certificate"
-    under the rules of §12.2 1e -- the RFC 5280 module walk with the 1b/1c
-    rules, the version constraints and the 1a rules for every extension value
-    -- and under no parsing library's habits.
-    """
-    import base64
-    import binascii
-
-    blocks = _PEM_BLOCK.findall(pem_bytes)
-    if b"-----BEGIN" in _PEM_BLOCK.sub(b"", pem_bytes):
-        raise UsageError("TSA trust file has a PEM block that is not a certificate")
-    fingerprints: set[bytes] = set()
-    for block in blocks:
-        lines = [line.strip() for line in block.splitlines() if line.strip()]
-        if not lines or any(not _PEM_BASE64_LINE.fullmatch(line) for line in lines):
-            raise UsageError("TSA trust file has a malformed PEM certificate block")
-        try:
-            der = base64.b64decode(b"".join(lines), validate=True)
-        except (binascii.Error, ValueError) as error:
-            raise UsageError("TSA trust file has a malformed PEM certificate block") from error
-        try:
-            check_certificate_1e(der, "trust anchor")
-        except WeaveError as error:
-            raise UsageError(
-                "TSA trust file holds a certificate that does not decode under §12.2 1e"
-            ) from error
-        fingerprints.add(hashlib.sha256(der).digest())
-    if not fingerprints:
-        raise UsageError("TSA trust file contains no certificate")
-    return frozenset(fingerprints)
-
-
-def load_trust_anchor_file(path: Path) -> bytes:
-    """Read and validate a ``--tsa-trust`` file; usage error names the file (W4).
-
-    X3/§14.1: the path must be a regular file (``lstat`` before opening, so a
-    FIFO never blocks the verifier) and is read with the bound
-    ``MAX_TIMESTAMP_BYTES``; anything else is a usage error.
-    """
-    data = operator_input.read_bounded_file(path, "--tsa-trust", MAX_TIMESTAMP_BYTES)
-    try:
-        parse_trust_anchors(data)
-    except UsageError as error:
-        raise UsageError("--tsa-trust %s: %s" % (path, error)) from error
-    return data
-
 
 # ---------------------------------------------------------------------------
-# Archive-level verification (renewal chain + per-token checks)
+# Decoding (checks 1 and 2)
 # ---------------------------------------------------------------------------
-
-
-def verify_timestamp_archive(
-    *,
-    listed: list[dict],
-    files: dict[str, bytes],
-    manifest_digest: str,
-    trust_anchor_fingerprints: frozenset[bytes] | None,
-    oversized: frozenset[str] = frozenset(),
-    present: frozenset[str] = frozenset(),
-) -> TimestampArchive:
-    """Verify every listed TSR of a container.
-
-    Order (S8.11): the listed ``.tsr`` files are materialised and their listed
-    digests checked first (``E_TS_FILE``; an oversized file is ``E_JSON_SIZE``),
-    then the renewal-chain structure (``E_TS_RENEWAL``), then every token's
-    checks 1-13.
-
-    ``oversized`` names listed ``.tsr`` files whose byte size exceeded the
-    ``MAX_TIMESTAMP_BYTES`` class limit while reading (S4): they are invalid
-    with ``E_JSON_SIZE`` and cannot be parsed.
-    """
-    archive = TimestampArchive()
-    manifest_raw_digest = _parse_digest_bytes(manifest_digest)
-    entries: dict[str, dict] = {}
-    for entry in listed:
-        entries[entry["path"]] = entry
-    # Phase 1: every listed TSR must exist, be within the class limit and hash
-    # to the digest the attestation lists (§11.3 file-level checks), and every
-    # ``.tsr`` file present in ``signatures/`` must be listed (S2/F54: an
-    # unlisted receipt file is a file-check failure, ``E_TS_FILE``, whatever
-    # the claimed level; every listed receipt is then invalid).
-    file_errors: list[str] = []
-    file_data: dict[str, bytes] = {}
-    if any(path not in entries for path in present):
-        file_errors.append("E_TS_FILE")
-    if not entries and not file_errors:
-        return archive
-    for path in sorted(entries):
-        listed_digest = str(entries[path].get("digest", ""))
-        if path in oversized:
-            archive.results.append(
-                TimestampResult(path, listed_digest, STATE_INVALID, None, None, "E_JSON_SIZE")
-            )
-            if "E_JSON_SIZE" not in file_errors:
-                file_errors.append("E_JSON_SIZE")
-            continue
-        data = files.get(path)
-        if data is None:
-            archive.results.append(
-                TimestampResult(path, listed_digest, STATE_INVALID, None, None, "E_TS_FILE")
-            )
-            if "E_TS_FILE" not in file_errors:
-                file_errors.append("E_TS_FILE")
-            continue
-        if "sha256:" + hashlib.sha256(data).hexdigest() != listed_digest:
-            archive.results.append(
-                TimestampResult(path, listed_digest, STATE_INVALID, None, None, "E_TS_FILE")
-            )
-            if "E_TS_FILE" not in file_errors:
-                file_errors.append("E_TS_FILE")
-            continue
-        file_data[path] = data
-    if file_errors:
-        # A broken file chain stops the archive check before the renewal
-        # structure is judged; every listed receipt is invalid.
-        archive.errors.extend(file_errors)
-        invalid_code = "E_JSON_SIZE" if "E_JSON_SIZE" in file_errors else "E_TS_FILE"
-        archive.results = [
-            TimestampResult(
-                path=path,
-                digest=str(entries[path].get("digest", "")),
-                state=STATE_INVALID,
-                gen_time=None,
-                gen_time_ms=None,
-                error=invalid_code,
-            )
-            for path in sorted(entries)
-        ]
-        return archive
-    # Phase 2: renewal-chain structure (§12.2 row 14).
-    chain, structure_error = _build_renewal_chain(entries)
-    if structure_error is not None:
-        archive.errors.append("E_TS_RENEWAL")
-        archive.results = [
-            TimestampResult(
-                path=path,
-                digest=str(entries[path].get("digest", "")),
-                state=STATE_INVALID,
-                gen_time=None,
-                gen_time_ms=None,
-                error="E_TS_RENEWAL",
-            )
-            for path in sorted(entries)
-        ]
-        return archive
-    archive.chain_paths = tuple(chain)
-    previous_bytes: bytes | None = None
-    for path in chain:
-        data = file_data[path]
-        entry = entries[path]
-        listed_digest = str(entry.get("digest", ""))
-        expected_imprint = (
-            manifest_raw_digest
-            if previous_bytes is None
-            else hashlib.sha256(previous_bytes + manifest_raw_digest).digest()
-        )
-        result = verify_timestamp_token(
-            tsr_bytes=data,
-            expected_imprint=expected_imprint,
-            listed_digest=listed_digest,
-            path=path,
-            trust_anchor_fingerprints=trust_anchor_fingerprints,
-        )
-        archive.results.append(result)
-        if result.state == STATE_INVALID and result.error is not None:
-            archive.errors.append(result.error)
-        previous_bytes = data
-    _aggregate_archive(archive)
-    return archive
-
-
-def _build_renewal_chain(entries: dict[str, dict]) -> tuple[list[str], str | None]:
-    """Derive the single renewal chain (oldest -> newest) or a structure error."""
-    heads = [path for path, entry in entries.items() if entry.get("renews") is None]
-    if len(heads) != 1:
-        return [], "expected exactly one renews=null entry"
-    successor: dict[str, str] = {}
-    for path, entry in entries.items():
-        renews = entry.get("renews")
-        if renews is None:
-            continue
-        if renews not in entries:
-            return [], "renews points to an unlisted timestamp"
-        if renews in successor:
-            return [], "a timestamp is renewed by more than one entry"
-        successor[renews] = path
-    chain = [heads[0]]
-    seen = {heads[0]}
-    while chain[-1] in successor:
-        next_path = successor[chain[-1]]
-        if next_path in seen:
-            return [], "renewal chain contains a cycle"
-        chain.append(next_path)
-        seen.add(next_path)
-    if len(chain) != len(entries):
-        return [], "renewal chain does not cover every listed timestamp"
-    order = [_timestamp_path_index(path) for path in chain]
-    if order != sorted(order):
-        return [], "receipt number does not increase along the renewal chain"
-    return chain, None
-
-
-def _timestamp_path_index(path: str) -> tuple[int, str]:
-    """Sort key of the receipt number ``n`` of ``signatures/timestamp-<n>.tsr``.
-
-    ``n`` has no leading zero (§11.3), so comparing (number of digits, digits)
-    compares the integers of any size without converting them (§12.4).
-    """
-    prefix = "signatures/timestamp-"
-    if path.startswith(prefix) and path.endswith(".tsr"):
-        value = path[len(prefix):-4]
-        if value.isdigit():
-            return (len(value), value)
-    return (1 << 30, "")
-
-
-def _aggregate_archive(archive: TimestampArchive) -> None:
-    states = [result.state for result in archive.results]
-    if STATE_INVALID in states:
-        return  # invalid tokens already added their specific error
-    if states and all(state == STATE_VERIFIED for state in states):
-        archive.anchor_verified = True
-        return
-    # Anything not verified is present-unverified: trust anchor missing/mismatch.
-    if any(state == STATE_PRESENT_UNVERIFIED for state in states):
-        if "E_TS_UNTRUSTED" not in archive.errors:
-            archive.errors.append("E_TS_UNTRUSTED")
-
-
-# ---------------------------------------------------------------------------
-# Per-token verification (checks 1-13)
-# ---------------------------------------------------------------------------
-
-
-def verify_timestamp_token(
-    *,
-    tsr_bytes: bytes,
-    expected_imprint: bytes,
-    listed_digest: str,
-    path: str,
-    trust_anchor_fingerprints: frozenset[bytes] | None,
-) -> TimestampResult:
-    """Verify one TSR token; the first failing check decides the error code.
-
-    V2/X2: one receipt's whole processing is wrapped in a boundary that catches
-    only parsing-class exceptions (asn1crypto lazy DER decode/access errors:
-    ``ValueError``/``TypeError``/``KeyError``/``IndexError``/``UnicodeError``
-    and friends). The specification says any DER decoding or receipt-structure
-    failure, wherever discovered, is check 1's ``E_TS_SCHEMA``; a malformed
-    receipt must never escape as a crash.
-    """
-    try:
-        return _verify_timestamp_token_checks(
-            tsr_bytes=tsr_bytes,
-            expected_imprint=expected_imprint,
-            listed_digest=listed_digest,
-            path=path,
-            trust_anchor_fingerprints=trust_anchor_fingerprints,
-        )
-    except _RECEIPT_PARSE_ERRORS:
-        return TimestampResult(
-            path, listed_digest, STATE_INVALID, None, None, "E_TS_SCHEMA"
-        )
-
-
-def _verify_timestamp_token_checks(
-    *,
-    tsr_bytes: bytes,
-    expected_imprint: bytes,
-    listed_digest: str,
-    path: str,
-    trust_anchor_fingerprints: frozenset[bytes] | None,
-) -> TimestampResult:
-
-    state = STATE_INVALID
-    gen_time: str | None = None
-    gen_time_ms: int | None = None
-    gen_time_us: int | None = None
-    accuracy_us = 0
-    try:
-        parsed = _parse_tst_info(tsr_bytes)
-    except WeaveError as error:
-        return TimestampResult(
-            path, listed_digest, state, gen_time, gen_time_ms, error.code, gen_time_us, accuracy_us
-        )
-    signed_data, tst_info, raw_content, located_signer_certificate = parsed
-    try:
-        # Checks 3-4: hash algorithm and message imprint.
-        imprint = tst_info["message_imprint"]
-        if _oid(imprint["hash_algorithm"]["algorithm"]) != _SHA256_OID:
-            raise WeaveError("E_TS_SCHEMA", "messageImprint hash algorithm is not sha256")
-        if imprint["hashed_message"].native != expected_imprint:
-            raise WeaveError("E_TS_IMPRINT", "messageImprint does not match the manifest/anchor")
-        gen_time_value = tst_info["gen_time"].native
-        gen_time_ms = _gen_time_to_ms(gen_time_value)
-        gen_time = _format_ms(gen_time_ms)
-        # Keep the token's microsecond genTime for reporting; the T3(4)
-        # rescue comparison truncates to milliseconds (VerifiedTimestamp).
-        gen_time_us = _gen_time_to_us(gen_time_value)
-        # T3(3)/§12.2 first failing check: CMS and certificate checks (5-12) run
-        # before the accuracy checks (13).
-        signer_info, signer_certificate_der = _verify_cms(
-            signed_data, raw_content, gen_time_value, located_signer_certificate
-        )
-        fingerprint = hashlib.sha256(signer_certificate_der).digest()
-        _check_signer_certificate(signer_certificate_der, gen_time_value)
-        accuracy_value = _accuracy_to_us(tst_info)
-        if accuracy_value is None:
-            # T3(2): unusable evidence, not a format error. Present-unverified with
-            # E_TS_UNTRUSTED; never rescues, never supports L2, never invalid.
-            return TimestampResult(
-                path, listed_digest, STATE_PRESENT_UNVERIFIED, gen_time, gen_time_ms,
-                "E_TS_UNTRUSTED", gen_time_us, 0, unusable=True,
-            )
-        accuracy_us = accuracy_value
-        if gen_time_us + accuracy_us > INT64_MAX:
-            return TimestampResult(
-                path, listed_digest, STATE_PRESENT_UNVERIFIED, gen_time, gen_time_ms,
-                "E_TS_UNTRUSTED", gen_time_us, accuracy_us, unusable=True,
-            )
-        if trust_anchor_fingerprints is None or not trust_anchor_fingerprints:
-            return TimestampResult(
-                path, listed_digest, STATE_PRESENT_UNVERIFIED, gen_time, gen_time_ms,
-                "E_TS_UNTRUSTED", gen_time_us, accuracy_us,
-            )
-        if fingerprint not in trust_anchor_fingerprints:
-            return TimestampResult(
-                path, listed_digest, STATE_PRESENT_UNVERIFIED, gen_time, gen_time_ms,
-                "E_TS_UNTRUSTED", gen_time_us, accuracy_us,
-            )
-    except WeaveError as error:
-        return TimestampResult(
-            path, listed_digest, state, gen_time, gen_time_ms, error.code, gen_time_us, accuracy_us
-        )
-    return TimestampResult(
-        path, listed_digest, STATE_VERIFIED, gen_time, gen_time_ms, None,
-        gen_time_us, accuracy_us,
-    )
 
 
 def _parse_tst_info(tsr_bytes: bytes, *, locate=der_schema.signer_certificate):
@@ -667,18 +164,6 @@ def check_certificate_1e(certificate_der: bytes, label: str) -> der_schema.Certi
     return facts
 
 
-def _load_der_certificate(der: bytes):
-    """Decode one X.509 certificate without writing library warnings to stderr.
-
-    §14.1: standard error carries usage and I/O errors only; cryptography emits
-    a deprecation warning for some decodable-but-unusual certificates (for
-    example a non-positive serial number), which must not reach the stream.
-    """
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return cryptography_x509.load_der_x509_certificate(der)
-
-
 def _require_der_reencoding(schema, data: bytes, label: str) -> der_schema.WalkContext:
     """§12.2 checks 1b/1c: decode against the module definitions, re-encode, compare.
 
@@ -795,7 +280,6 @@ def _scan_tlv_end(data: bytes, position: int, end: int) -> int:
         return _scan_tlv(data, position, end)[1]
     except _DerViolation as error:  # pragma: no cover - validated just before
         raise WeaveError("E_TS_SCHEMA", "receipt is not strict DER: %s" % error) from error
-
 
 
 _DER_PRIMITIVE = 0
@@ -1102,101 +586,7 @@ def _check_der_real(data: bytes, start: int, end: int) -> None:
         raise _DerViolation("REAL NR3 text is not in the DER form of X.690 §11.3.2")
 
 
-def _verify_cms(
-    signed_data, raw_content: bytes, gen_time_value, signer_certificate_der: bytes | None
-):
-    """Checks 5-10: CMS signature, ESS v2, messageDigest."""
-    signer_infos = signed_data["signer_infos"]
-    if len(signer_infos) < 1:
-        raise WeaveError("E_TS_CMS", "timestamp token has no signerInfo")
-    signer_info = signer_infos[0]
-    # Check 5: signer digest algorithm.
-    if _oid(signer_info["digest_algorithm"]["algorithm"]) != _SHA256_OID:
-        raise WeaveError("E_TS_SCHEMA", "signerInfo digest algorithm is not sha256")
-    # Check 6: signature algorithm allowlist (RSA-PSS and others are rejected).
-    signature_algorithm_oid = _oid(signer_info["signature_algorithm"]["algorithm"])
-    if signature_algorithm_oid not in _RSA_PKCS1V15_OIDS and signature_algorithm_oid not in _ECDSA_OIDS:
-        raise WeaveError("E_TS_CERT", "unsupported timestamp signature algorithm")
-    signed_attrs = signer_info["signed_attrs"]
-    if signed_attrs.native is None or len(signed_attrs) == 0:
-        raise WeaveError("E_TS_CMS", "timestamp token has no signed attributes")
-    # Check 1 already proved the whole receipt is DER, so the stored signed
-    # attributes are their own DER encoding; the CMS signature input is that
-    # SET OF with the universal SET tag (RFC 5652 §5.4).
-    signed_attrs_der = signed_attrs.untag().dump()
-    # Check 7: the signer certificate must be carried inside the token.
-    if signer_certificate_der is None:
-        raise WeaveError("E_TS_CMS", "signer certificate not found in the token")
-    certificate_facts = der_schema.certificate_facts(signer_certificate_der)
-
-    message_digest = hashlib.sha256(raw_content).digest()
-    content_type_ok = False
-    message_digest_ok = False
-    signing_certificate_v2 = False
-    signing_certificate_v1 = False
-    for attribute in signed_attrs:
-        attribute_type = attribute["type"].native
-        values = attribute["values"]
-        if attribute_type == "content_type":
-            if len(values) != 1 or values[0].native != "tst_info":
-                raise WeaveError("E_TS_CMS", "content_type attribute is not TSTInfo")
-            content_type_ok = True
-        elif attribute_type == "message_digest":
-            if len(values) != 1 or values[0].native != message_digest:
-                raise WeaveError("E_TS_CMS", "signed messageDigest does not match the eContent")
-            message_digest_ok = True
-        elif attribute_type == "signing_certificate_v2":
-            signing_certificate_v2 = True
-            _check_ess_signing_certificate_v2(values, signer_certificate_der)
-        elif attribute_type == "signing_certificate":
-            signing_certificate_v1 = True
-    if not content_type_ok or not message_digest_ok:
-        raise WeaveError("E_TS_CMS", "required signed attributes are missing")
-    # Check 8: ESS signingCertificateV2 is required (v1-only is not accepted).
-    if not signing_certificate_v2:
-        if signing_certificate_v1:
-            raise WeaveError("E_TS_CMS", "only ESS signingCertificate v1 is present")
-        raise WeaveError("E_TS_CMS", "ESS signingCertificateV2 attribute is missing")
-
-    # Check 10: the CMS signature over DER(SET OF signedAttrs).
-    signature = signer_info["signature"].native
-    try:
-        # Check 10 is the only place a library reads the certificate: the
-        # subjectPublicKeyInfo is handed to the key loader (F64).
-        public_key = serialization.load_der_public_key(
-            certificate_facts.subject_public_key_info
-        )
-        if signature_algorithm_oid in _RSA_PKCS1V15_OIDS:
-            if not isinstance(public_key, rsa.RSAPublicKey):
-                # W6: a key the allowlisted algorithm cannot use means the
-                # signature does not verify (check 10), not a check-6 failure.
-                raise WeaveError("E_TS_CMS", "signature algorithm does not match the key")
-            _check_rsa_key_bounds(public_key)
-            digest_class = _RSA_PKCS1V15_OIDS[signature_algorithm_oid]
-            public_key.verify(signature, signed_attrs_der, padding.PKCS1v15(), digest_class())
-        else:
-            if not isinstance(public_key, ec.EllipticCurvePublicKey):
-                raise WeaveError("E_TS_CMS", "signature algorithm does not match the key")
-            _check_ecdsa_signature_encoding(signature, public_key)
-            digest_class = _ECDSA_OIDS[signature_algorithm_oid]
-            public_key.verify(signature, signed_attrs_der, ec.ECDSA(digest_class()))
-    except WeaveError:
-        raise
-    except (InvalidSignature, UnsupportedAlgorithm, ValueError, TypeError) as error:
-        # U1 exception audit: cryptography's verify() raises InvalidSignature for
-        # a failing signature, UnsupportedAlgorithm for an unusable key/curve and
-        # ValueError/TypeError for malformed key material.
-        raise WeaveError("E_TS_CMS", "CMS signature does not verify") from error
-    return signer_info, signer_certificate_der
-
-
-#: S2-FIX1 Q4 (§12.2 check 10): the RSA bounds written into the profile.
-_RSA_MIN_MODULUS_BITS = 2048
-_RSA_MAX_MODULUS_BITS = 8192
-_RSA_MIN_EXPONENT = 65537
-_RSA_EXPONENT_LIMIT = 1 << 256
-#: Group orders n of the curves whose bound Python checks itself; for any other
-#: curve the library's verification rejects r or s outside [1, n-1] (FIPS 186-5).
+#: Group orders n of the two curves of §9.4 (FIPS 186-5).
 _EC_ORDERS = {
     "secp256r1": int(
         "FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16
@@ -1206,21 +596,7 @@ _EC_ORDERS = {
         "581A0DB248B0A77AECEC196ACCC52973",
         16,
     ),
-    "secp521r1": int(
-        "01FF" + "FFFFFFFF" * 7 + "FFFFFFFA"
-        "51868783BF2F966B7FCC0148F709A5D03BB5C9B8899C47AEBB6FB71E91386409",
-        16,
-    ),
 }
-
-
-def _check_rsa_key_bounds(public_key: "rsa.RSAPublicKey") -> None:
-    """S2-FIX1 Q4: modulus 2048-8192 bits; public exponent odd, 65537 <= e < 2^256."""
-    if not _RSA_MIN_MODULUS_BITS <= public_key.key_size <= _RSA_MAX_MODULUS_BITS:
-        raise WeaveError("E_TS_CMS", "RSA modulus size is outside 2048-8192 bits")
-    exponent = public_key.public_numbers().e
-    if exponent % 2 == 0 or not _RSA_MIN_EXPONENT <= exponent < _RSA_EXPONENT_LIMIT:
-        raise WeaveError("E_TS_CMS", "RSA public exponent is outside the profile bounds")
 
 
 def _check_ecdsa_signature_encoding(signature: bytes, public_key) -> None:
@@ -1247,7 +623,7 @@ def _check_ecdsa_signature_encoding(signature: bytes, public_key) -> None:
     body, end = read_tlv(signature, 0, 0x30)
     if end != len(signature):
         raise WeaveError("E_TS_CMS", "ECDSA signature carries trailing octets")
-    order = _EC_ORDERS.get(public_key.curve.name)
+    order = _EC_ORDERS[public_key.curve.name]
     position = 0
     for _name in ("r", "s"):
         content, position = read_tlv(body, position, 0x02)
@@ -1256,35 +632,10 @@ def _check_ecdsa_signature_encoding(signature: bytes, public_key) -> None:
         if len(content) > 1 and content[0] == 0x00 and content[1] < 0x80:
             raise WeaveError("E_TS_CMS", "ECDSA %s is not minimally encoded" % _name)
         value = int.from_bytes(content, "big")
-        if value < 1 or (order is not None and value >= order):
+        if value < 1 or value >= order:
             raise WeaveError("E_TS_CMS", "ECDSA %s is outside [1, n - 1]" % _name)
     if position != len(body):
         raise WeaveError("E_TS_CMS", "ECDSA signature has more than two components")
-
-
-def _check_ess_signing_certificate_v2(values, signer_certificate_der: bytes) -> None:
-    if len(values) != 1:
-        raise WeaveError("E_TS_CMS", "malformed ESS signingCertificateV2")
-    certs = values[0]["certs"]
-    if len(certs) == 0:
-        raise WeaveError("E_TS_CMS", "empty ESS signingCertificateV2")
-    first = certs[0]
-    hash_algorithm_oid = _oid(first["hash_algorithm"]["algorithm"])
-    try:
-        digest_algorithm = _HASH_OIDS[hash_algorithm_oid]
-    except KeyError as error:
-        raise WeaveError("E_TS_CMS", "unsupported ESS certificate hash algorithm") from error
-    digest = hashes.Hash(digest_algorithm())
-    digest.update(signer_certificate_der)
-    if digest.finalize() != first["cert_hash"].native:
-        raise WeaveError("E_TS_CMS", "ESS signingCertificateV2 does not match the signer certificate")
-
-
-_HASH_OIDS = {
-    "2.16.840.1.101.3.4.2.1": hashes.SHA256,
-    "2.16.840.1.101.3.4.2.2": hashes.SHA384,
-    "2.16.840.1.101.3.4.2.3": hashes.SHA512,
-}
 
 
 def _check_signer_certificate(certificate_der: bytes, gen_time_value: object) -> None:
@@ -1364,19 +715,6 @@ def _certificate_time(value: tuple[int, bytes]) -> _datetime.datetime:
 # ---------------------------------------------------------------------------
 
 
-def _oid(value) -> str:
-    return value.dotted if hasattr(value, "dotted") else str(value)
-
-
-def _parse_digest_bytes(manifest_digest: str) -> bytes:
-    hex_value = manifest_digest
-    if hex_value.startswith("sha256:"):
-        hex_value = hex_value[len("sha256:"):]
-    if len(hex_value) != 64 or any(character not in "0123456789abcdef" for character in hex_value):
-        raise WeaveError("E_TS_IMPRINT", "manifest digest is not a sha256 digest string")
-    return bytes.fromhex(hex_value)
-
-
 def _to_aware_datetime(value: object) -> _datetime.datetime:
     if not isinstance(value, _datetime.datetime):
         raise WeaveError("E_TS_SCHEMA", "genTime is not a timestamp")
@@ -1385,75 +723,3 @@ def _to_aware_datetime(value: object) -> _datetime.datetime:
     return value
 
 
-def _gen_time_to_ms(value: object) -> int:
-    """Normalise genTime to integer milliseconds (fraction beyond ms is floored)."""
-    utc = _to_aware_datetime(value).astimezone(_datetime.timezone.utc)
-    return calendar.timegm(utc.utctimetuple()) * 1000 + utc.microsecond // 1000
-
-
-def _gen_time_to_us(value: object) -> int:
-    """Normalise genTime to integer microseconds (sub-microsecond truncation)."""
-    utc = _to_aware_datetime(value).astimezone(_datetime.timezone.utc)
-    return calendar.timegm(utc.utctimetuple()) * 1_000_000 + utc.microsecond
-
-
-def _accuracy_to_us(tst_info) -> int | None:
-    """Normalise TSTInfo accuracy (seconds/millis/micros) to microseconds (T3).
-
-    Format errors raise ``E_TS_SCHEMA`` (invalid receipt): malformed/absent-type
-    components, negative or non-integer values, and a *present*
-    ``milliseconds``/``microseconds`` component outside 1–999 (an explicit 0 is
-    out of range too). An absent component counts as 0 and an absent accuracy
-    field is exact.
-
-    Returns ``None`` for **unusable evidence**, which is not a format error: the
-    converted total exceeds ``MAX_TS_ACCURACY`` or a signed 64-bit microsecond
-    value overflows. The receipt is then present-unverified with
-    ``E_TS_UNTRUSTED`` and can neither rescue nor support L2 (T3).
-    """
-    try:
-        accuracy = tst_info["accuracy"]
-    except (KeyError, ValueError, TypeError):
-        return 0
-    if accuracy is None or accuracy.native is None:
-        return 0
-    native = accuracy.native
-    if not isinstance(native, dict):
-        raise WeaveError("E_TS_SCHEMA", "accuracy is not a sequence")
-    seconds = native.get("seconds")
-    millis = native.get("millis")
-    micros = native.get("micros")
-    for component in (seconds, millis, micros):
-        if component is not None and (
-            isinstance(component, bool) or not isinstance(component, int)
-        ):
-            raise WeaveError("E_TS_SCHEMA", "accuracy components are not integers")
-    if seconds is None:
-        seconds = 0
-    if millis is not None and not 1 <= millis <= 999:
-        raise WeaveError(
-            "E_TS_SCHEMA", "accuracy.milliseconds is outside 1-999"
-        )
-    if micros is not None and not 1 <= micros <= 999:
-        raise WeaveError(
-            "E_TS_SCHEMA", "accuracy.microseconds is outside 1-999"
-        )
-    if seconds < 0:
-        raise WeaveError("E_TS_SCHEMA", "accuracy components are negative")
-    total = (
-        seconds * 1_000_000
-        + (millis or 0) * 1000
-        + (micros or 0)
-    )
-    if total > INT64_MAX:
-        return None
-    if total > MAX_TS_ACCURACY_US:
-        return None
-    return total
-
-
-def _format_ms(epoch_ms: int) -> str:
-    """Format integer milliseconds as a TS literal (``YYYY-MM-DDTHH:MM:SS.mmmZ``)."""
-    seconds, milliseconds = divmod(epoch_ms, 1000)
-    value = _datetime.datetime.fromtimestamp(seconds, tz=_datetime.timezone.utc)
-    return value.strftime("%Y-%m-%dT%H:%M:%S.") + "%03dZ" % milliseconds
