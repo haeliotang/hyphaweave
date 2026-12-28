@@ -33,9 +33,9 @@ keeps its own internal storage. This repository holds the specification, JSON Sc
 
 | | |
 |---|---|
-| Signatures | every signature is ML-DSA-65 and Ed25519 together (RFC 10073); a forger has to break both |
+| Signatures | an ordinary signature is ML-DSA-65 and Ed25519 together (RFC 10073), and both must verify |
 | Lost or stolen keys | an identity survives its keys: rotation, and recovery with a hash-based key (SLH-DSA) that is kept offline |
-| Timestamps | they cover the signatures and not only the content, so a stolen key cannot sign into the past |
+| Timestamps | they cover the signatures and not only the content, so an old timestamp is no evidence for a signature made later |
 | Trust | a local policy file names the accepted algorithms, identities and timestamp authorities; a container cannot supply it |
 | Unknown algorithms | refused, never ignored |
 

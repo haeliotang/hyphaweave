@@ -5,7 +5,7 @@
 """Do the version 2 vectors and tests notice when one check is removed?
 
     python tools/v2/ablate.py --work-dir <scratch dir>                 # both verifiers
-    python tools/v2/ablate.py --work-dir <scratch dir> --only py       # Python only
+    python tools/v2/ablate.py --work-dir <scratch dir> --only py:      # Python only
     python tools/v2/ablate.py --work-dir <scratch dir> --only rs:chain # by name
 
 The catalogue is ``ablate_catalogue.py``. Each entry removes or weakens one check
@@ -392,7 +392,11 @@ def main(argv: list[str] | None = None) -> int:
         if len(set(names)) != len(names):
             raise AblationError("two entries have the same name")
         for entry in PYTHON:
-            edited((PACKAGE / "v2" / entry.file).read_text(encoding="utf-8"), entry)
+            text = edited((PACKAGE / "v2" / entry.file).read_text(encoding="utf-8"), entry)
+            try:
+                compile(text, entry.file, "exec")
+            except SyntaxError as error:
+                raise AblationError(f"{entry.name}: the edited module is no Python: {error}") from error
         for entry in RUST:
             path = RUST_WORKSPACE / "hyphaweave-verify/src/v2" / entry.file
             edited(path.read_text(encoding="utf-8"), entry)

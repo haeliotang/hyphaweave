@@ -18,7 +18,8 @@ import pytest
 
 import v2_material as m
 from conftest import V1_VECTORS
-from hyphaweave_verify import v2
+from hyphaweave_verify import operator_input, v2
+from hyphaweave_verify.errors import UsageError
 from hyphaweave_verify.v2 import codes, encoding, suites
 from hyphaweave_verify.v2 import cli as v2_cli
 from v2_harness import LIMITATIONS, NOTICES, REGISTRY, Bench, command
@@ -502,3 +503,14 @@ def test_digest_cutoff_of_a_record_target(bench):
     assert command("record", str(path), "--policy", bench.policy(late), "--context", context)[0] == 2
     early = m.policy(alice, digest_cutoff=m.LATER)
     assert bench.record(record, early, [alice.inception])["verdict"] == "valid"
+
+
+def test_operator_files_have_a_kind_and_a_bound(tmp_path) -> None:
+    file, pipe = tmp_path / "file", tmp_path / "pipe"
+    file.write_bytes(bytes(10))
+    os.mkfifo(pipe)
+    assert operator_input.read_bounded_file(file, "--policy", 10) == bytes(10)
+    with pytest.raises(UsageError, match="larger than 9 bytes"):
+        operator_input.read_bounded_file(file, "--policy", 9)
+    with pytest.raises(UsageError, match="FIFO"):
+        operator_input.path_kind(pipe, "record", allowed=(operator_input.FILE,))

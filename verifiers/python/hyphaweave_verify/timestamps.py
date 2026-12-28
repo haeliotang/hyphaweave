@@ -56,7 +56,7 @@ def _parse_tst_info(tsr_bytes: bytes, *, locate=der_schema.signer_certificate):
         rebuilt by X.690, open types re-emitted as decoded) equals the input;
         no parsing library takes part in this judgement (S1-FIX5 X1);
     1d. ``PKIStatusInfo.status`` is granted; the token is CMS ``SignedData``;
-        ``SignedData.version`` is 3; every ``SignerInfo.version`` is 1 or 3;
+        ``SignedData.version`` is 3; the ``SignerInfo.version`` fits its ``sid``;
     1e. every certificate carried in ``SignedData.certificates`` decodes as an
         X.509 certificate, and every extension value in it is one TLV obeying the
         universal DER rules of 1a.
@@ -103,8 +103,6 @@ def _parse_tst_info(tsr_bytes: bytes, *, locate=der_schema.signer_certificate):
             signer_info_version = signer_info["version"].native
         except _DER_ACCESS_ERRORS as error:
             raise WeaveError("E_TS_SCHEMA", "signerInfo has no readable version") from error
-        if signer_info_version not in ("v1", "v3"):
-            raise WeaveError("E_TS_SCHEMA", "signerInfo version is not 1 or 3")
         # RFC 5652 §5.3: version 1 with issuerAndSerialNumber, 3 with
         # subjectKeyIdentifier (the sid's first identifier octet decides).
         expected_version = "v1" if walk.signer_identifiers[0][0] == 0x30 else "v3"

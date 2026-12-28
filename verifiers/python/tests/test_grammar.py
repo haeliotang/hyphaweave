@@ -29,7 +29,7 @@ def test_whole_string_patterns_reject_a_trailing_line_feed(accepted, good) -> No
 def test_kind_syntax() -> None:
     for name in ("example.note", "weave.key.declared", "a.b-c.d0", "a." + "b" * 126):
         assert grammar.is_kind_syntax(name)
-    for name in ("Upper.case", "a..b", ".a", "a.", "a.0b", "a.b" * 100, "a." + "b" * 127):
+    for name in ("weave-note", "Upper.case", "a..b", ".a", "a.", "a.0b", "a.b" * 100, "a." + "b" * 127):
         assert not grammar.is_kind_syntax(name)
 
 
@@ -45,6 +45,7 @@ def test_licence_nesting_bound() -> None:
         ("(MIT OR Apache-2.0) AND GPL-2.0+ WITH Classpath-exception-2.0", True),
         ("MIT OR", False), (" AND MIT", False), ("MIT and Apache-2.0", False),
         ("(MIT", False), ("MIT)", False), ("MIT WITH", False), ("not a licence", False), ("", False),
+        ("MIT\u00a0OR Apache-2.0", False), ("MIT\t\r\nOR Apache-2.0", True),
     ],
 )
 def test_licence_grammar(text: str, valid: bool) -> None:

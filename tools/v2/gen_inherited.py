@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -38,6 +39,8 @@ VECTORS = ROOT / "archive" / "v1" / "vectors"
 OUTPUT = ROOT / "archive" / "v1" / "inherited.json"
 
 CHAIN = "the defect is in the version 1 renewal chain, not in this receipt"
+TABLE = "version 2 has a code of its own for the table of §9.4"
+MIXED = "§9.4 T5: digestAlgorithm is SHA-256 and the signature algorithm uses SHA-384"
 DIFFERENT = {
     "json jcs/top-level-array-shallow": ("ok", "canonical JSON; that a record is an object is judged later"),
     "zip container/readable-declared-size-excluded": (
@@ -54,33 +57,59 @@ DIFFERENT = {
     "receipt integrity-levels/l2-renewal-file-error-array-order": (
         "E_TS_CMS", "version 1 compares the digest of the changed receipt first"),
     "receipt integrity-levels/l2-ts-signature-key-type-mismatch": (
-        "E_TS_ALGORITHM", "version 2 has a code of its own for the table of §9.4"),
+        "E_TS_ALGORITHM", TABLE),
+    "receipt integrity-levels/l2-ts-check10-rsa-1024": ("E_TS_ALGORITHM", TABLE),
+    "receipt integrity-levels/l2-ts-check10-rsa-exponent-2-pow-256-plus-1": ("E_TS_ALGORITHM", TABLE),
+    "receipt integrity-levels/l2-ts-check10-rsa-exponent-3": ("E_TS_ALGORITHM", TABLE),
+    "receipt integrity-levels/l2-ts-signer-p384-with-rsa-algorithm": ("E_TS_ALGORITHM", TABLE),
+    "receipt integrity-levels/l2-ts-check10-ecdsa-r-nonminimal": ("E_TS_ALGORITHM", MIXED),
+    "receipt integrity-levels/l2-ts-check10-ecdsa-s-plus-order": ("E_TS_ALGORITHM", MIXED),
+    "receipt integrity-levels/l2-ts-check10-ecdsa-trailing-octet": ("E_TS_ALGORITHM", MIXED),
+    "receipt integrity-levels/l2-ts-signer-p384-sha384": ("E_TS_ALGORITHM", MIXED),
+    "receipt integrity-levels/l2-ts-signer-p384-signature-tampered": ("E_TS_ALGORITHM", MIXED),
+    "receipt integrity-levels/l2-digest-algorithm-unsupported": (
+        "E_TS_IMPRINT", "§9.4 T2: the hash of the imprint is not the listed one"),
+    "receipt integrity-levels/l2-signer-digest-algorithm-unsupported": (
+        "E_TS_CMS", "§9.4 T7: SHA-384 is permitted, but the messageDigest is a SHA-256 value"),
 }
 
 
-def _receipt(case: Path, expected: dict) -> tuple[Path, str, str] | None:
+RECEIPT_CODES = {"E_TS_SCHEMA", "E_TS_IMPRINT", "E_TS_CMS", "E_TS_CERT"}
+
+
+def _receipt(case: Path, expected: dict) -> tuple[Path, str, str] | str | None:
+    """The first receipt of a case with its imprint and code; or why the case says nothing
+    about it; or ``None`` for a case without a receipt."""
     container = case / "container"
-    reported = (expected.get("expected_container") or {}).get("timestamps") or []
-    if not reported or not (container / "manifest.json").is_file():
+    files = list(container.glob("signatures/*.tsr"))
+    if not files:
         return None
     manifest = json.loads((container / "manifest.json").read_text(encoding="utf-8"))
     attestation = json.loads((container / "signatures/manifest.sig.json").read_text(encoding="utf-8"))
     first = [entry for entry in attestation["timestamps"] if entry.get("renews") is None]
     if len(first) != 1 or not (container / first[0]["path"]).is_file():
-        return None
+        return "no single first receipt"
+    reported = (expected.get("expected_container") or {}).get("timestamps") or []
     state = [entry for entry in reported if entry.get("path") == first[0]["path"]]
-    if not state:
-        return None
-    if state[0]["state"] != "invalid":
+    errors = set(expected["errors"])
+    if state and state[0]["state"] != "invalid":
+        code = "ok"
+    elif state:
+        (code,) = [code for code in errors if code.startswith("E_TS_")]
+    elif len(files) != 1:
+        return "several receipts and no state of the first"
+    elif len(errors & RECEIPT_CODES) == 1:
+        (code,) = errors & RECEIPT_CODES
+    elif errors <= {"E_TS_UNTRUSTED"}:
         code = "ok"
     else:
-        (code,) = [code for code in expected["errors"] if code.startswith("E_TS_")]
+        return "another error decides"
     imprint = hashlib.sha256(b"weave-record/1/manifest-digest\n" + wcj.canonicalize(manifest))
     return container / first[0]["path"], imprint.hexdigest(), code
 
 
-def table() -> list[dict]:
-    entries, used = [], set()
+def table() -> tuple[list[dict], Counter]:
+    entries, used, skipped = [], set(), Counter()
 
     def add(layer: str, case: Path, file: Path, code: str, **more: str) -> None:
         name = f"{layer} {case.relative_to(VECTORS).as_posix()}"
@@ -102,11 +131,13 @@ def table() -> list[dict]:
             known = ("E_CONTAINER_ZIP", "E_CONTAINER_SIZE")
             add("zip", case, target, next((c for c in errors if c in known), "ok"))
         receipt = _receipt(case, expected)
-        if receipt is not None:
+        if isinstance(receipt, str):
+            skipped[receipt] += 1
+        elif receipt is not None:
             add("receipt", case, receipt[0], receipt[2], imprint=receipt[1])
     if used != set(DIFFERENT):
         raise SystemExit(f"no such case: {sorted(set(DIFFERENT) - used)}")
-    return entries
+    return entries, skipped
 
 
 def main() -> int:
@@ -115,7 +146,7 @@ def main() -> int:
     group.add_argument("--write", action="store_true")
     group.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    entries = table()
+    entries, skipped = table()
     text = "[\n" + ",\n".join(json.dumps(e, sort_keys=True, ensure_ascii=False) for e in entries) + "\n]\n"
     if args.write:
         OUTPUT.write_text(text, encoding="utf-8")
@@ -123,6 +154,8 @@ def main() -> int:
         print("archive/v1/inherited.json is not what this tool writes", file=sys.stderr)
         return 1
     print(f"{len(entries)} entries, {len(DIFFERENT)} with another answer in version 2")
+    for reason, count in sorted(skipped.items()):
+        print(f"{count} cases with a receipt not used: {reason}")
     return 0
 
 

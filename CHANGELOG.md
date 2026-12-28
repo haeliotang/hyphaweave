@@ -22,9 +22,9 @@ This ends the promise of version 1.0 that a verifier never abandons an old versi
 
 - Version 2.0 of the format: `spec/weave-record-2.md`, `spec/error-codes-2.md`, `schemas/v2/` and 637 test cases. It has signatures of ML-DSA-65 with
   Ed25519, identities with rotation and hash-based recovery, SHA-384, a local trust policy, and timestamps that cover signatures.
-- `archive/v1/inherited.json`: what the version 1 cases say about the rules that version 2 takes over (445 entries), run by the tests of both
+- `archive/v1/inherited.json`: what the version 1 cases say about the rules that version 2 takes over (516 entries), run by the tests of both
   verifiers.
-- A byte-flip gate over all valid version 2 cases, and 106 more single-check removals for the code that both versions shared.
+- A byte-flip gate over all valid version 2 cases, and 105 more single-check removals for the code that both versions shared.
 
 ### Changed
 

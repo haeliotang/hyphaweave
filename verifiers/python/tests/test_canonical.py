@@ -89,6 +89,7 @@ def test_number_rules_on_serialize() -> None:
         (b'{"a":1e}', "E_JSON_INVALID"),
         (b'{"a":.5}', "E_JSON_INVALID"),
         (b'{"a":9007199254740992}', "E_JSON_NUMBER_RANGE"),
+        (b'{"a":-9007199254740992}', "E_JSON_NUMBER_RANGE"),
         (b'{"a":01}', "E_JSON_INVALID"),
         (b'{"a":+1}', "E_JSON_INVALID"),
         (b'{"a":"\\ud800"}', "E_JSON_LONE_SURROGATE"),
@@ -207,3 +208,11 @@ def test_invalid_utf8_is_a_whole_input_precondition() -> None:
     with pytest.raises(WeaveError) as raised:
         canonical.parse_file_bytes(bad)
     assert raised.value.code == "E_JSON_INVALID"
+
+
+@pytest.mark.parametrize("text", ("9007199254740992", "-9007199254740992"))
+def test_parser_itself_refuses_an_integer_out_of_range(text: str) -> None:
+    assert canonical.parse_text(text.replace("992", "991")) == int(text.replace("992", "991"))
+    with pytest.raises(WeaveError) as raised:
+        canonical.parse_text(text)
+    assert raised.value.code == "E_JSON_NUMBER_RANGE"

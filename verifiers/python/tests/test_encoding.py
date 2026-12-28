@@ -87,3 +87,9 @@ def test_manifest_digest_over_supplied_bytes() -> None:
 
 def test_valid_key_id() -> None:
     assert encoding.is_key_id("ed25519:" + "0f" * 16)
+
+
+@pytest.mark.parametrize("value", ("A", "AAAAA"))
+def test_decode_rejects_a_length_that_no_octets_have(value: str) -> None:
+    with pytest.raises(encoding.EncodingError):
+        encoding.decode_base64url(value)

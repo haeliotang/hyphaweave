@@ -78,3 +78,39 @@ fn zip_archives() {
     });
     assert!(count >= 90, "{count}");
 }
+
+#[test]
+fn zip64_end_record_names_disk_0() {
+    let file = "archive/v1/vectors/container/zip64-valid/container.zip";
+    let bytes = std::fs::read(root().join(file)).expect("zip");
+    assert!(zip::open(&bytes).is_ok());
+    let record = bytes
+        .windows(4)
+        .position(|octets| octets == b"PK\x06\x06")
+        .expect("record");
+    for field in [16, 20] {
+        let mut changed = bytes.clone();
+        changed[record + field] = 1;
+        assert_eq!(zip::open(&changed).err(), Some("E_CONTAINER_ZIP"));
+    }
+}
+
+#[test]
+fn local_crc_beside_a_data_descriptor_is_0() {
+    let file = "archive/v1/vectors/container/zip-data-descriptor-valid/container.zip";
+    let mut bytes = std::fs::read(root().join(file)).expect("zip");
+    assert!(zip::open(&bytes).is_ok());
+    assert!(bytes[6] & 8 != 0 && bytes[14..18] == [0; 4]);
+    bytes[14] = 1;
+    assert_eq!(zip::open(&bytes).err(), Some("E_CONTAINER_ZIP"));
+}
+
+#[test]
+fn encrypted_entry_is_refused_before_it_is_read() {
+    let file = "archive/v1/vectors/container/zip-valid/container.zip";
+    let mut bytes = std::fs::read(root().join(file)).expect("zip");
+    let central = bytes.windows(4).position(|octets| octets == b"PK\x01\x02");
+    bytes[6] |= 1;
+    bytes[central.expect("central directory") + 8] |= 1;
+    assert_eq!(zip::open(&bytes).err(), Some("E_CONTAINER_ZIP"));
+}
