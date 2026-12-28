@@ -5,7 +5,22 @@
 
 All notable changes to this repository are recorded here, newest first.
 
-## Unreleased
+## v1.0.3: two stricter options for key compromise (S-01, S-19), exact milliseconds in Python, draft of version 2 — 2026-12-28
+
+Decision 2026-12-28 #7. A release of both reference verifiers. The specification text (`weave-record/1`
+version 1.0, its appendices and kind pages), the error-code registry, `report_version` (`"1"`), the 974 main
+vectors and the frozen set `vectors/frozen/v1.0/` do not change, and without the new options every report on
+those vectors is byte-identical to that of 1.0.2 apart from `verifier.version`.
+
+Two findings about version 1.0 of the format are published with this release, both rated high:
+[S-01](security/advisories/S-01-advisory-DRAFT.md) (a timestamp receipt covers the manifest digest and not the
+signatures, so §9.4 can rescue a signature made after a key was compromised) and
+[S-19](security/advisories/S-19-advisory-DRAFT.md) (§9.5 orders revocations by the time they claim, so a stolen
+key can disable the revocation that names it). Both follow from the frozen text, so the default verdicts stay
+as they are. The release adds two options that are stricter than the specification and off by default; use
+both together when a context holds, or may come to hold, a `key-compromise` revocation. One variant is covered
+by neither option: the signature on the manifest of a `--previous` container is judged by its claimed time.
+The findings were confirmed by AI review; that is not an independent audit.
 
 ### Added
 
@@ -43,6 +58,10 @@ All notable changes to this repository are recorded here, newest first.
 - `docs/positioning.md` is adopted (version 1.0 of that document, non-normative): its status, milestone,
   licensing, risk and open-question text now matches version 1.0 of the format.
 
+- Both verifier packages are version **1.0.3**, and `verifier.version` in the reports is `1.0.3`; a dependency
+  or a test that pins `1.0.2` must move. The example report in specification §14.6 still shows `1.0.0`, as the
+  specification text does not change.
+
 ### Fixed
 
 - Python verifier: the millisecond value of a revocation's `effective_at` is exact. It was computed through a
@@ -52,6 +71,9 @@ All notable changes to this repository are recorded here, newest first.
 
 ### Security
 
+- **S-01 and S-19** (both high; see the two advisories and `security/CRYPTO-AUDIT.md`). Mitigation in this
+  release: `--no-compromise-rescue` and `--strict-revocations`, described under Added. No default verdict
+  changes, so a verifier run without the options accepts the same inputs as 1.0.2.
 - `cryptography` 46.0.5 -> 51.0.1 (published advisories; no affected feature is known to be used here).
   From version 49 on it has no wheel for macOS on x86_64.
 - Lockfile only (`verifiers/rust/Cargo.lock`): `ecdsa` 0.17.0 -> 0.17.1 (RUSTSEC-2026-0675, P-521 prehash nonce reuse) and `serde` / `serde_core` / `serde_derive` 1.0.229 (yanked) -> 1.0.230. No source change.

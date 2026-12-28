@@ -36,7 +36,8 @@ cannot be made to cover signatures without a new format.
 
 ## Still to do
 
-1. Release 1.0.3: version numbers, changelog section, tag. Needs the founder's word.
+1. Release 1.0.3: version numbers and changelog section are prepared on the branch (2026-12-28). The tag
+   needs the founder's word.
 2. A private security advisory for the repository on GitHub with the two texts, then publication and the push
    of the branch on the same day. Needs the founder's word.
 3. Tell the projects that write version 1 records to verify with both options, and to keep a receipt over the

@@ -53,7 +53,7 @@ Read this before using anything in this repository:
   S5-FIX4 (decision 2026-11-23 #3), and the S6 round on the three-valued revocation
   ladder and the remaining H1 families (decision 2026-11-28 #5), and the V1 round for
   version 1.0 (decision 2026-12-06 #1), and v1.0.1 (decisions 2026-12-09 #13 and #20),
-  and v1.0.2 (decisions 2026-12-12 #16 and 2026-12-13 #1):
+  and v1.0.2 (decisions 2026-12-12 #16 and 2026-12-13 #1), and v1.0.3 (decision 2026-12-28 #7):
   each passes all 974 main vectors and the 202 frozen regression vectors, and their
   reports are byte-identical on every case (the gate-3 allow list is empty). Passing the
   same vectors is necessary but not sufficient evidence that the format is implementable
@@ -63,6 +63,12 @@ Read this before using anything in this repository:
   cover signatures. Both verifiers check it only with `--policy`. Nothing in version 1 changes, and none of
   its acceptance carries over. Do not use the draft for real records. See
   [`security/PQC-MIGRATION-REPORT.md`](security/PQC-MIGRATION-REPORT.md).
+- **Two known weaknesses of version 1.0 around key compromise.** A signature made with a stolen key can be
+  accepted as `valid` in two ways that follow from the frozen text: a timestamp receipt does not cover the
+  signatures ([S-01](security/advisories/S-01-advisory-DRAFT.md)), and revocations are ordered by the time they
+  claim ([S-19](security/advisories/S-19-advisory-DRAFT.md)). Default verdicts do not change. From 1.0.3 both
+  verifiers have the options `--no-compromise-rescue` and `--strict-revocations`, off by default; use both
+  when a context holds, or may come to hold, a `key-compromise` revocation.
 - **Public; installed from this repository.** The repository is public. The
   verifiers have not been released to PyPI and are installed from this
   repository. The workflow in `.github/workflows/ci.yml` runs the
@@ -132,7 +138,7 @@ the format.
 | [`security/`](security/) | Cryptographic architecture, policy, inventory, audit, threat model, migration, residual risks, verification report. |
 | [`schemas/`](schemas/) | JSON Schema 2020-12 for the envelope, references, manifests and registered kinds. |
 | [`vectors/`](vectors/) | Positive and negative conformance vectors, the v1.0 frozen regression set, deliberately public test keys, and provenance for official external test data. |
-| [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 1.0.2 and the `hyphaweave-verify` command line. |
+| [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 1.0.3 and the `hyphaweave-verify` command line. |
 | [`tools/`](tools/) | Independent vector generators (they do not import the verifier) and the gate scripts. |
 | [`docs/positioning.md`](docs/positioning.md) | Non-normative positioning: scope, non-goals, responsibilities, risks. |
 | [`docs/open-questions.md`](docs/open-questions.md) | The questions decided by decisions 2026-11-10 #34 and #42 and 2026-12-13 #1 (Q1–Q34) and the implementation-shape choices that were PROVISIONAL until version 1.0. |
