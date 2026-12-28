@@ -140,6 +140,9 @@ def expand_args(expected: dict, case_dir: Path, keyset: Path) -> list[str]:
     args = expected.get("args") or []
     for index in range(0, len(args), 2):
         token, value = args[index], args[index + 1]
+        if token == "--spec-version":
+            argv += [token, value]
+            continue
         resolved = str(keyset) if value == "@keyset" else str(case_dir / value)
         argv += [token, resolved]
     return argv

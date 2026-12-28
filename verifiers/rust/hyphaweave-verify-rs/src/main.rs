@@ -25,17 +25,17 @@ use std::process::ExitCode;
 
 use hyphaweave_verify::error_codes::is_error_code;
 use hyphaweave_verify::{
-    operator, report_json, v2, verify_container, verify_record, verify_vectors, Report, UsageError,
-    VerifyOptions, VERIFIER_VERSION,
+    operator, report_json, v2, verify_container, verify_record, verify_vectors, Report,
+    SpecVersion, UsageError, VerifyOptions, VERIFIER_VERSION,
 };
 
 const USAGE: &str = "\
 hyphaweave-verify-rs -- independent verifier for weave-record/1
 
 Usage:
-  hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--strict-revocations] [--json]
-  hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--strict-revocations] [--json]
-  hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--json]
+  hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--spec-version <1.0|1.1>] [--strict-revocations] [--json]
+  hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--spec-version <1.0|1.1>] [--no-compromise-rescue] [--strict-revocations] [--json]
+  hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--spec-version <1.0|1.1>] [--json]
   hyphaweave-verify-rs record <file> --policy <file> [--context <dir>]
   hyphaweave-verify-rs container <dir|zip> --policy <file> [--context <dir>]
   hyphaweave-verify-rs --help | --version
@@ -48,12 +48,21 @@ Options:
                         vectors command a default for cases without their own
   --previous <dir|zip>  the previous container in the chain (only its manifest
                         and attestation are read)
+  --spec-version <1.0|1.1>
+                        version of the weave-record/1 text to apply; 1.1 is
+                        the default. Version 1.1 never accepts a signature by
+                        a key with a key-compromise revocation and does not
+                        order revocations by the time they claim. For the
+                        vectors command, the version of the cases that do not
+                        name one (the frozen set of version 1.0 needs 1.0)
   --no-compromise-rescue
-                        container only; stricter than the specification: no
+                        container, with --spec-version 1.0 only (version 1.1
+                        has this rule itself): no
                         timestamp receipt rescues a signature by a key with a
                         key-compromise revocation (E_KEY_COMPROMISED). A
                         receipt covers content, not signatures
-  --strict-revocations  record and container; stricter than the specification:
+  --strict-revocations  record and container, with --spec-version 1.0 only
+                        (version 1.1 has this rule itself):
                         the time a key revocation claims decides nothing and
                         no revocation disables another; every revocation whose
                         own checks pass takes effect
@@ -120,6 +129,7 @@ fn run() -> Result<ExitCode, UsageError> {
     let mut context: Option<PathBuf> = None;
     let mut no_compromise_rescue = false;
     let mut strict_revocations = false;
+    let mut spec_version: Option<SpecVersion> = None;
     let tokens = &argv[1..];
     let mut index = 0;
     while index < tokens.len() {
@@ -136,6 +146,18 @@ fn run() -> Result<ExitCode, UsageError> {
             "--no-compromise-rescue" => {
                 no_compromise_rescue = true;
                 index += 1;
+            }
+            "--spec-version" => {
+                let value = tokens
+                    .get(index + 1)
+                    .and_then(|value| value.to_str())
+                    .and_then(SpecVersion::parse)
+                    .ok_or_else(|| UsageError("--spec-version requires 1.0 or 1.1".to_owned()))?;
+                if spec_version.is_some() {
+                    return Err(UsageError("--spec-version given more than once".to_owned()));
+                }
+                spec_version = Some(value);
+                index += 2;
             }
             "--keys" | "--tsa-trust" | "--previous" | "--context" => {
                 let value = tokens
@@ -191,6 +213,7 @@ fn run() -> Result<ExitCode, UsageError> {
             "--strict-revocations is an option of the record and container commands".to_owned(),
         ));
     }
+    options.spec_version = spec_version.unwrap_or_default();
     options.no_compromise_rescue = no_compromise_rescue;
     options.strict_revocations = strict_revocations;
     if test_hooks {

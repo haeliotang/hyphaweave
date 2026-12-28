@@ -17,7 +17,11 @@ MODEL_PATTERN = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*"
     r"@[A-Za-z0-9][A-Za-z0-9._+-]*$"
 )
-HINT_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:[^\s]+$")
+# ``\s`` of Python also names the information separators U+001C to U+001F, which
+# are not white space in the schema's regular expressions or in Unicode.
+HINT_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:(?:[^\s]|[\x1c-\x1f])+$")
+#: §8.7: the ASCII white space between the tokens of a licence expression.
+LICENCE_WHITE_SPACE = " \t\n\r"
 
 MAX_ORIGIN_PROJECT_BYTES = 64
 MAX_ID_SCALARS = 256
@@ -100,6 +104,15 @@ def is_valid_id(value: object) -> bool:
     return not has_control_characters(value)
 
 
+def is_valid_idempotency_key(value: object) -> bool:
+    """§4.2: 1-256 Unicode scalar values, no control characters (edge spaces are allowed)."""
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= MAX_ID_SCALARS
+        and not has_control_characters(value)
+    )
+
+
 def is_valid_model(value: object) -> bool:
     """The ``provider/model@version`` grammar for agent models (ASCII, 1-256 bytes)."""
     if not isinstance(value, str):
@@ -139,7 +152,7 @@ def _tokenize_spdx(value: str) -> list[str] | None:
     length = len(value)
     while index < length:
         character = value[index]
-        if character.isspace():
+        if character in LICENCE_WHITE_SPACE:
             index += 1
             continue
         if character in "()":
@@ -147,7 +160,7 @@ def _tokenize_spdx(value: str) -> list[str] | None:
             index += 1
             continue
         start = index
-        while index < length and not value[index].isspace() and value[index] not in "()":
+        while index < length and value[index] not in LICENCE_WHITE_SPACE + "()":
             index += 1
         token = value[start:index]
         for token_character in token:
@@ -217,7 +230,7 @@ def is_valid_spdx_expression(value: object) -> bool:
     parser is depth-bounded, so a deeply nested expression is a syntax error
     (``E_ENV_LICENCE``), never a ``RecursionError``/crash.
     """
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value.strip(LICENCE_WHITE_SPACE):
         return False
     tokens = _tokenize_spdx(value)
     if tokens is None:

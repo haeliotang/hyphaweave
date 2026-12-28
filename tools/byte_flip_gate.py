@@ -178,6 +178,8 @@ def expand_args(tokens: list[str], case_dir: Path) -> list[str]:
             out.append(str(case_dir))
         elif token.startswith("@case/"):
             out.append(str(case_dir / token[len("@case/") :]))
+        elif out and out[-1] == "--spec-version":
+            out.append(token)
         else:
             candidate = case_dir / token
             out.append(str(candidate if candidate.exists() else Path(token)))
@@ -207,6 +209,10 @@ def discover_frozen(candidate: Path) -> list[tuple[str, dict, Path]]:
         data = json.loads(expected_path.read_text(encoding="utf-8"))
         if data.get("verdict") not in ("valid", "erased"):
             continue
+        # The frozen set is the set of version 1.0 and names no version.
+        arguments = list(data.get("args") or [])
+        if "--spec-version" not in arguments:
+            data = dict(data, args=arguments + ["--spec-version", "1.0"])
         cases.append((str(data.get("id") or case_dir.name), data, case_dir))
     return cases
 

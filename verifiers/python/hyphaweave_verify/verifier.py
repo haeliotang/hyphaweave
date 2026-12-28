@@ -30,6 +30,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 from . import ed25519, encoding, envelope as envelope_module, erase, grammar, kinds, labels, refs
 from . import keys as keys_module
 from . import operator_input
+from . import rules
 from .errors import UsageError, WeaveError
 from .grants import (
     GrantRecord,
@@ -1112,6 +1113,17 @@ def _resolve_signing_key(
     owns the trust decision.
     """
     body = envelope.body
+    if (
+        not rules.version_1_0()
+        and context.governing_class(key, "") is None
+        and not (envelope.kind == kinds.KIND_DECLARED and body.get("key") == key)
+        and not (envelope.kind == kinds.KIND_ROTATED and body.get("new_key") == key)
+    ):
+        # Version 1.1 (§5.3, S-20): a key with no governing class has material
+        # for one signature only, its own on the rotation that introduces it.
+        # No declaration states its class, so nothing it signs elsewhere can
+        # be compared with a class; it is an undeclared key there.
+        return (None, False)
     if envelope.kind == kinds.KIND_DECLARED:
         if body.get("key") == key:
             return (decode_public_key_material(body.get("public_key")), False)
@@ -2307,8 +2319,9 @@ def _settle_worlds(
     )
 
 
-#: The operator's ``--strict-revocations``. Stricter than the specification and
-#: never its default (security/advisories, S-19): every revocation record is judged
+#: The operator's ``--strict-revocations`` under ``--spec-version 1.0``; version 1.1
+#: of the specification has this rule itself (§9.5, security/advisories, S-19):
+#: every revocation record is judged
 #: in the world without any revocation, so the time a revocation claims decides
 #: nothing and no revocation disables another; all that are valid there take effect.
 STRICT_REVOCATIONS: contextvars.ContextVar[bool] = contextvars.ContextVar(
@@ -2387,7 +2400,7 @@ def _verify_on_ladder(
             possible_rungs=frozenset(revocation.record_digest for _, revocation in possible),
         )
 
-    strict_order = STRICT_REVOCATIONS.get()
+    strict_order = STRICT_REVOCATIONS.get() or not rules.version_1_0()
     joined = False
     for rung in rungs:
         if cutoff is not None and (strict_order or not _ladder_order(rung) < cutoff):

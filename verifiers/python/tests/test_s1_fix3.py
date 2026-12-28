@@ -31,7 +31,7 @@ def _case_arguments(case_dir) -> list[str]:
     expected = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))
     resolved: list[str] = []
     for token in expected.get("args") or ():
-        if token in ("--keys", "--previous", "--tsa-trust"):
+        if token in ("--keys", "--previous", "--tsa-trust", "--spec-version", "1.0", "1.1"):
             resolved.append(token)
         elif token == "@keyset":
             for parent in (case_dir, *case_dir.parents):

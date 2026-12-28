@@ -273,6 +273,9 @@ pub struct Report {
     /// Options in use that are stricter than the specification. Not a member
     /// of the specification's report (§14.6): printed only when not empty.
     pub strict_options: Vec<&'static str>,
+    /// The version of the specification text that was applied (§14.6,
+    /// version 1.1); `None`, and not printed, under version 1.0.
+    pub spec_version: Option<&'static str>,
     /// Report version, `"1"`.
     pub report_version: String,
     /// Specification identifier, `"weave-record/1"`.

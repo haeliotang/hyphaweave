@@ -80,6 +80,7 @@ pub fn verify_record_target(bytes: &[u8], options: &VerifyOptions) -> Result<Rep
     Ok(Report {
         checks_disabled: options.checks_disabled(),
         strict_options: options.strict_options(),
+        spec_version: options.reported_spec_version(),
         report_version: crate::REPORT_VERSION.to_owned(),
         spec: crate::SPEC.to_owned(),
         target: Target::Record,
@@ -417,6 +418,19 @@ impl<'a> Pass<'a> {
     /// Python `_resolve_signing_key`: `(material, from_context)`.
     fn resolve_signing_key(&self, key: &str) -> (Option<[u8; 32]>, bool) {
         let body = &self.envelope.body;
+        // Version 1.1 (§5.3, S-20): a key with no governing class has material
+        // for one signature only, its own on the rotation that introduces it.
+        let own_subject = match self.kind() {
+            "weave.key.declared" => body.get_str("key") == Some(key),
+            "weave.key.rotated" => body.get_str("new_key") == Some(key),
+            _ => false,
+        };
+        if !self.world.options.version_1_0()
+            && !own_subject
+            && self.world.governing_class_of(key).is_none()
+        {
+            return (None, false);
+        }
         if self.kind() == "weave.key.declared" {
             if body.get_str("key") == Some(key) {
                 return (decode_material(body.get("public_key")), false);

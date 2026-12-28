@@ -53,22 +53,27 @@ Read this before using anything in this repository:
   S5-FIX4 (decision 2026-11-23 #3), and the S6 round on the three-valued revocation
   ladder and the remaining H1 families (decision 2026-11-28 #5), and the V1 round for
   version 1.0 (decision 2026-12-06 #1), and v1.0.1 (decisions 2026-12-09 #13 and #20),
-  and v1.0.2 (decisions 2026-12-12 #16 and 2026-12-13 #1), and v1.0.3 (decision 2026-12-28 #7):
-  each passes all 974 main vectors and the 202 frozen regression vectors, and their
+  and v1.0.2 (decisions 2026-12-12 #16 and 2026-12-13 #1), and v1.1.0 (decisions 2026-12-28 #17 and
+  2026-12-29 #1 and #2): each passes all 1058 main vectors and the 202 frozen regression vectors (the frozen set
+  under `--spec-version 1.0`), and their
   reports are byte-identical on every case (the gate-3 allow list is empty). Passing the
   same vectors is necessary but not sufficient evidence that the format is implementable
   from the text alone.
-- **A draft of version 2 exists.** `weave-record/2` (draft 0.1, not adopted, not frozen) adds hybrid
+- **A draft of version 2 exists.** `weave-record/2` (draft 0.2, not adopted, not frozen) adds hybrid
   post-quantum signatures, identities that survive a change of keys and algorithms, and timestamps that
   cover signatures. Both verifiers check it only with `--policy`. Nothing in version 1 changes, and none of
   its acceptance carries over. Do not use the draft for real records. See
   [`security/PQC-MIGRATION-REPORT.md`](security/PQC-MIGRATION-REPORT.md).
-- **Two known weaknesses of version 1.0 around key compromise.** A signature made with a stolen key can be
-  accepted as `valid` in two ways that follow from the frozen text: a timestamp receipt does not cover the
-  signatures ([S-01](security/advisories/S-01-advisory-DRAFT.md)), and revocations are ordered by the time they
-  claim ([S-19](security/advisories/S-19-advisory-DRAFT.md)). Default verdicts do not change. From 1.0.3 both
-  verifiers have the options `--no-compromise-rescue` and `--strict-revocations`, off by default; use both
-  when a context holds, or may come to hold, a `key-compromise` revocation.
+- **Version 1.1 of the text is the default; version 1.0 has three known weaknesses.** Under version 1.0 a
+  signature made with a stolen key can be accepted as `valid` because a timestamp receipt does not cover the
+  signatures ([S-01](security/advisories/S-01-advisory-DRAFT.md)) and because revocations are ordered by the time
+  they claim ([S-19](security/advisories/S-19-advisory-DRAFT.md)), and a key that only a rotation record names
+  can sign as any class and pass a supplied keyset ([S-20](security/advisories/S-20-advisory-DRAFT.md)). From
+  1.1.0 both verifiers apply version 1.1, which closes the three and so **changes verdicts**: it refuses every
+  signature by a key with a `key-compromise` revocation, and every signature by a key that has no declaration.
+  `--spec-version 1.0` gives the verdicts of version 1.0. These findings come from AI review, which is not an
+  independent audit; what that review left open is in
+  [`security/reviews/2026-12-28-second-round.md`](security/reviews/2026-12-28-second-round.md).
 - **Public; installed from this repository.** The repository is public. The
   verifiers have not been released to PyPI and are installed from this
   repository. The workflow in `.github/workflows/ci.yml` runs the
@@ -138,7 +143,7 @@ the format.
 | [`security/`](security/) | Cryptographic architecture, policy, inventory, audit, threat model, migration, residual risks, verification report. |
 | [`schemas/`](schemas/) | JSON Schema 2020-12 for the envelope, references, manifests and registered kinds. |
 | [`vectors/`](vectors/) | Positive and negative conformance vectors, the v1.0 frozen regression set, deliberately public test keys, and provenance for official external test data. |
-| [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 1.0.3 and the `hyphaweave-verify` command line. |
+| [`verifiers/python/`](verifiers/python/) | `hyphaweave_verify` 1.1.0 and the `hyphaweave-verify` command line. |
 | [`tools/`](tools/) | Independent vector generators (they do not import the verifier) and the gate scripts. |
 | [`docs/positioning.md`](docs/positioning.md) | Non-normative positioning: scope, non-goals, responsibilities, risks. |
 | [`docs/open-questions.md`](docs/open-questions.md) | The questions decided by decisions 2026-11-10 #34 and #42 and 2026-12-13 #1 (Q1–Q34) and the implementation-shape choices that were PROVISIONAL until version 1.0. |
@@ -165,9 +170,9 @@ defined in `.github/workflows/ci.yml` and is not claimed here to have passed.
 The command-line surface is:
 
 ```bash
-hyphaweave-verify record <file> [--keys <dir>] [--strict-revocations] [--json]
-hyphaweave-verify container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--strict-revocations]
-hyphaweave-verify vectors <dir> [--tsa-trust <pem>]
+hyphaweave-verify record <file> [--keys <dir>] [--strict-revocations] [--spec-version <1.0|1.1>] [--json]
+hyphaweave-verify container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--strict-revocations] [--spec-version <1.0|1.1>]
+hyphaweave-verify vectors <dir> [--tsa-trust <pem>] [--spec-version <1.0|1.1>]
 hyphaweave-verify --help
 hyphaweave-verify --version
 ```
@@ -183,7 +188,7 @@ hyphaweave-verify container path/to/container
 
 # the conformance vectors; the frozen regression set is a directory argument too
 hyphaweave-verify vectors vectors
-hyphaweave-verify vectors vectors/frozen/v1.0
+hyphaweave-verify vectors vectors/frozen/v1.0 --spec-version 1.0
 ```
 
 `--keys` points at a directory of key-lifecycle records (every top-level entry
@@ -213,21 +218,17 @@ example an unknown key or a missing timestamp trust anchor), and such a result
 is never reported as `valid`. The verifier does not use the network, the wall
 clock, the locale, the time zone or the current directory in its output.
 
-`--no-compromise-rescue` (container command, off by default) is stricter than the
-specification: no timestamp receipt rescues a signature by a key that has a valid
-`key-compromise` revocation (§9.4), in the container or in the keyset; such a signature is
-`E_KEY_COMPROMISED`. A receipt covers the content of a container, not its signatures. The
-conformance vectors are judged without it.
+`--spec-version <1.0|1.1>` (all three commands, default `1.1`) selects the version of the specification
+text (§0.3). Version 1.1 refuses every signature by a key that has a valid `key-compromise` revocation,
+whatever a receipt shows (§9.4); lets every valid key revocation take effect, whatever time it claims (§9.5,
+§11.5); and gives a key that only a rotation record names no material outside that rotation record (§5.3).
+A report made under version 1.1 has the member `"spec_version": "1.1"`. `--spec-version 1.0` gives the
+verdicts of version 1.0, and the frozen set is run with it.
 
-`--strict-revocations` (record and container commands, off by default) is stricter than the
-specification too: every key revocation is judged without any other revocation in force, so the
-time a revocation claims decides nothing and no revocation disables another (§9.5); every
-revocation whose own checks pass takes effect. Whoever holds a key that may revoke can still
-revoke. More signatures fail with the option than without it; the only records that fare better
-are revocations that another revocation had disabled.
-
-A report made with one of these options names it in a member `strict_options`, which the
-specification's report does not have and which is absent otherwise. Background: [`security/advisories/`](security/advisories/).
+`--no-compromise-rescue` (container command) and `--strict-revocations` (record and container commands)
+matter only under `--spec-version 1.0`: there they apply the §9.4 and the §9.5 rule of version 1.1 one at a
+time, and the report names them in a member `strict_options`. Under version 1.1 they change nothing and are
+not named ([`security/advisories/`](security/advisories/)).
 
 L2 timestamps are verified only against a trust anchor supplied with
 `--tsa-trust`. Without one, a timestamp is reported as `present-unverified` and
@@ -251,7 +252,7 @@ python -m pytest verifiers/python/tests -q
 hyphaweave-verify vectors vectors
 ( cd vectors/frozen/v1.0 && sha256sum -c --strict SHA256SUMS )
 python tools/check_frozen.py
-hyphaweave-verify vectors vectors/frozen/v1.0
+hyphaweave-verify vectors vectors/frozen/v1.0 --spec-version 1.0
 python tools/check_schemas.py
 python tools/check_external.py
 python tools/anti_verification.py

@@ -121,27 +121,23 @@ export CARGO_HOME="$PWD/.tmp-work/cargo-home"
 The command surface is the §14.1 surface of an independent implementation:
 
 ```
-hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--strict-revocations] [--json]
-hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--strict-revocations] [--json]
-hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--json]
+hyphaweave-verify-rs [--test-hooks] record <file> [--keys <dir>] [--strict-revocations] [--spec-version <1.0|1.1>] [--json]
+hyphaweave-verify-rs [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--no-compromise-rescue] [--strict-revocations] [--spec-version <1.0|1.1>] [--json]
+hyphaweave-verify-rs [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--spec-version <1.0|1.1>] [--json]
 hyphaweave-verify-rs --help | --version
 ```
 
-`--no-compromise-rescue` (container command, off by default) is stricter than the
-specification: no timestamp receipt rescues a signature by a key that has a valid
-`key-compromise` revocation (§9.4), in the container or in the keyset; such a signature is
-`E_KEY_COMPROMISED`. A receipt covers the content of a container, not its signatures. The
-conformance vectors are judged without it.
+`--spec-version <1.0|1.1>` (all three commands, default `1.1`) selects the version of the specification
+text (§0.3). Version 1.1 refuses every signature by a key that has a valid `key-compromise` revocation,
+whatever a receipt shows (§9.4); lets every valid key revocation take effect, whatever time it claims (§9.5,
+§11.5); and gives a key that only a rotation record names no material outside that rotation record (§5.3).
+A report made under version 1.1 has the member `"spec_version": "1.1"`. `--spec-version 1.0` gives the
+verdicts of version 1.0, and the frozen set is run with it.
 
-`--strict-revocations` (record and container commands, off by default) is stricter than the
-specification too: every key revocation is judged without any other revocation in force, so the
-time a revocation claims decides nothing and no revocation disables another (§9.5); every
-revocation whose own checks pass takes effect. Whoever holds a key that may revoke can still
-revoke. More signatures fail with the option than without it; the only records that fare better
-are revocations that another revocation had disabled.
-
-A report made with one of these options names it in a member `strict_options`, which the
-specification's report does not have and which is absent otherwise. Background: [`security/advisories/`](../../security/advisories/).
+`--no-compromise-rescue` (container command) and `--strict-revocations` (record and container commands)
+matter only under `--spec-version 1.0`: there they apply the §9.4 and the §9.5 rule of version 1.1 one at a
+time, and the report names them in a member `strict_options`. Under version 1.1 they change nothing and are
+not named ([`security/advisories/`](../../security/advisories/)).
 
 `--json` is accepted and is the default. A run prints exactly one deterministic
 JSON report to standard output; usage and I/O errors go to standard error and
@@ -180,7 +176,7 @@ cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
     vectors vectors
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    vectors vectors/frozen/v1.0
+    vectors vectors/frozen/v1.0 --spec-version 1.0
 ```
 
 All key material under `vectors/keys/` is synthetic, deliberately public test
@@ -348,7 +344,7 @@ cargo test --manifest-path verifiers/rust/Cargo.toml --workspace
 # conformance vectors (exit 0 = every case matched)
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
 cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- \
-    vectors vectors/frozen/v1.0
+    vectors vectors/frozen/v1.0 --spec-version 1.0
 
 # supply chain (run from verifiers/rust/)
 ( cd verifiers/rust && cargo deny check )

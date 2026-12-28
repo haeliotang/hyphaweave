@@ -6,13 +6,13 @@
 | | |
 |---|---|
 | Identifier | S-01 (advisory number: to be assigned at publication) |
-| Status | text and rating decided by the founder on 2026-12-28; **not published**; to be published with release 1.0.3, together with S-19 |
+| Status | text and rating decided by the founder on 2026-12-28; **not published**; to be published with release 1.1.0, together with S-19 and S-20 |
 | Affected | `weave-record/1` version 1.0, section 9.4 (compromise rescue); both verifiers, every release up to 1.0.2 |
 | Not affected | any verification in which no key has a valid `key-compromise` revocation; the draft `weave-record/2` |
 | Kind | design of the format, not an implementation error: both verifiers follow the specification |
 | Severity | high (our rating; no CVSS score was calculated) |
 | Found | 2026-12-27, in an internal audit made by AI agents. No report from outside, no known use; when this was written, no project had a key with a `key-compromise` revocation |
-| Mitigation | `--no-compromise-rescue` and `--strict-revocations` in release 1.0.3, used together |
+| Mitigation | release 1.1.0, whose default is version 1.1 of the specification text |
 
 ## Summary
 
@@ -49,7 +49,8 @@ Two related cases:
 - **Previous container.** The signature of a compromised key on the manifest of a `--previous` container is
   judged by the time that manifest claims (`created_at`, section 11.5), not by a receipt. A signature made later
   on a manifest that claims an earlier time is accepted. Its content is fixed by the digest in the next
-  manifest. This was found by the second reviewer and was not run again by the author of the audit.
+  manifest. This was found by the second reviewer and is now a test case
+  (`container/previous-signed-by-compromised-key-claiming-earlier-time`).
 
 ## Demonstration
 
@@ -70,7 +71,9 @@ Nothing in the reports names the rescue.
 
 - Read a version 1 receipt as "this content existed at that time", never as "this signature existed at that
   time".
-- Verify with release 1.0.3 and the options `--no-compromise-rescue` and `--strict-revocations` together when a
+- Verify with release 1.1.0. Its default, version 1.1 of the text, refuses every case of this advisory, the
+  `--previous` case included.
+- Who must keep version 1.0 (`--spec-version 1.0`) should add `--no-compromise-rescue` and `--strict-revocations` when a
   context holds, or may come to hold, a `key-compromise` revocation. The first option alone can be evaded
   through S-19. The first option does not cover the `--previous` case.
 - When you publish a container, keep a timestamp receipt over the SHA-256 of the complete container file, outside
@@ -78,21 +81,22 @@ Nothing in the reports names the rescue.
   dispute.
 - Revoke a compromised key as soon as you know.
 
-## What the option does
+## What version 1.1 changes
 
-With `--no-compromise-rescue` no receipt is evidence for section 9.4: every signature by a key with a valid
+Under version 1.1 no receipt is evidence for section 9.4: every signature by a key with a valid
 `key-compromise` revocation is `E_KEY_COMPROMISED`, in the container and in the keyset. Signatures that were truly
-made before the compromise fail too. It is off by default, because version 1.0 is frozen and a conforming verifier
-must accept what the specification accepts. A report made with it has the member `strict_options`. A verdict can
-get better with the option in one case: when a revocation signed with a compromised key was itself rescued and
-made honest records fail, they pass again.
+made before the compromise fail too. A `--previous` manifest signed with such a key breaks the link, whatever
+time it claims (section 11.5). `--spec-version 1.0` brings the old verdicts back; the option
+`--no-compromise-rescue` then applies the first of the two rules alone, and the report names it in the member
+`strict_options`. A verdict can get better in one case: when a revocation signed with a compromised key was
+itself rescued and made honest records fail, they pass again.
 
 The draft `weave-record/2` stamps a value that covers the signatures (section 9.2) and can seal an existing
 version 1 container (section 10). It is a draft and must not be used for real records yet.
 
 ## Limits of this advisory
 
-The audit, the option and two reviews of this text were made by AI agents; the second reviewer was asked to refute
+The audit, the change and two reviews of an earlier form of this text were made by AI agents; the second reviewer was asked to refute
 the finding and confirmed it with inputs of its own. Nobody outside the project has examined it.
 
 ## Contact

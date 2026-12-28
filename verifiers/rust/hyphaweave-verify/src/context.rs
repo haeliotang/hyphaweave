@@ -2341,10 +2341,11 @@ impl World {
         let mut decided: Vec<KeyRev> = Vec::new();
         let mut possible: Vec<KeyRev> = Vec::new();
         let mut worlds: Option<SettledWorld> = None;
-        // `--strict-revocations`: every rung, and a revocation target, is
-        // judged in the world without revocations; the world of the other
-        // records is settled once, after the last rung.
-        let strict_order = self.options.strict_revocations;
+        // Version 1.1 (§9.5), and `--strict-revocations` under 1.0: every
+        // rung, and a revocation target, is judged in the world without
+        // revocations; the world of the other records is settled once, after
+        // the last rung.
+        let strict_order = !self.options.revocations_ordered_by_claimed_time();
         let mut joined = false;
         for (order, rung) in &rungs {
             if cutoff.is_some_and(|cutoff| strict_order || order >= cutoff) {
@@ -2706,6 +2707,10 @@ impl World {
         created_at: Timestamp,
     ) -> (bool, bool) {
         self.settle();
+        // §11.5: version 1.0 judges a compromise of the signing key at the
+        // time the previous manifest claims; version 1.1 lets it always break
+        // the link (no receipt of the previous container is read).
+        let compromise_at_claimed_time = self.options.version_1_0();
         let Some(settled) = self.settled.as_ref() else {
             return (false, false);
         };
@@ -2737,7 +2742,12 @@ impl World {
                 return (false, context_trusted);
             }
             if ctx
-                .check_effects(key, created_at, &ChainEvidence::none(), true)
+                .check_effects(
+                    key,
+                    created_at,
+                    &ChainEvidence::none(),
+                    compromise_at_claimed_time,
+                )
                 .is_err()
             {
                 return (false, context_trusted);
@@ -2935,12 +2945,28 @@ impl World {
             // the erasure record's `erased` reference and the placeholder's
             // original digest is rule 1, reported from the erasure-record side as
             // E_ERASE_DIGEST_MISMATCH.
-            let resolved_ok = self
+            let resolved = self
                 .identity_match(&placeholder.attestation)
-                .is_some_and(|target| {
-                    self.slots[target].kind() == Some("weave.erasure")
-                        && erasure_slots.contains(&target)
+                .filter(|target| {
+                    self.slots[*target].kind() == Some("weave.erasure")
+                        && erasure_slots.contains(target)
                 });
+            let resolved_ok = resolved.is_some();
+            // Rule 1 from the placeholder side: the erasure record that the
+            // attestation names must erase this very placeholder (origin, id
+            // and original digest). Without it a placeholder could cite the
+            // attestation of another record's erasure and no one would have
+            // attested its own.
+            if let Some(KindBody::Erasure(body)) =
+                resolved.and_then(|target| self.slots[target].body.as_ref())
+            {
+                if identity_key(&body.erased.origin, &body.erased.id)
+                    != identity_key(&placeholder.origin, &placeholder.id)
+                    || body.erased.digest != placeholder.digest
+                {
+                    outcome.container_errors.push(e::ERASE_DIGEST_MISMATCH);
+                }
+            }
             if !resolved_ok {
                 outcome.container_errors.push(e::ERASE_ATTESTATION);
             } else if placeholder

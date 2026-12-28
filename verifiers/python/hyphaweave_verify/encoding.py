@@ -96,6 +96,10 @@ def decode_base64url(value: str, expected_length: int | None = None) -> bytes:
     for character in value:
         if character not in _B64URL_INDEX:
             raise EncodingError("invalid base64url character %r" % character)
+    if len(value) % 4 == 1:
+        # One character beyond a whole group carries six bits and no octet:
+        # no octet string encodes to such a length (RFC 4648 §3.5, unpadded).
+        raise EncodingError("impossible base64url length %d" % len(value))
     accumulator = 0
     bits = 0
     decoded = bytearray()

@@ -936,8 +936,8 @@ def _build_catalogue() -> None:
            ("labels/licence-nesting-plus-one",)),
         _m("zip64-accepted", "zipread.py", "container.zip.zip64",
            "reject a ZIP64 archive (T6 requires accepting it)",
-           r'    end_record = _read_end_records\(handle, eocd_offset, version_2=version_2\)',
-           '    end_record = _read_end_records(handle, eocd_offset, version_2=version_2)\n    if end_record.has_zip64:  # ablation: ZIP64 archive rejected\n        raise ZipStructureError("ablation: ZIP64 archive rejected")',
+           r'    end_record = _read_end_records\(handle, eocd_offset, settled=settled\)',
+           '    end_record = _read_end_records(handle, eocd_offset, settled=settled)\n    if end_record.has_zip64:  # ablation: ZIP64 archive rejected\n        raise ZipStructureError("ablation: ZIP64 archive rejected")',
            ("container/zip64-valid",)),
         _m("zip-prefix-bytes", "container.py", "container.zip.prefix",
            "accept an archive with bytes before the first local file header",
@@ -1326,7 +1326,7 @@ def _build_catalogue() -> None:
         ),
         _m("zip-readable-excluded", "zipread.py", "container.zip.readable-excluded",
            "count readable/ entries in the declared uncompressed total (U2)",
-           r'        if not is_directory and \(version_2 or not _is_readable_entry\(name\)\):',
+           r'        if not is_directory and \(count_readable or not _is_readable_entry\(name\)\):',
            '        if not is_directory:  # ablation: readable/ counted in the total',
            ("container/readable-declared-size-excluded",)),
         _m("class-governance-valid-only", "verifier.py", "class.governance.valid-only",
@@ -1398,7 +1398,7 @@ def _build_catalogue() -> None:
             "container/previous-zip-rule4-directory-with-data")),
         _m("zip-encrypted-entry", "zipread.py", "container.zip.encrypted",
            "accept an encrypted entry that is never decompressed (rule 4, every entry, W2)",
-           r'    if entry\.flags & FLAG_ENCRYPTED:\n        raise ZipStructureError\("encrypted entries are not supported"\)\n(    if version_2 and entry\.flags & FLAG_STRONG_ENCRYPTION:\n        raise ZipStructureError\("strongly encrypted entries are not supported"\)\n    if entry\.method not in \(METHOD_STORED, METHOD_DEFLATED\):\n        raise ZipStructureError\("unsupported compression method"\)\n    if entry\.is_directory)',
+           r'    if entry\.flags & FLAG_ENCRYPTED:\n        raise ZipStructureError\("encrypted entries are not supported"\)\n(    if settled and entry\.flags & FLAG_STRONG_ENCRYPTION:\n        raise ZipStructureError\("strongly encrypted entries are not supported"\)\n    if entry\.method not in \(METHOD_STORED, METHOD_DEFLATED\):\n        raise ZipStructureError\("unsupported compression method"\)\n    if entry\.is_directory)',
            '    if False:  # ablation: encrypted entries accepted unless decompressed\n        raise ZipStructureError("encrypted entries are not supported")\n\\1',
            ("container/previous-zip-rule4-encrypted",)),
         # ------------------------------------------------- S1-FIX3 (V1/V2/V3/V5/V6/V7)
@@ -1593,8 +1593,8 @@ def _build_catalogue() -> None:
             "integrity-levels/l2-ts-der-implicit-integer-nonminimal")),
         _m("ts-der-set-order-scan", "timestamps.py", "timestamps.der.set-order-scan",
            "do not check universal SET order in the universal-rule scan (W3, check 1a)",
-           r'            _scan_set_of\(data, position, content_end, depth \+ 1\)',
-           '            _scan_der(data, position, content_end, depth + 1)  # ablation: SET order not scanned',
+           r'            if frame\[3\] is not None and component < frame\[3\]:',
+           '            if False:  # ablation: SET order not scanned',
            ("integrity-levels/l2-ts-der-setof-opaque-unsorted",
             "integrity-levels/l2-ts-der-tstinfo-opaque-unsorted")),
         _m("ts-certificates-decode", "timestamps.py", "timestamps.der.certificates",
@@ -1696,7 +1696,7 @@ def _build_catalogue() -> None:
            ("integrity-levels/l2-ts-der-high-tag-number-inner-zero-group",)),
         _m("previous-compromise-created-at", "container.py", "container.previous.compromise",
            "judge a key-compromise revocation on the previous link by \u00a79.4 case 3 (X2)",
-           r'                    compromise_at_recorded_time=True,\n',
+           r'                    compromise_at_recorded_time=rules\.version_1_0\(\),\n',
            '                    # ablation: compromise breaks every link\n',
            ("container/previous-signing-key-compromised-after-previous",)),
         _m("previous-compromise-boundary", "keys.py", "container.previous.compromise-boundary",
@@ -4038,6 +4038,128 @@ _build_s6_catalogue()
 _build_v101_catalogue()
 _build_v101_fix1_catalogue()
 _build_v102_catalogue()
+
+
+def _build_v11_catalogue() -> None:
+    """Version 1.1 of the specification text (decisions 2026-12-28 #17, 2026-12-29 #1).
+
+    The rules that version 1.1 changes (§5.3, §9.4, §9.5, §11.5), each put back to its
+    version 1.0 form while version 1.1 is in force, and version 1.0 made unavailable.
+    Every case that version 1.1 judges differently is in the corpus twice (§14.10): the
+    ``-v1-1`` twins notice the first four, the cases pinned to 1.0 notice the last.
+
+    The Rust verifier is not mutated by this catalogue; its standing coverage is the
+    same vectors in the Rust vector run.
+    """
+    _add(
+        _lit("v11-receipt-rescues-compromised-key", "container.py", "v11.no-rescue",
+             "version 1.1: a receipt rescues a signature by a compromised key (the "
+             "version 1.0 rule of §9.4 under version 1.1)",
+             "        if not (compromise_rescue and rules.version_1_0()):\n",
+             "        if not compromise_rescue:  # ablation: rescue under version 1.1\n",
+             ("key-lifecycle/compromise-rescued-by-timestamp-v1-1",
+              "key-lifecycle/s01-signature-made-after-receipt-v1-1",
+              "key-lifecycle/s01-content-signed-after-receipt-v1-1",
+              "key-lifecycle/s01-keyset-declaration-after-compromise-v1-1")),
+        _lit("v11-revocations-ordered-by-claimed-time", "verifier.py", "v11.no-order",
+             "version 1.1: revocations are ordered by the (recorded_at, digest) they "
+             "claim (the version 1.0 ladder of §9.5 under version 1.1)",
+             "    strict_order = STRICT_REVOCATIONS.get() or not rules.version_1_0()\n",
+             "    strict_order = STRICT_REVOCATIONS.get()  # ablation: the 1.0 ladder\n",
+             ("key-lifecycle/s19-backdated-revocation-of-revoker-v1-1",
+              "key-lifecycle/s19-backdated-self-retirement-v1-1",
+              "key-lifecycle/mutual-revocation-order-a-v1-1",
+              "key-lifecycle/mutual-revocation-order-b-v1-1")),
+        _lit("v11-previous-compromise-at-claimed-time", "container.py", "v11.previous",
+             "version 1.1: a key-compromise revocation breaks the previous link only at "
+             "or after the claimed created_at (the version 1.0 rule of §11.5)",
+             "                    compromise_at_recorded_time=rules.version_1_0(),\n",
+             "                    compromise_at_recorded_time=True,  # ablation: claimed time\n",
+             ("container/previous-signed-by-compromised-key-claiming-earlier-time-v1-1",
+              "container/previous-signing-key-compromised-after-previous-v1-1"),
+             exact_pinned=True),
+        _lit("v11-rotation-material-for-classless-key", "verifier.py", "v11.rotation-material",
+             "version 1.1: rotation material verifies any signature of a key with no "
+             "governing class (the version 1.0 rule of §5.3, S-20)",
+             '        and context.governing_class(key, "") is None\n',
+             "        and False  # ablation: rotation material for a classless key\n",
+             ("key-lifecycle/s20-rotation-between-undeclared-keys-acts-as-human-v1-1",
+              "key-lifecycle/s20-agent-rotates-to-key-acting-as-human-v1-1",
+              "key-lifecycle/rotated-material-tofu-v1-1")),
+        _lit("v11-zip-descriptor-width", "zipread.py", "v11.zip.z1-width",
+             "version 1.1: a data descriptor always has sizes of 4 octets (§11.9 Z1)",
+             "wide=settled and entry.has_zip64_sizes",
+             "wide=False",
+             ("container/zip-settled-descriptor-wide-central-sizes-zip64",)),
+        _lit("v11-zip-descriptor-local-sentinel", "zipread.py", "v11.zip.z1-local",
+             "version 1.1: a ZIP64 sentinel in the local size fields of an entry with a data descriptor (Z1)",
+             "            if entry.has_data_descriptor and (compressed_size or uncompressed_size):\n",
+             "            if False:  # ablation: sentinel accepted\n",
+             ("container/zip-settled-descriptor-local-sizes-zip64-sentinel",)),
+        _lit("v11-zip-strong-encryption", "zipread.py", "v11.zip.z2",
+             "version 1.1: accept the strong-encryption flag (Z2)",
+             "    if settled and entry.flags & FLAG_STRONG_ENCRYPTION:\n",
+             "    if False:  # ablation: strong encryption accepted\n",
+             ("container/zip-settled-strong-encryption-flag",)),
+        _lit("v11-zip-complete-extra", "zipread.py", "v11.zip.z4",
+             "version 1.1: do not require complete extra fields (Z4)",
+             "def _require_complete_extra(extra: bytes) -> None:\n",
+             "def _require_complete_extra(extra: bytes) -> None:\n    return  # ablation: Z4\n",
+             ("container/zip-settled-central-extra-overrun",
+              "container/zip-settled-local-extra-overrun")),
+        _lit("v11-zip64-end-versions", "zipread.py", "v11.zip.z5",
+             "version 1.1: test the version fields of the ZIP64 end record (Z5)",
+             "    if not settled and ((version_made & 0xFF) > 63 or version_needed > 63):\n",
+             "    if (version_made & 0xFF) > 63 or version_needed > 63:  # ablation: Z5\n",
+             ("container/zip-settled-zip64-end-version-needed-64",)),
+        _lit("v11-zip-gap-after-directory", "zipread.py", "v11.zip.z6",
+             "version 1.1: octets between the central directory and the end record (Z6)",
+             "    if settled:  # Z6\n",
+             "    if False:  # ablation: Z6\n",
+             ("container/zip-settled-gap-after-central-directory",
+              "container/zip-settled-gap-after-central-directory-zip64")),
+        _lit("v11-zip-empty-archive", "zipread.py", "v11.zip.z7",
+             "version 1.1: an archive without entries is unreadable (Z7)",
+             "    if not (settled and end_record.count_total == 0):  # Z7\n",
+             "    if True:  # ablation: Z7\n",
+             ("container/zip-settled-empty-archive-zip64",)),
+        _lit("v11-zip-deflate-no-octets", "zipread.py", "v11.zip.z9",
+             "version 1.1: no octets are taken for an empty deflate stream (Z9)",
+             "    if settled and entry.method == METHOD_DEFLATED and entry.compressed_size == 0:  # Z9\n",
+             "    if False:  # ablation: Z9\n",
+             ("container/zip-settled-deflated-member-without-octets",)),
+        _lit("v11-zip-name-code-page", "zipread.py", "v11.zip.names",
+             "version 1.1: read an unflagged entry name through CP437",
+             '            return raw_name.decode("latin-1")\n',
+             '            return raw_name.decode("cp437")  # ablation\n',
+             ("container/zip-settled-name-octet-equal-to-flagged-text",
+              "container/zip-settled-name-octet-not-a-code-page")),
+        _lit("round2-base64url-length", "encoding.py", "round2.base64url",
+             "accept a base64url text of length 1 modulo 4 (§2.6)",
+             "    if len(value) % 4 == 1:\n",
+             "    if False:  # ablation: impossible length accepted\n",
+             ("sig/unknown-alg-value-impossible-length",)),
+        _lit("round2-idempotency-key", "envelope.py", "round2.idempotency",
+             "apply the id grammar to idempotency_key (§4.2 has no rule on edge spaces)",
+             "grammar.is_valid_idempotency_key(value[",
+             "grammar.is_valid_id(value[",
+             ("actor/agent-idempotency-leading-space",)),
+        _lit("round2-licence-white-space", "grammar.py", "round2.licence",
+             "separate licence tokens by a no-break space (§8.7)",
+             'LICENCE_WHITE_SPACE = " \\t\\n\\r"',
+             'LICENCE_WHITE_SPACE = " \\t\\n\\r\\xa0"',
+             ("labels/licence-no-break-space",)),
+        _lit("v11-version-1-0-unavailable", "rules.py", "v11.version-1-0",
+             "version 1.0 cannot be applied: every verification uses the rules of 1.1",
+             "    return SPEC_VERSION.get() == SPEC_VERSION_1_0\n",
+             "    return False  # ablation: version 1.0 unavailable\n",
+             ("key-lifecycle/compromise-rescued-by-timestamp",
+              "key-lifecycle/s19-backdated-revocation-of-revoker",
+              "container/previous-signed-by-compromised-key-claiming-earlier-time")),
+    )
+
+
+_build_v11_catalogue()
 
 
 # ----------------------------------------------------------------------------- runner

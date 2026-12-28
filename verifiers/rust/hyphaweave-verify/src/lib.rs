@@ -56,7 +56,7 @@ pub mod zip;
 
 use std::path::Path;
 
-pub use options::{ContainerInput, UsageError, VerifyOptions};
+pub use options::{ContainerInput, SpecVersion, UsageError, VerifyOptions};
 pub use report::{
     ContainerReport, RecordReport, Report, Summary, Target, VectorCounts, Verdict, VerdictCounts,
 };

@@ -37,7 +37,7 @@ of the rules, it does not define them.
 
 # Run the conformance vectors (gate 2 oracle) and the frozen regression set:
 ./.venv/bin/hyphaweave-verify vectors vectors
-./.venv/bin/hyphaweave-verify vectors vectors/frozen/v1.0
+./.venv/bin/hyphaweave-verify vectors vectors/frozen/v1.0 --spec-version 1.0
 
 # `python -m` is equivalent:
 ./.venv/bin/python -m hyphaweave_verify.cli --version
@@ -185,18 +185,16 @@ The prose below is explanatory documentation, not report content.
   a required signature that is only available under unknown algorithms makes the
   record `unverifiable` (`E_KEY_UNKNOWN` or `E_SIG_UNVERIFIABLE`). The same
   symmetry applies to manifest signatures.
-* `--no-compromise-rescue` (container command, off by default) is stricter than the
-  specification: no timestamp receipt rescues a signature by a key that has a valid
-  `key-compromise` revocation (§9.4), in the container or in the keyset; such a signature is
-  `E_KEY_COMPROMISED`. A receipt covers the content of a container, not its signatures. The
-  conformance vectors are judged without it.
-* `--strict-revocations` (record and container commands, off by default): every key revocation is
-  judged without any other revocation in force, so the time a revocation claims decides nothing and no
-  revocation disables another (§9.5). Stricter than the specification: more signatures fail, and the only records
-  that fare better are revocations that another revocation had disabled.
-* A report made with one of these two options names it in a member `strict_options`, which the
-  specification's report does not have and which is absent otherwise
-  ([`security/advisories/`](../../security/advisories/)).
+* `--spec-version <1.0|1.1>` (all three commands, default `1.1`) selects the version of the specification
+  text (§0.3). Version 1.1 refuses every signature by a key that has a valid `key-compromise` revocation,
+  whatever a receipt shows (§9.4); lets every valid key revocation take effect, whatever time it claims (§9.5,
+  §11.5); and gives a key that only a rotation record names no material outside that rotation record (§5.3).
+  A report made under version 1.1 has the member `"spec_version": "1.1"`. `--spec-version 1.0` gives the
+  verdicts of version 1.0, and the frozen set is run with it.
+* `--no-compromise-rescue` (container command) and `--strict-revocations` (record and container commands)
+  matter only under `--spec-version 1.0`: there they apply the §9.4 and the §9.5 rule of version 1.1 one at a
+  time, and the report names them in a member `strict_options`. Under version 1.1 they change nothing and are
+  not named ([`security/advisories/`](../../security/advisories/)).
 * L2 timestamps require an explicit `--tsa-trust` anchor matching the signer leaf
   certificate's SHA-256 fingerprint. Without it a timestamp is
   `present-unverified`, the container is at most `unverifiable`

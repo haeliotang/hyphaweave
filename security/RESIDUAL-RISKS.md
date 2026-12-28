@@ -3,11 +3,11 @@
 
 # Residual risks
 
-As of 2026-12-27, most serious first.
+As of 2026-12-29, most serious first.
 
 | # | Risk | Why it remains | What would close it |
 |---|---|---|---|
-| 1 | Version 1 timestamps do not prove when a signature was made (S-01, demonstrated) | version 1 is frozen; the default cannot change | `--no-compromise-rescue`, which the operator must choose; sealing in version 2 |
+| 1 | Version 1 timestamps do not prove when a signature was made (S-01, demonstrated) | a receipt covers content only, and the format cannot change. Version 1.1 no longer lets a receipt rescue a signature, so honest ones from before a compromise fail too | sealing in version 2 |
 | 2 | All real data is version 1 and rests on Ed25519 | version 2 is a draft; no writer | adoption, writer library, migration of each project |
 | 3 | No independent review | everything here, including its reviews, was made by AI agents | an external cryptographic and code audit |
 | 4 | One text, one kind of author: a wrong rule can be in both verifiers and the oracle | no outside implementation | review of the specification; a verifier by another team |
@@ -18,14 +18,14 @@ As of 2026-12-27, most serious first.
 | 9 | If the composite suite fails, new identities cannot be created; if both suites fail, nothing protects | choice of the draft (Appendix B, 6) | another suite in a later version |
 | 10 | Composite signatures have no strong unforgeability against quantum adversaries | property of RFC 10073 | signature bytes are never used as identifiers |
 | 11 | Input within all limits can keep the Python verifier busy for more than half an hour; the Rust verifier reads a zip of up to about 1 GiB into memory, in version 1 without any bound | chosen limits | lower limits, or a time limit by the operator |
-| 12 | The version 1 findings of [the audit](CRYPTO-AUDIT.md) stay open, and its two verifiers disagree on some malformed zip files and receipts | frozen verdicts | a decision for a version 1 maintenance release |
+| 12 | Other version 1 findings of [the audit](CRYPTO-AUDIT.md) stay open, and the two verifiers disagree on some malformed receipts and on files they cannot read ([second round](reviews/2026-12-28-second-round.md)). Under version 1.1 a receipt rescues no signature, so a disagreement concerns the level (L2) and the notices | the text of version 1 does not settle these points | rules as in version 2 §9.4 in a later version of the text |
 | 13 | Side channels, energy, phones, x86 and Linux were not measured locally | no such devices | CI on GitHub after a push; device tests |
 | 14 | The policy file and the channel for the first event digest are the only root of trust; signatures of retired keys keep counting unless the owner sets a cutoff | choice of the draft | operator discipline; Appendix B, 2 |
 | 15 | The new CI has never run on GitHub | nothing was pushed | a push |
 | 16 | `cryptography` 49 and later has no wheel for macOS on x86_64 | upstream | build from source there |
-| 17 | In version 1 the holder of a stolen key can disable its revocation by a backdated revocation (S-19, demonstrated) | version 1 is frozen; the default cannot change | `--strict-revocations`, which the operator must choose; version 2 |
-| 18 | The two stricter options are not the default, so a verifier run without them still accepts both attacks | conformance to the frozen specification | operators use the options; version 2 |
-| 19 | Draft version 2 lets a `key-compromise` recovery keep the compromised key's later signatures valid unless the owner declares a cutoff, and three smaller points (Appendix B, 10 to 13) | open points of the draft | decisions before freezing |
+| 17 | In version 1 whoever holds a key that may revoke, a stolen one included, can revoke other keys and make honest records fail | version 1.1 closes the reverse case (S-19) by letting every revocation stand | version 2 |
+| 18 | Releases up to 1.0.2, and any verifier run with `--spec-version 1.0`, accept the attacks of S-01, S-19 and S-20 | those releases exist; version 1.0 stays reproducible on purpose | release 1.1.0 and publication of the advisories |
+| 19 | If ML-DSA breaks, no permitted timestamp algorithm of draft version 2 resists a quantum computer (Appendix B, 14). Points 10 to 13 have rules in draft 0.2 that the owner has not confirmed | no authority with hash-based receipts is known | decisions before freezing |
 
 ## Claims this project must not make
 
@@ -33,4 +33,4 @@ Not "FIPS validated", "independently audited", "quantum-safe" without naming the
 post-quantum" while real records are version 1. Passing tests is not a proof of security.
 
 Allowed today: *"A draft second version of the format, with a hybrid post-quantum signature and hash-based
-recovery, is implemented in two verifiers that agree on 614 test cases."*
+recovery, is implemented in two verifiers that agree on 637 test cases."*

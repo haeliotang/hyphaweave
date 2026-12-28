@@ -1331,6 +1331,36 @@ declare(
 
 declare(
     "sig",
+    "unknown-alg-value-impossible-length",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_SIGS",),
+    build=lambda: (
+        lambda base: rec(
+            set_sigs(
+                base,
+                sorted(
+                    [
+                        recordlib.sig_entry(base, "human-1"),
+                        {**_unknown_sig_entry(), "value": "AAAAA"},
+                    ],
+                    key=lambda entry: entry["key"],
+                ),
+            )
+        )
+    )(recordlib.note("sig-23", stage="accepted")),
+    args=("--keys", "@keyset"),
+    notes="§2.6 and §4.3, found by the second review round of 2026-12-28: the value of "
+    "the unknown-algorithm entry is five characters long. Four characters carry three "
+    "octets and the fifth carries six bits and no octet, so no octet string has this "
+    "encoding (RFC 4648 §3.5): it is not strict unpadded base64url of 1 to 2048 bytes, "
+    "E_ENV_SIGS, although a valid Ed25519 signature stands beside it. Before the fix "
+    "the Python verifier accepted the record and the Rust verifier refused it.",
+)
+
+declare(
+    "sig",
     "unknown-alg-optional",
     "record",
     "record.json",
@@ -2967,6 +2997,100 @@ declare(
         recordlib.note("labels-7", labels={"licence": "(MIT OR Apache-2.0) AND CC0-1.0"})
     ),
     notes="SPDX licence expressions are syntax-checked offline only (§8, Q14).",
+)
+
+_ROUND_2 = " Found by the second review round of 2026-12-28."
+
+declare(
+    "labels",
+    "licence-no-break-space",
+    "record",
+    "record.json",
+    "invalid",
+    errors=("E_ENV_LICENCE",),
+    build=lambda: rec(
+        recordlib.note("labels-r2-1", labels={"licence": "MIT\u00a0OR\u00a0Apache-2.0"})
+    ),
+    notes="§8.7: the tokens of a licence expression are separated by ASCII white space; a "
+    "no-break space is not. Before the fix the Python verifier accepted it." + _ROUND_2,
+)
+
+declare(
+    "actor",
+    "agent-idempotency-leading-space",
+    "record",
+    "record.json",
+    "unverifiable",
+    errors=("E_GRANT_UNRESOLVED",),
+    build=lambda: rec(
+        recordlib.signed(
+            with_field(
+                recordlib.note("actor-r2-1"),
+                "actor",
+                recordlib.agent_actor(
+                    grant=recordlib.make_ref(_kid("human-1"), "g", MISSING_DIGEST),
+                    idempotency_key=" idem",
+                ),
+            ),
+            "agent-1",
+        )
+    ),
+    args=("--keys", "@keyset"),
+    notes="§4.2 forbids control characters in idempotency_key and nothing else, so a leading "
+    "space is well-formed (unlike in `id`); the record is judged further and its grant is not "
+    "in the context. Before the fix the Python verifier reported "
+    "E_ENV_ACTOR_IDEMPOTENCY." + _ROUND_2,
+)
+
+declare(
+    "ref",
+    "refs-differ-by-empty-hints",
+    "record",
+    "record.json",
+    "valid",
+    build=lambda: rec(
+        recordlib.note(
+            "ref-r2-1",
+            refs=[
+                {"rel": "supersedes", "ref": recordlib.make_ref(_kid("human-1"), "x", MISSING_DIGEST)},
+                {
+                    "rel": "supersedes",
+                    "ref": {
+                        **recordlib.make_ref(_kid("human-1"), "x", MISSING_DIGEST),
+                        "hints": [],
+                    },
+                },
+            ],
+        )
+    ),
+    notes="§6.1 [S2-FIX3/F76]: duplicates are compared as whole JSON values, `hints` "
+    "included; an absent and an empty `hints` are different members, so this is no "
+    "duplicate. Before the fix the Rust verifier reported E_ENV_REFS." + _ROUND_2,
+)
+
+declare(
+    "ref",
+    "hint-information-separator",
+    "record",
+    "record.json",
+    "valid",
+    build=lambda: rec(
+        recordlib.note(
+            "ref-r2-2",
+            refs=[
+                {
+                    "rel": "supersedes",
+                    "ref": {
+                        **recordlib.make_ref(_kid("human-1"), "x", MISSING_DIGEST),
+                        "hints": ["http://a\u001cb"],
+                    },
+                }
+            ],
+        )
+    ),
+    notes="§6.1: a hint contains no white space. U+001C is a control character and not white "
+    "space, in Unicode and in the schema's regular expressions, so the hint matches. Before "
+    "the fix the Python verifier reported E_ENV_REFS." + _ROUND_2,
 )
 
 declare(

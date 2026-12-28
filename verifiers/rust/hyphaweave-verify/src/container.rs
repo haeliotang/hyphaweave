@@ -506,11 +506,20 @@ fn enumerate_files(files: &BTreeMap<String, Vec<u8>>) -> Result<Content, Enumera
     }
 }
 
+/// §11.9: version 1.1 applies the rules Z1–Z7 and Z9 as well.
+fn open_zip(bytes: &[u8], version_1_0: bool) -> Result<zip::ZipArchive<'_>, Code> {
+    if version_1_0 {
+        zip::open(bytes)
+    } else {
+        zip::open_settled(bytes)
+    }
+}
+
 /// Step (1) for a zip container (§11.9): phases 1–4, then entry names,
 /// symbolic links and duplicates (`E_CONTAINER_ENTRY`), then the layout, and
 /// only then bounded decompression of the members that are read.
-fn enumerate_zip(bytes: &[u8]) -> Result<Content, EnumerationFailure> {
-    let archive = match zip::open(bytes) {
+fn enumerate_zip(bytes: &[u8], version_1_0: bool) -> Result<Content, EnumerationFailure> {
+    let archive = match open_zip(bytes, version_1_0) {
         Ok(archive) => archive,
         Err(code) => {
             return Err(EnumerationFailure {
@@ -674,7 +683,7 @@ pub fn verify_container(
     // (1) Entry enumeration and safety.
     let enumerated = match input {
         ContainerInput::Directory(root) => enumerate_directory(root)?,
-        ContainerInput::Zip(bytes) => enumerate_zip(bytes),
+        ContainerInput::Zip(bytes) => enumerate_zip(bytes, options.version_1_0()),
         ContainerInput::Files(files) => enumerate_files(files),
     };
     let content = match enumerated {
@@ -813,12 +822,13 @@ pub fn verify_container(
         &anchors,
     );
     apply_receipt_inventory(&mut evidence, &attestation.timestamps, &content.timestamps);
-    // The receipts are verified and reported as always; with
-    // `--no-compromise-rescue` they are no evidence for §9.4 (case 3).
-    world.set_timestamp_evidence(if options.no_compromise_rescue {
-        ChainEvidence::none()
-    } else {
+    // The receipts are verified and reported as always. Under version 1.1,
+    // and with `--no-compromise-rescue` under 1.0, they are no evidence for
+    // §9.4 (case 3).
+    world.set_timestamp_evidence(if options.compromise_rescue() {
         evidence.clone()
+    } else {
+        ChainEvidence::none()
     });
 
     // (5) The manifest signature (§11.3).
@@ -1088,6 +1098,7 @@ impl<'a> Run<'a> {
         Report {
             checks_disabled: self.options.checks_disabled(),
             strict_options: self.options.strict_options(),
+            spec_version: self.options.reported_spec_version(),
             report_version: crate::REPORT_VERSION.to_owned(),
             spec: crate::SPEC.to_owned(),
             target: Target::Container,
@@ -2068,7 +2079,7 @@ struct SuppliedMembers {
 /// Reads exactly `manifest.json` and `signatures/manifest.sig.json` from a
 /// supplied previous container, each bounded by `MAX_MANIFEST_BYTES` (§11.5,
 /// V3, W2). Any failure is `Err(())` (`E_MANIFEST_CHAIN`).
-fn read_supplied_members(input: &ContainerInput) -> Result<SuppliedMembers, ()> {
+fn read_supplied_members(input: &ContainerInput, version_1_0: bool) -> Result<SuppliedMembers, ()> {
     let limit = u64::try_from(limits::MAX_MANIFEST_BYTES).unwrap_or(u64::MAX);
     match input {
         ContainerInput::Directory(root) => {
@@ -2103,7 +2114,7 @@ fn read_supplied_members(input: &ContainerInput) -> Result<SuppliedMembers, ()> 
         }
         ContainerInput::Zip(bytes) => {
             // §11.9 rules 1–4 and the §13 limits apply to the whole archive.
-            let archive = zip::open(bytes).map_err(|_| ())?;
+            let archive = open_zip(bytes, version_1_0).map_err(|_| ())?;
             let member = |name: &str| -> Result<Vec<u8>, ()> {
                 let matching: Vec<&zip::ZipEntry> = archive
                     .entries
@@ -2155,7 +2166,7 @@ fn verify_supplied_previous(
         signature_verified: false,
         context_trusted: false,
     };
-    let Ok(members) = read_supplied_members(input) else {
+    let Ok(members) = read_supplied_members(input, options.version_1_0()) else {
         return failed;
     };
     let Ok(manifest_object) =

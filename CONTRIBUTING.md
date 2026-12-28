@@ -60,7 +60,7 @@ python -m pytest verifiers/python/tests -q
 hyphaweave-verify vectors vectors
 ( cd vectors/frozen/v1.0 && sha256sum -c --strict SHA256SUMS )
 python tools/check_frozen.py
-hyphaweave-verify vectors vectors/frozen/v1.0
+hyphaweave-verify vectors vectors/frozen/v1.0 --spec-version 1.0
 python tools/check_schemas.py
 python tools/crypto_inventory.py --check
 python tools/check_secrets.py --self-test

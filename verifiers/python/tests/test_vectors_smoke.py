@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from hyphaweave_verify import vectors_runner
+from hyphaweave_verify import rules, vectors_runner
 
 from conftest import VECTORS
 
@@ -48,7 +48,12 @@ def test_frozen_vectors_match() -> None:
     assert frozen.is_dir(), "frozen vector set vectors/frozen/v1.0 is missing"
     revision_two_marker = frozen / "container" / "self-attested-root-untrusted"
     assert revision_two_marker.is_dir(), "frozen set lacks a revision-2 case"
-    report = vectors_runner.run_vectors(frozen)
+    # The frozen set is the set of version 1.0 and names no version.
+    token = rules.SPEC_VERSION.set(rules.SPEC_VERSION_1_0)
+    try:
+        report = vectors_runner.run_vectors(frozen)
+    finally:
+        rules.SPEC_VERSION.reset(token)
     assert report["verdict"] == "valid", [
         case for case in report["cases"] if not case["ok"]
     ]

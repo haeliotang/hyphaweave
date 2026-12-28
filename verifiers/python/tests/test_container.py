@@ -283,7 +283,7 @@ def test_random_zip_bytes_is_container_zip(tmp_path) -> None:
 def test_zip_reader_structure_error_maps_to_container_zip(valid_zip, monkeypatch) -> None:
     """A structure error raised by the byte parser is E_CONTAINER_ZIP."""
 
-    def raising_read(handle, entry):
+    def raising_read(handle, entry, *, settled=False):
         raise container_module.zipread.ZipStructureError("ablation: decoder failure")
 
     monkeypatch.setattr(container_module.zipread, "read_entry_data", raising_read)
@@ -293,7 +293,7 @@ def test_zip_reader_structure_error_maps_to_container_zip(valid_zip, monkeypatch
 def test_zip_reader_decode_exception_maps_to_container_zip(valid_zip, monkeypatch) -> None:
     import zlib
 
-    def raising_digest(handle, entry):
+    def raising_digest(handle, entry, *, settled=False):
         raise zlib.error("bad deflate stream")
 
     monkeypatch.setattr(container_module.zipread, "digest_entry", raising_digest)

@@ -56,6 +56,7 @@ from . import canonical
 from . import container as container_module
 from . import operator_input
 from . import report as report_module
+from . import rules
 from . import verifier
 from .errors import CheckSkipper, UsageError, WeaveError
 from .timestamps import load_trust_anchor_file
@@ -176,9 +177,10 @@ def _resolve_token(token: str, case_dir: Path, suite_root: Path | None) -> Path:
 
 
 class _CaseArguments:
-    __slots__ = ("keys", "tsa_trust", "previous")
+    __slots__ = ("keys", "tsa_trust", "previous", "spec_version")
 
     def __init__(self) -> None:
+        self.spec_version: str | None = None
         self.keys: Path | None = None
         self.tsa_trust: Path | None = None
         self.previous: Path | None = None
@@ -205,6 +207,13 @@ def _parse_case_arguments(
                 resolved.tsa_trust = path
             else:
                 resolved.previous = path
+            index += 2
+        elif token == "--spec-version":
+            # Version 1.1, §14.10: a case whose conclusion depends on the version
+            # of the text names it; the others are run under the command's.
+            if index + 1 >= len(arguments) or arguments[index + 1] not in rules.SPEC_VERSIONS:
+                raise UsageError("%s: --spec-version needs 1.0 or 1.1" % case_dir)
+            resolved.spec_version = arguments[index + 1]
             index += 2
         elif token == "--json":
             index += 1
@@ -243,6 +252,7 @@ class _CaseDefinition:
         "keyset_views",
         "tsa_trust",
         "previous",
+        "spec_version",
     )
 
     def __init__(self) -> None:
@@ -255,6 +265,7 @@ class _CaseDefinition:
         self.keyset_views: list[verifier.RecordView] = []
         self.tsa_trust: bytes | None = None
         self.previous: Path | None = None
+        self.spec_version: str | None = None
 
 
 def _open_case_input(definition: _CaseDefinition) -> None:
@@ -298,6 +309,7 @@ def _define_case(
     definition.expected = expected
     case_arguments = _parse_case_arguments(expected.get("args"), case_dir, suite_root)
     definition.keyset_loaded, definition.keyset_views = _load_keyset(case_arguments)
+    definition.spec_version = case_arguments.spec_version
     definition.tsa_trust = default_tsa_trust
     if case_arguments.tsa_trust is not None:
         definition.tsa_trust = load_trust_anchor_file(case_arguments.tsa_trust)
@@ -311,6 +323,16 @@ def _define_case(
 
 def _run_case(definition: _CaseDefinition, skipper: CheckSkipper) -> dict[str, Any]:
     """Verification phase: verify the input and compare the conclusion."""
+    if definition.spec_version is None:
+        return _run_case_in_version(definition, skipper)
+    token = rules.SPEC_VERSION.set(definition.spec_version)
+    try:
+        return _run_case_in_version(definition, skipper)
+    finally:
+        rules.SPEC_VERSION.reset(token)
+
+
+def _run_case_in_version(definition: _CaseDefinition, skipper: CheckSkipper) -> dict[str, Any]:
     if definition.target == "record":
         actual = _run_record_case(definition.record_bytes, definition.keyset_loaded, skipper)
     else:

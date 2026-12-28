@@ -677,7 +677,7 @@ fn parse_refs(value: &Value) -> Result<Vec<RefEntry>, Code> {
         return Err(e::ENV_REFS);
     }
     let mut entries: Vec<RefEntry> = Vec::with_capacity(array.len());
-    for item in array {
+    for (index, item) in array.iter().enumerate() {
         let object = item.as_object().ok_or(e::ENV_REFS)?;
         const MEMBERS: [&str; 2] = ["rel", "ref"];
         for required in MEMBERS {
@@ -697,7 +697,9 @@ fn parse_refs(value: &Value) -> Result<Vec<RefEntry>, Code> {
             rel: rel.to_owned(),
             reference,
         };
-        if entries.contains(&entry) {
+        // §6.1 (S2-FIX3/F76): compared as whole JSON values, so an absent
+        // `hints` member and an empty one are different.
+        if array[..index].contains(item) {
             return Err(e::ENV_REFS);
         }
         entries.push(entry);

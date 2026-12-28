@@ -22,6 +22,7 @@ from typing import Sequence
 from . import __version__
 from . import container as container_module
 from . import report as report_module
+from . import rules
 from . import verifier
 from .errors import CheckSkipper, UsageError, WeaveError
 from .report import LIMITATION_OFFLINE_CONTEXT, record_verdict
@@ -43,14 +44,37 @@ EXIT_HOOK_DISABLED = 3
 
 
 _STRICT_REVOCATIONS_HELP = (
-    "stricter than the specification: the time a key revocation claims decides nothing "
-    "and no revocation disables another; every revocation whose own checks pass takes effect"
+    "with --spec-version 1.0 only (version 1.1 has this rule itself): the time a key "
+    "revocation claims decides nothing and no revocation disables another; every "
+    "revocation whose own checks pass takes effect"
+)
+
+_SPEC_VERSION_HELP = (
+    "version of the weave-record/1 specification text to apply (default %s). Version 1.1 "
+    "never accepts a signature by a key with a key-compromise revocation and does not "
+    "order revocations by the time they claim; 1.0 is the earlier text"
+    % rules.DEFAULT_SPEC_VERSION
 )
 
 
+def _add_spec_version(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--spec-version",
+        choices=rules.SPEC_VERSIONS,
+        default=rules.DEFAULT_SPEC_VERSION,
+        help=_SPEC_VERSION_HELP,
+    )
+
+
 def _strict_options(namespace: argparse.Namespace) -> list[str]:
-    """The stricter-than-specification options in use, as the report names them."""
+    """The stricter-than-version-1.0 options in use, as the report names them.
+
+    Under version 1.1 both rules are the specification's own, the options change
+    nothing and the report does not name them.
+    """
     names = []
+    if namespace.spec_version != rules.SPEC_VERSION_1_0:
+        return names
     if getattr(namespace, "no_compromise_rescue", False):
         names.append("no-compromise-rescue")
     if getattr(namespace, "strict_revocations", False):
@@ -61,7 +85,7 @@ def _strict_options(namespace: argparse.Namespace) -> list[str]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
-        description="Reference verifier for the weave-record/1 exchange format (version 1.0).",
+        description="Reference verifier for the weave-record/1 exchange format (versions 1.0 and 1.1).",
     )
     parser.add_argument(
         "--version",
@@ -82,6 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     record.add_argument("file", help="path to the record JSON file")
     record.add_argument("--keys", metavar="DIR", help="directory of key-lifecycle records")
     record.add_argument("--strict-revocations", action="store_true", help=_STRICT_REVOCATIONS_HELP)
+    _add_spec_version(record)
     record.add_argument("--json", action="store_true", help="emit JSON (the default)")
 
     container = subparsers.add_parser("container", help="verify a container directory or zip")
@@ -96,16 +121,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-compromise-rescue",
         action="store_true",
         help=(
-            "stricter than the specification: no timestamp receipt rescues a signature "
-            "by a key with a key-compromise revocation (such a signature is "
-            "E_KEY_COMPROMISED). A receipt covers content, not signatures"
+            "with --spec-version 1.0 only (version 1.1 has this rule itself): no "
+            "timestamp receipt rescues a signature by a key with a key-compromise "
+            "revocation (such a signature is E_KEY_COMPROMISED). A receipt covers "
+            "content, not signatures"
         ),
     )
+    _add_spec_version(container)
     container.add_argument("--json", action="store_true", help="emit JSON (the default)")
 
     vectors = subparsers.add_parser("vectors", help="run every vector case under a directory")
     vectors.add_argument("directory", help="vector suite root")
     vectors.add_argument("--tsa-trust", metavar="PEM", help="default TSA trust anchors")
+    vectors.add_argument(
+        "--spec-version",
+        choices=rules.SPEC_VERSIONS,
+        default=rules.DEFAULT_SPEC_VERSION,
+        help=(
+            "version of the specification text for the cases that do not name one in "
+            "their args (default %s); the frozen set of version 1.0 needs 1.0"
+            % rules.DEFAULT_SPEC_VERSION
+        ),
+    )
     vectors.add_argument("--json", action="store_true", help="emit JSON (the default)")
     return parser
 
@@ -127,6 +164,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         return EXIT_USAGE
     strict_options = _strict_options(namespace)
+    rules.SPEC_VERSION.set(namespace.spec_version)
     verifier.STRICT_REVOCATIONS.set("strict-revocations" in strict_options)
     try:
         skipper = CheckSkipper.from_env(bool(namespace.test_hooks))
@@ -142,9 +180,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as error:
         print("%s: I/O error: %s" % (PROGRAM, error.strerror or error), file=sys.stderr)
         return EXIT_USAGE
+    if namespace.spec_version != rules.SPEC_VERSION_1_0:
+        # §14.6 (version 1.1): the version of the text that was applied. A report
+        # without this member was made under version 1.0.
+        report["spec_version"] = namespace.spec_version
     if strict_options:
         # Not a member of the specification's report (§14.6): present only when an
-        # option that is stricter than the specification was used.
+        # option that is stricter than version 1.0 was used with that version.
         report["strict_options"] = strict_options
     output = report_module.serialize(report)
     sys.stdout.buffer.write(output)

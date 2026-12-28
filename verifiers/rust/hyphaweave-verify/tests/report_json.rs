@@ -118,7 +118,7 @@ const CONTAINER_EXPECTED: &str = r##"{
   "verdict": "invalid",
   "verifier": {
     "name": "hyphaweave-verify-rs",
-    "version": "1.0.3"
+    "version": "1.1.0"
   }
 }
 "##;
@@ -156,7 +156,7 @@ const VECTORS_EXPECTED: &str = r##"{
   "verdict": "invalid",
   "verifier": {
     "name": "hyphaweave-verify-rs",
-    "version": "1.0.3"
+    "version": "1.1.0"
   }
 }
 "##;
@@ -205,7 +205,7 @@ const RECORD_EXPECTED: &str = r##"{
   "verdict": "valid",
   "verifier": {
     "name": "hyphaweave-verify-rs",
-    "version": "1.0.3"
+    "version": "1.1.0"
   }
 }
 "##;
@@ -215,7 +215,7 @@ fn verifier_identity_matches_hand_written_expectations() {
     // The expected byte strings embed the current identity; a version bump must
     // update them deliberately rather than drift silently.
     assert_eq!(VERIFIER_NAME, "hyphaweave-verify-rs");
-    assert_eq!(VERIFIER_VERSION, "1.0.3");
+    assert_eq!(VERIFIER_VERSION, "1.1.0");
 }
 
 #[test]
@@ -265,6 +265,7 @@ fn base_report(target: Target, verdict: Verdict) -> Report {
     Report {
         checks_disabled: Vec::new(),
         strict_options: Vec::new(),
+        spec_version: None,
         report_version: hyphaweave_verify::REPORT_VERSION.to_owned(),
         spec: hyphaweave_verify::SPEC.to_owned(),
         target,

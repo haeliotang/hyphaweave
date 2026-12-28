@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use hyphaweave_verify::container;
 use hyphaweave_verify::json;
 use hyphaweave_verify::operator;
-use hyphaweave_verify::options::{ContainerInput, VerifyOptions};
+use hyphaweave_verify::options::{ContainerInput, SpecVersion, VerifyOptions};
 use hyphaweave_verify::report::{ContainerReport, Report, Verdict};
 use hyphaweave_verify::value::{Object, Value};
 
@@ -117,6 +117,10 @@ fn resolve_token(corpus: &Path, case_directory: &Path, token: &str) -> PathBuf {
 /// Reproduces one case's verification inputs from `expected.json`.
 fn build_case(corpus: &Path, case: &Case) -> (ContainerInput, VerifyOptions) {
     let mut options = VerifyOptions::new();
+    if corpus.ends_with("frozen/v1.0") {
+        // The frozen set is the set of version 1.0 and names no version.
+        options.spec_version = SpecVersion::V1_0;
+    }
     if let Some(arguments) = case.expected.get_array("args") {
         let tokens: Vec<String> = arguments
             .iter()
@@ -144,6 +148,11 @@ fn build_case(corpus: &Path, case: &Case) -> (ContainerInput, VerifyOptions) {
                     index += 1;
                     let path = resolve_token(corpus, &case.directory, &tokens[index]);
                     options.previous = Some(operator::open_previous(&path).expect("previous"));
+                }
+                "--spec-version" => {
+                    index += 1;
+                    options.spec_version =
+                        SpecVersion::parse(&tokens[index]).expect("--spec-version value");
                 }
                 other => panic!("{}: unsupported arg token {other}", case.id),
             }

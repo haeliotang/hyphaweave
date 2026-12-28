@@ -56,19 +56,24 @@ and the v1.0.1 verifier fix with its revision FIX1 and the v1.0.2 verifier fix, 
 |---|---|
 | `jcs` | 36 |
 | `digest` | 5 |
-| `sig` | 49 |
-| `ref` | 18 |
+| `sig` | 50 |
+| `ref` | 20 |
 | `stage` | 19 |
-| `actor` | 35 |
-| `labels` | 43 |
-| `erasure` | 62 |
-| `grant` | 76 |
-| `key-lifecycle` | 208 |
-| `container` | 224 |
-| `integrity-levels` | 199 |
-| **total** | **974** |
+| `actor` | 36 |
+| `labels` | 44 |
+| `erasure` | 65 |
+| `grant` | 81 |
+| `key-lifecycle` | 250 |
+| `container` | 250 |
+| `integrity-levels` | 202 |
+| **total** | **1058** |
 
-Verdict distribution: `valid` 202, `erased` 1, `invalid` 659, `unverifiable` 112.
+Verdict distribution: `valid` 219, `erased` 1, `invalid` 708, `unverifiable` 130.
+
+A case whose `args` carry `--spec-version 1.0` is judged by version 1.0 of the specification text; its
+twin `<name>-v1-1` is the same input judged by version 1.1 (specification §0.3, §14.10). Every other case is
+judged under the default, version 1.1. The `container/zip-settled-*` cases state
+`--spec-version 1.1`: they pin zip rules that version 1.0 leaves open (§11.9), and have no 1.0 twin.
 All record-target positive cases carry a real signature by their `actor.key`
 except the documented exceptions in
 [`GATE-3-EXCEPTIONS.md`](GATE-3-EXCEPTIONS.md); container-target positives are
@@ -245,7 +250,9 @@ its 202 cases, their inputs and their expected conclusions never change, and
 `tools/gen_vectors_extra.py --freeze` refuses to write into it. The CI gate
 validates the file set, the checksums and the `Status: FROZEN` header and runs
 the verifier over the frozen set; removing or changing a case turns that gate
-red.
+red. The frozen set is the set of version 1.0 of the text: run it with
+`--spec-version 1.0` (under version 1.1 some of its conclusions differ, which is
+what version 1.1 is for).
 
 ## Keyset usage errors and the vector format
 

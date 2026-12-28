@@ -260,3 +260,6 @@ vectors.
     (`digest`, `path`, `renews`) and the chain structure described above; whether the
     receipt number increases along the chain (§12.4) is a verifier rule
     (`E_TS_RENEWAL`).
+15. **`\s` in the pattern of `hints`.** JSON Schema uses the regular expressions of ECMA-262,
+    where `\s` does not include U+001C to U+001F; the verifiers accept them in a hint. A
+    schema library that hands the pattern to Python's `re` refuses them.

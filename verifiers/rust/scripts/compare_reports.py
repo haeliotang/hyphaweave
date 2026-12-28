@@ -606,11 +606,20 @@ def reproduce_argv(case: Case) -> list[str]:
             argv.append(str(resolve_keyset()))
         elif token == "@case":
             argv.append(str(case.case_dir))
+        elif token == "--spec-version":
+            argv.append(token)
+            index += 1
+            if index >= len(tokens):
+                raise GateError(f"{case.gate_id}: {token} has no value")
+            argv.append(tokens[index])
         elif token.startswith("-"):
             argv.append(token)
         else:
             argv.append(str(case.case_dir / token))
         index += 1
+    if case.set_root.resolve() == (REPO_ROOT / FROZEN_SET).resolve() and "--spec-version" not in argv:
+        # The frozen set is the set of version 1.0 and names no version.
+        argv += ["--spec-version", "1.0"]
     return argv
 
 
@@ -893,7 +902,10 @@ def run_rust_vectors_preflight(
 ) -> None:
     """Gate ordering rule: the Rust verifier must pass every vector first."""
     for set_name, set_root in sets:
-        result = run_process([str(rust_binary), "vectors", str(set_root)], timeout)
+        command = [str(rust_binary), "vectors", str(set_root)]
+        if set_root.resolve() == (REPO_ROOT / FROZEN_SET).resolve():
+            command += ["--spec-version", "1.0"]
+        result = run_process(command, timeout)
         if result.returncode != 0:
             report_tail = first_line(result.stdout)
             stderr_tail = first_line(result.stderr)

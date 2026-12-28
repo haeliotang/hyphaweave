@@ -56,6 +56,9 @@ pub(crate) fn report_value(report: &Report) -> Value {
     }
     object.insert("report_version", Value::Str(report.report_version.clone()));
     object.insert("spec", Value::Str(report.spec.clone()));
+    if let Some(version) = report.spec_version {
+        object.insert("spec_version", Value::Str(version.to_owned()));
+    }
     object.insert("target", Value::Str(report.target.as_str().to_owned()));
     object.insert("verdict", Value::Str(report.verdict.as_str().to_owned()));
     object.insert("input", input_value(report));

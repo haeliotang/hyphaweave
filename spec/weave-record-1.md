@@ -3,7 +3,7 @@
 
 # weave-record/1 — exchange and reference format for records
 
-**Status:** version 1.0 (stable). `weave-record/1` passed the J1 (2026-11-25) and J2
+**Status:** version 1.1 (stable); version 1.0 remains defined by this document (§0.3). `weave-record/1` passed the J1 (2026-11-25) and J2
 (2026-12-05) acceptance round trips, and two independent verifier implementations report
 byte-identical results on the conformance vectors (Inceptless decision 2026-12-05 #2). This
 document is the normative specification of the format.
@@ -28,6 +28,11 @@ later decision inside revision 3 (§0.3). The **S3 round** (Inceptless decision 
 the formerly PROVISIONAL items of Appendix A.2, ratifies the rulings that invited a
 reversal, settles the context of a container and makes the candidate frozen vector set
 final, marked `[V1/…]` and `[P4]`–`[P12]` (Appendix A.1, A.2).
+**Version 1.1** (Inceptless decisions 2026-12-28 #17 and 2026-12-29 #1 and #2) changes four rules of
+version 1.0, three about a key that was compromised (§9.4, §9.5, §11.5) and one about a key that only
+a rotation names (§5.3), settles points of the zip structure (§11.9), and adds one option and one
+report member (§14.1, §14.6), marked `[V1.1/…]`. No byte of a record or a container, no schema and
+no error code changes, and the format identifier is the same.
 **Editors:** Inceptless.
 **Licence:** this specification text is licensed CC BY 4.0; code and test vectors for the
 format are licensed Apache-2.0.
@@ -139,6 +144,21 @@ S6 round (the three-valued ladder and H1 families 1, 2, 4 and 5, Inceptless deci
 principle (Inceptless decision 2026-11-28 #5). The V1 round (version 1.0, Inceptless
 decision 2026-12-06 #1) adds no code either and is folded into registry revision 9 [V1/T]
 decided (Inceptless decision 2026-12-06 #1).
+
+**Versions of this document.** The identifier `weave-record/1` names the format; this
+document has versions of its own. Version 1.1 changes four rules of version 1.0 (§5.3,
+§9.4, §9.5, §11.5), fixes points of the zip structure that version 1.0 leaves open (§11.9)
+and adds one option and one report member (§14.1, §14.6); it adds no code
+and stays in registry revision 9. Each changed rule is stated in a paragraph that begins
+**Version 1.1.** and is tagged `[V1.1/…]`; the rule it replaces stays in the text and is the
+rule of version 1.0. A verifier **MUST** apply version 1.1 unless its operator asks for
+version 1.0, and **MUST** still be able to apply version 1.0: the commitment at the head of
+this section holds for versions of the text as for versions of the format. Version 1.1
+refuses some records that version 1.0 accepts (a signature by a compromised key that a
+receipt rescued; a signature by a key that only a rotation record names), and it accepts some revocation records that version 1.0 refuses, which
+then take effect (§9.5). The frozen vector set `vectors/frozen/v1.0/` is the set of version
+1.0 and does not change [V1.1/T] decided (Inceptless decision 2026-12-28 #17; the §5.3
+rule by decision 2026-12-29 #1, the §11.9 rules by decision 2026-12-29 #2).
 
 ### 0.4 Normative references
 
@@ -994,6 +1014,25 @@ verifier MUST NOT require any other local trust store. The verifier reports `N_K
 keys accepted through declarations in the context, so a human reader can see that trust came
 from the context rather than from the local keyset [Q12] decided (Inceptless decision
 2026-11-10 #34; Q12).
+
+**Version 1.1.** The material a `weave.key.rotated` record lists verifies one signature
+outside that record's own old-key entry: the signature of `new_key` on that rotation record.
+For every other signature — on any other record, and the signature of `old_key` on the
+rotation record itself — a key that has no governing class (below) has **no material**, as if
+no record stated it: the signature is not verified and the key is an undeclared key (§4.4
+step 5, `E_KEY_UNKNOWN`, `N_KEY_UNDECLARED`). A rotation states no class for its new key
+(§9.2 rule 4) and §5.1 compares `actor.type` with the class of a key only when the key has
+one, so under version 1.0 a key known only through a rotation record may claim any class,
+and a rotation between two keys that no declaration names passes a supplied keyset that a
+self-signed declaration does not pass (`security/advisories/`, S-20). Under version 1.1 a
+rotation is usable when both its keys are declared: the governing classes of both are then
+compared with the rotation's `actor.type` (§9.2 rule 4), and every signature by the new key
+is compared with its governing class like any other key's (§5.1). This refuses records that
+version 1.0 accepts and that may be honest — a note signed by a rotated key whose
+declaration was never published, a grant revocation by a rotation successor that is not
+declared (§5.5.4), a previous manifest signed by an old key the target no longer declares
+(§11.5); the remedy is to supply the declarations [V1.1/K] decided (Inceptless decision
+2026-12-29 #1).
 
 **Governing window and declaration resolution.** The validity window of a key id is
 governed by the keyset declaration if the keyset declares the key id; otherwise by the
@@ -1873,7 +1912,7 @@ The revocation record's signer rules are in §8.6's kind page.
 in the SPDX License List is **not** checked and a verifier **MUST NOT** reject an unknown
 identifier on membership grounds [Q14] decided (Inceptless decision 2026-11-10 #34; Q14).
 The accepted syntax is the following grammar, with tokens separated by optional ASCII
-whitespace:
+whitespace (space, tab, line feed and carriage return):
 
 ```
 expression := or_expression
@@ -2084,7 +2123,9 @@ Semantic rules:
    (§5.3) of `old_key` or of `new_key` differs from `actor.type`, the rotation is
    `E_ACTOR_KEY_TYPE_MISMATCH` (invalid). The class compared is the governing class, which
    the structurally valid declarations of the key id give whatever their validity; a key
-   with no governing class (its material coming only from rotations) is not compared. The
+   with no governing class (its material coming only from rotations) is not compared
+   (**Version 1.1.** such a key has no material for its signature as `old_key`, and as
+   `new_key` only for this record's own signature, §5.3 [V1.1/K]). The
    check is a kind rule of step (7), made after the two signer checks of rule 3
    (`E_KEY_ROTATION_SIGS`) and not while a step-5 outcome is held back (§4.4) (vector
    `key-lifecycle/rotation-cross-class-invalid`) [S6/F1a] decided (Inceptless decision
@@ -2271,6 +2312,22 @@ A renewal chain does not weaken the rule: if any receipt in the chain satisfies 
 the outcome is case 2 or 3 as above. For a manifest signature the same test uses the
 manifest's timestamp chain [S2] decided (Inceptless decision 2026-11-10 #34; S2).
 
+**Version 1.1.** There is one outcome. A signature by a key with a valid `key-compromise`
+revocation is invalid with `E_KEY_COMPROMISED`, whatever receipts the container carries and
+whether or not they are trusted: the outcome of case 3, always. Cases 1 and 2 do not exist.
+This holds for the records of a container, for keyset records, for the signatures of
+key-lifecycle records and for a manifest signature. The reason is what a receipt covers. A
+receipt is over the manifest digest (§12.2); the manifest digest covers the record digests
+(§2.4); a record digest does not cover `sigs` (§2.2); and the attestation file that holds
+the manifest signature is not covered either. A receipt therefore shows that the content
+existed at `genTime` and shows nothing about when any signature on it was made. The holder
+of a stolen key can sign content that was stamped before the theft, or exchange a
+signature for another, and every receipt stays the same bytes (vectors
+`key-lifecycle/s01-content-signed-after-receipt`,
+`key-lifecycle/s01-signature-made-after-receipt`, with their `-v1-1` twins). Receipts are
+verified and reported as before and still support an L2 claim (§12); they are not evidence
+for this section [V1.1/R] decided (Inceptless decision 2026-12-28 #17).
+
 Validity windows of declarations:
 
 - a signature whose claimed `recorded_at` is later than the declared `valid_until` is
@@ -2358,6 +2415,29 @@ decision 2026-11-28 #5 ①; it replaces the two-valued ladder of S5-FIX4/T):
   `key-lifecycle/ladder-record-target-possible-revocation`,
   `key-lifecycle/ladder-revocation-target-possible-revocation`) [S6/X2] decided
   (Inceptless decision 2026-11-28 #5).
+
+**Version 1.1.** The revocations are not ordered. Every `weave.key.revoked` record R of the
+verification context is judged against the key state that holds **no revocation at all**:
+its signatures are checked with the declarations and rotations of the context and with no
+revocation in force, R's own included. Every R that is valid there takes effect; every R
+that is possibly valid there is a possible revocation in the sense above. The key state
+that holds all of them is the one against which every other record, the manifest signature
+(§11.3) and a supplied previous container's manifest signature (§11.5) are judged. A record
+target that is itself a `weave.key.revoked` record is judged the same way, against no
+revocation. It follows that the `recorded_at` and the digest of a revocation decide
+nothing; that no revocation disables another, so mutual revocations both take effect; and
+that a revocation signed by a key which another revocation retires or reports compromised
+is valid if nothing else is wrong with it, whatever times the two claim. The reason is
+that the order of version 1.0 rests on times claimed by the signer of each revocation. The
+holder of a stolen key of class `human` or `organization` can write a revocation of the
+key that revoked the stolen one and claim an earlier time for it; the holder of any stolen
+key that itself signed its own revocation can retire that key at an earlier claimed time.
+Either makes the true revocation invalid under version 1.0 (vectors
+`key-lifecycle/s19-backdated-revocation-of-revoker`,
+`key-lifecycle/s19-backdated-self-retirement`, with their `-v1-1` twins). A verifier cannot
+tell which of two parties that revoke each other holds a stolen key, so under version 1.1
+both revocations stand. That can refuse honest records; it never accepts a signature
+because a revocation was displaced [V1.1/O] decided (Inceptless decision 2026-12-28 #17).
 
 Likewise, a `weave.key.declared` record
 that supplies its own key is verifiable from its own `public_key` even though it may be the
@@ -2807,7 +2887,14 @@ per-case layout and `input` identity are implementation-defined (§14.6) [S5][Q9
        with the possibly valid ones in force as well (§9.5), does not prove the link either
        (vector `container/previous-link-possible-revocation`) [S6/X2] decided by principle
        (Inceptless decision 2026-11-28 #5; stating what both verifiers do for an undecided
-       window).
+       window). **Version 1.1.** A valid `key-compromise` revocation of the signing key
+       breaks the link whatever `created_at` the previous manifest claims: that time is a
+       claim of whoever holds the key, and no receipt of the previous container is read
+       (under version 1.1 none would count, §9.4). The claimed `created_at` still decides
+       for `retired` and `other`. An operator who does not need the link verified can omit
+       `--previous`; the report then says that the previous signature is unverified
+       (§14.9) (vector `container/previous-signed-by-compromised-key-claiming-earlier-time`
+       with its `-v1-1` twin) [V1.1/P] decided (Inceptless decision 2026-12-28 #17).
     Any entry failing 1–3 is `E_MANIFEST_CHAIN` [W1; `docs/open-questions.md` §6 entry 24]
     decided (Inceptless decision 2026-11-11 #16; W1). When the material that verified the
     equation of an entry came from the context rather than the keyset, the check counts for
@@ -3118,6 +3205,40 @@ only, while an archive whose EOCD cannot be located or whose central directory c
 parsed (phases 1–2, including bytes before the first local header or after the EOCD
 record) reports `E_CONTAINER_ZIP` whatever its declared sizes (V7/L7, W7). A zip bomb is
 bounded by the §13 limits (`E_CONTAINER_SIZE`), never a crash.
+
+**Version 1.1.** The text above leaves some points of the zip structure open, and the two
+reference verifiers read them differently under version 1.0. Version 1.1 fixes them with the
+rules Z1–Z7 and Z9 of the draft `weave-record/2`, §8.2, stated here in full; a violation is
+`E_CONTAINER_ZIP`. "Field" means the value in the header itself, before a ZIP64 value replaces
+it.
+
+- **Z1** The sizes in a data descriptor have 8 octets if the compressed or the uncompressed
+  size field of the central record is `0xFFFFFFFF`, otherwise 4. If the four octets after the
+  data are `PK\x07\x08` they are the signature. With a data descriptor the local CRC and size
+  fields themselves are 0; a ZIP64 sentinel there is a violation.
+- **Z2** A general-purpose flags word with bit 0 (encryption) or bit 6 (strong encryption) is
+  refused.
+- **Z3** The "disk number start" field is 0; `0xFFFF` is refused, whatever a ZIP64 field says.
+- **Z4** The extra field of every central record (phase 2) and of every local header (phase 4)
+  is a sequence of complete fields that ends exactly at its end: identifier, length, and as
+  many octets as the length says. ZIP64 values are read from the first field `0x0001`.
+- **Z5** The version fields of the ZIP64 end record are not tested.
+- **Z6** The central directory ends exactly where the ZIP64 end record, or without one the end
+  record, begins (phase 4).
+- **Z7** An archive without entries that keeps the structural rules, with or without ZIP64
+  records, is a readable archive; it then has no manifest (`E_MANIFEST_MISSING`).
+- **Z9** A deflated member that is read is one complete RFC 1951 stream that ends in its last
+  octet, also when the file is empty; no octets are not a stream. Unused bits after the final
+  block are ignored. At most 286 literal/length and 30 distance codes; every code is complete,
+  except that a literal/length or distance code may consist of one code of one bit, and a
+  distance code may be empty if no distance is used; the end-of-block symbol has a code; no
+  code length is repeated before the first or beyond the last one; symbols 286, 287, 30 and 31
+  are not used; no distance is greater than the number of octets already produced.
+- An entry name without the UTF-8 flag (bit 11) is read as one character per octet with the
+  value of that octet, and through no code page.
+
+Rules on `readable/` do not change: its members are not decompressed and are outside the
+declared total [V1.1/Z] decided (Inceptless decision 2026-12-29 #2).
 
 ### 11.10 Encrypted export
 
@@ -3582,14 +3703,22 @@ The H0 Python verifier exposes these commands (names are normative for that CLI;
 independent implementation MUST provide equivalent behaviour):
 
 ```
-hyphaweave-verify [--test-hooks] record <file> [--keys <dir>] [--json]
-hyphaweave-verify [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>]
-hyphaweave-verify [--test-hooks] vectors <dir> [--tsa-trust <pem>]
+hyphaweave-verify [--test-hooks] record <file> [--keys <dir>] [--spec-version <1.0|1.1>] [--json]
+hyphaweave-verify [--test-hooks] container <dir|zip> [--keys <dir>] [--tsa-trust <pem>] [--previous <dir|zip>] [--spec-version <1.0|1.1>]
+hyphaweave-verify [--test-hooks] vectors <dir> [--tsa-trust <pem>] [--spec-version <1.0|1.1>]
 hyphaweave-verify --help | --version
 ```
 
 `--test-hooks` is a global option that precedes the subcommand. It is the explicit test
 switch of §14.7 and takes effect only for the test-only check-skip hook.
+
+- **Version of the text (V1.1).** `--spec-version 1.1` is the default and applies this
+  document as written. `--spec-version 1.0` applies it without the paragraphs that begin
+  **Version 1.1.** (§0.3); it exists to reproduce a judgement of version 1.0, not to accept
+  what version 1.1 refuses. Any other value is a usage error (exit code 2, no report). For
+  `vectors` it is the version of the cases that name none in their `args` (§14.10). A
+  verifier may offer further options that apply single rules of version 1.1 under version
+  1.0; they are outside this specification [V1.1/C] decided (Inceptless decision 2026-12-28 #17).
 
 - **Operator inputs are checked before verification (W4).** `--keys`, `--tsa-trust` and
   `--previous` are inputs supplied by the operator, not evidence under verification. Before
@@ -3929,6 +4058,11 @@ randomness or environment values. The stable report version is `report_version: 
 }
 ```
 
+**Version 1.1.** A report made under version 1.1 has one more top-level member,
+`"spec_version": "1.1"`, placed by the member order above. A report made under version 1.0
+does not have the member, so it is byte-identical to the report of a verifier older than
+version 1.1; a consumer reads its absence as version 1.0 [V1.1/C] decided (Inceptless decision 2026-12-28 #17).
+
 Report rules:
 
 - The `verifier` object identifies the implementation: `name` is a stable identifier and
@@ -4224,6 +4358,14 @@ semantics (also stated in `vectors/README.md`):
   report: `container.notices` plus every `records[].notices`.
 - For the `vectors` target, conformance is `mismatched == 0` and the report's `input`
   identity and per-case layout are implementation-defined (§14.6).
+- **Version 1.1.** `args` may carry `--spec-version` followed by `1.0` or `1.1`; the case is
+  then run under that version of the text. In the main corpus a case that names no version
+  has the same conclusion under both, and is run under the version given to the `vectors`
+  command. A case that version 1.1 judges differently is in the corpus twice with the same
+  input: once with `--spec-version 1.0` and the conclusion of version 1.0, and once, its
+  name ending in `-v1-1`, with `--spec-version 1.1`. The frozen set `vectors/frozen/v1.0/`
+  is the set of version 1.0: its cases name no version and it is run with
+  `--spec-version 1.0` [V1.1/C] decided (Inceptless decision 2026-12-28 #17).
 
 S16/F5, S16/F17 and the S14 `expected_input` extension fix these semantics; the case file
 layout itself is specified in `vectors/README.md` [S16/F5][S16/F17][S14] decided
@@ -4304,6 +4446,25 @@ This section is informative except where it states a MUST.
     `manifest.origin.instance` (§11.3). A consumer that needs the publisher identity to be
     the origin instance must check the binding itself, against a key id pinned out of band
     [T11; `docs/open-questions.md` §6 entry 17] decided by principle (Inceptless decision 2026-11-11 #5; T11).
+16. **A compromised key (version 1.1).** Nothing in this format shows when a signature was
+    made: every time in a record or a manifest is a claim of its signer, and a timestamp
+    receipt covers content, not signatures (§9.4). Version 1.1 therefore refuses every
+    signature by a key with a valid `key-compromise` revocation and lets no claimed time
+    order revocations (§9.5). The price is that honest signatures made before a compromise
+    are refused with the rest, and that whoever holds a key that may sign revocations can
+    make honest records fail. A project that must keep such records verifiable after a
+    compromise needs evidence that covers signatures, which this format version does not
+    have; signing the same content again with a new key is what remains. Version 1.0 can
+    be made to accept a signature made after a compromise in the ways the vectors
+    `key-lifecycle/s01-*` and `key-lifecycle/s19-*` show [V1.1/R][V1.1/O] decided (Inceptless decision 2026-12-28 #17).
+17. **A key that only a rotation names (version 1.1).** A rotation record carries a public
+    key and two signatures and says nothing a verifier can check about who holds the new
+    key or what class it is. Version 1.0 lets such a key sign anything as any class, and
+    lets two keys that nobody declared vouch for each other past a supplied keyset (vectors
+    `key-lifecycle/s20-*`). Version 1.1 gives such a key no material outside its own
+    rotation record (§5.3), so every key that signs must be declared; a project that
+    rotated keys without publishing declarations of the new keys must publish them for its
+    records to verify under version 1.1 [V1.1/K] decided (Inceptless decision 2026-12-29 #1).
 
 ## 16. Governance, repository and implementation requirements
 
@@ -4764,6 +4925,13 @@ settled (③), and the candidate frozen set made final (④).
 | V1/F | the candidate frozen set `vectors/frozen/v0.1-candidate/` becomes the formal frozen set `vectors/frozen/v1.0/` after the J1 (2026-11-25) and J2 (2026-12-05) acceptance round trips; its 202 cases are unchanged and their conclusions never change | outside this document (vectors) |
 | V1/P | P4, P5, P6, P7, P9, P11 and P12 are settled as Appendix A.2 states | Appendix A.2 |
 | V1/T | text: §0.3 records that the V1 round adds no code and is folded into registry revision 9 | §0.3, registry |
+| V1.1/R | version 1.1: no timestamp receipt rescues a signature by a key with a valid `key-compromise` revocation; such a signature is always `E_KEY_COMPROMISED` (a receipt covers the manifest digest, which covers no signature) | §9.4, §15 |
+| V1.1/O | version 1.1: every `weave.key.revoked` record is judged against the key state without revocations and every valid one takes effect; claimed times order nothing and no revocation disables another | §9.5, §15 |
+| V1.1/P | version 1.1: a valid `key-compromise` revocation of a key that signed a supplied previous manifest breaks the link whatever `created_at` that manifest claims | §11.5 |
+| V1.1/K | version 1.1: explicit rotation material verifies only the new key's signature on the rotation record itself; for every other signature a key with no governing class has no material and is an undeclared key (`E_KEY_UNKNOWN`), so no key known only through a rotation can claim a class or pass a supplied keyset (S-20; decision 2026-12-29 #1) | §5.3, §9.2, §15 |
+| V1.1/Z | version 1.1: the zip rules Z1–Z7 and Z9 of the draft `weave-record/2` §8.2 and one reading of unflagged names settle what version 1.0 leaves open; `readable/` as before (decision 2026-12-29 #2) | §11.9 |
+| V1.1/C | version 1.1: `--spec-version <1.0\|1.1>` (default 1.1) on the three commands and in a case's `args`; report member `spec_version`, present only under version 1.1; the frozen set is run with `--spec-version 1.0` | §14.1, §14.6, §14.10 |
+| V1.1/T | text: versions of this document; version 1.0 stays defined and available; no code added, registry revision 9 | §0.3 |
 
 ### A.2 Formerly PROVISIONAL implementation shapes
 

@@ -39,6 +39,7 @@ from . import (
 from . import __version__
 from . import errors as report_errors
 from . import operator_input
+from . import rules
 from .errors import CheckSkipper, UsageError, WeaveError
 from .report import (
     LIMITATION_ERASED_PLACEHOLDER,
@@ -275,6 +276,11 @@ def _read_directory_container(path: Path) -> ContainerInput:
             relative_directory = (
                 f"{relative_root}/{directory_name}" if relative_root else directory_name
             )
+            if relative_directory.startswith("readable/"):
+                # §11.8: what lies under readable/ is ignored entirely; not even
+                # a link in it decides anything; os.walk follows no link.
+                readable_present = readable_present or directory_path.is_symlink()
+                continue
             if directory_path.is_symlink():
                 error = error or "E_CONTAINER_ENTRY"
             directory_entries.add(relative_directory)
@@ -292,6 +298,14 @@ def _read_directory_container(path: Path) -> ContainerInput:
             if count > MAX_CONTAINER_ENTRIES:
                 error = error or "E_CONTAINER_SIZE"
                 break
+            if relative_path.startswith("readable/"):
+                # spec §11.8/§13: readable/ is ignored entirely; never read,
+                # stat-ed or counted towards the total (T15), so a link or a
+                # special file in it decides nothing either. A regular file
+                # named `readable` at the root is not a readable/ entry: it is
+                # outside the layout (S2-FIX1 T8, E_CONTAINER_ENTRY).
+                readable_present = True
+                continue
             file_path = root_path / filename
             try:
                 file_stat = file_path.lstat()
@@ -300,13 +314,6 @@ def _read_directory_container(path: Path) -> ContainerInput:
                 continue
             if stat.S_ISLNK(file_stat.st_mode) or not stat.S_ISREG(file_stat.st_mode):
                 error = error or "E_CONTAINER_ENTRY"
-                continue
-            if relative_path.startswith("readable/"):
-                # spec §11.8/§13: readable/ is ignored entirely; never read and
-                # never counted (T15: the total counts streamed bytes only). A
-                # regular file named `readable` at the root is not a readable/
-                # entry: it is outside the layout (S2-FIX1 T8, E_CONTAINER_ENTRY).
-                readable_present = True
                 continue
             if _TSA_CERT_FILE.fullmatch(relative_path):
                 # Transport-only file that is never trusted on its own (§12.3):
@@ -396,6 +403,7 @@ def _read_zip_container(path: Path) -> ContainerInput:
                 handle,
                 max_entries=MAX_CONTAINER_ENTRIES,
                 max_declared_total=MAX_CONTAINER_UNCOMPRESSED_BYTES,
+                settled=not rules.version_1_0(),
             )
             # S2/F49 (§11.9 W7): entry paths, symbolic links and duplicate
             # names are judged for *every* entry before any member content is
@@ -472,7 +480,9 @@ def _read_zip_container(path: Path) -> ContainerInput:
                     oversized[name] = _class_size_code(name)
                     continue
                 if _BLOBS_FILE.fullmatch(name):
-                    digest_hex, size = zipread.digest_entry(handle, entry)
+                    digest_hex, size = zipread.digest_entry(
+                        handle, entry, settled=not rules.version_1_0()
+                    )
                     blobs[name] = (digest_hex, size)
                     actual_total += size
                     if actual_total > MAX_CONTAINER_UNCOMPRESSED_BYTES:
@@ -482,7 +492,9 @@ def _read_zip_container(path: Path) -> ContainerInput:
                             readable_present=readable_present,
                         )
                     continue
-                data = zipread.read_entry_data(handle, entry)
+                data = zipread.read_entry_data(
+                    handle, entry, settled=not rules.version_1_0()
+                )
                 files[name] = data
                 actual_total += len(data)
                 if actual_total > MAX_CONTAINER_UNCOMPRESSED_BYTES:
@@ -750,7 +762,7 @@ def verify_container(
     tsa_trust: bytes | None = None,
     previous_container: Path | None = None,
     skipper: CheckSkipper | None = None,
-    compromise_rescue: bool = True,
+    compromise_rescue: bool = True,  # only read under version 1.0
 ) -> ContainerVerification:
     """Verify one container and return the report pieces (never raises for input).
 
@@ -909,8 +921,9 @@ def verify_container(
             for result in archive.verified_results()
         )
         timestamp_evidence_present = bool(attestation.timestamps)
-        if not compromise_rescue:
-            # --no-compromise-rescue: §9.4 case 3 for every such signature.
+        if not (compromise_rescue and rules.version_1_0()):
+            # Version 1.1 (§9.4), and --no-compromise-rescue under version 1.0:
+            # case 3 for every such signature.
             verified_timestamps = ()
             timestamp_evidence_present = False
         # S2-FIX3 F79 (§9.4, §14.5): the §9.4 judgement of the manifest signature
@@ -1995,7 +2008,7 @@ def _read_previous_identity(
                     previous_manifest.created_at,
                     verified_timestamps=(),
                     timestamp_evidence_present=False,
-                    compromise_at_recorded_time=True,
+                    compromise_at_recorded_time=rules.version_1_0(),
                 )
             except WeaveError as error:
                 raise WeaveError(
@@ -2041,6 +2054,7 @@ def _read_previous_members(previous_container: Path) -> tuple[bytes, bytes]:
                 handle,
                 max_entries=MAX_CONTAINER_ENTRIES,
                 max_declared_total=MAX_CONTAINER_UNCOMPRESSED_BYTES,
+                settled=not rules.version_1_0(),
             )
         except zipread.ZipLimitError as error:
             # V7/L7: the §13 limits are checked before locating the members; a
@@ -2063,8 +2077,12 @@ def _read_previous_members(previous_container: Path) -> tuple[bytes, bytes]:
                     "E_MANIFEST_CHAIN", "%s exceeds the size limit" % label
                 )
         return (
-            zipread.read_entry_data(handle, manifest_entry),
-            zipread.read_entry_data(handle, attestation_entry),
+            zipread.read_entry_data(
+                handle, manifest_entry, settled=not rules.version_1_0()
+            ),
+            zipread.read_entry_data(
+                handle, attestation_entry, settled=not rules.version_1_0()
+            ),
         )
 
 
@@ -2307,7 +2325,20 @@ def _erasure_cross_checks(record_views: list[verifier.RecordView]) -> list[str]:
         claim = placeholder.attestation.kind
         if claim is not None and claim != kinds.KIND_ERASURE:
             found.add("E_REF_KIND_MISMATCH")
-        if resolved.envelope.body.get("erased", {}).get("digest") != placeholder.digest:
+        # Rule 1 from the placeholder side: the erasure record that the
+        # attestation names must erase this very placeholder (origin, id and
+        # original digest); otherwise a placeholder could cite the attestation
+        # of another record's erasure.
+        try:
+            erased_reference = refs.validate_reference(resolved.envelope.body.get("erased"))
+        except WeaveError:
+            erased_reference = None
+        if (
+            erased_reference is None
+            or erased_reference.digest != placeholder.digest
+            or erased_reference.origin != placeholder.origin
+            or erased_reference.id != placeholder.record_id
+        ):
             found.add("E_ERASE_DIGEST_MISMATCH")
             continue
     # The original live record must not also be present.
@@ -2336,6 +2367,16 @@ def _erasure_cross_checks(record_views: list[verifier.RecordView]) -> list[str]:
 def _find_view(
     record_views: list[verifier.RecordView], reference: refs.Reference
 ) -> verifier.RecordView | None:
+    # Identity and digest first (§10.3 rule 2): another record with the same
+    # origin and id must not stand in for the one the reference names.
+    for view in record_views:
+        if (
+            view.envelope is not None
+            and view.digest == reference.digest
+            and view.envelope.origin == reference.origin
+            and view.envelope.record_id == reference.id
+        ):
+            return view
     for view in record_views:
         if view.envelope is not None:
             if (

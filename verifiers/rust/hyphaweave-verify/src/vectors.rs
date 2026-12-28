@@ -118,6 +118,7 @@ pub fn verify_vectors(directory: &Path, options: &VerifyOptions) -> Result<Repor
     Ok(Report {
         checks_disabled: options.checks_disabled(),
         strict_options: Vec::new(),
+        spec_version: options.reported_spec_version(),
         report_version: REPORT_VERSION.to_owned(),
         spec: SPEC.to_owned(),
         target: Target::Vectors,
@@ -310,6 +311,18 @@ fn case_options(
             .ok_or_else(|| expectation_error(directory, "\"args\" entries must be strings"))?;
         match arg {
             "--json" => index += 1,
+            // Version 1.1, §14.10: a case whose conclusion depends on the
+            // version of the text names it.
+            "--spec-version" => {
+                options.spec_version = args
+                    .get(index + 1)
+                    .and_then(Value::as_str)
+                    .and_then(crate::options::SpecVersion::parse)
+                    .ok_or_else(|| {
+                        expectation_error(directory, "--spec-version needs 1.0 or 1.1")
+                    })?;
+                index += 2;
+            }
             "--keys" | "--tsa-trust" | "--previous" => {
                 let token = args
                     .get(index + 1)
@@ -702,6 +715,7 @@ mod tests {
         Report {
             checks_disabled: Vec::new(),
             strict_options: Vec::new(),
+            spec_version: None,
             report_version: "1".to_owned(),
             spec: "weave-record/1".to_owned(),
             target,

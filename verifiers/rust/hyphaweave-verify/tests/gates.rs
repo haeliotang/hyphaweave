@@ -45,7 +45,7 @@ use hyphaweave_verify::error_codes::{e, ALL_ERROR_CODES};
 use hyphaweave_verify::options::ContainerInput;
 use hyphaweave_verify::report::{Report, Verdict};
 use hyphaweave_verify::value::{Object, Value};
-use hyphaweave_verify::{json, verify_container, verify_record, VerifyOptions};
+use hyphaweave_verify::{json, verify_container, verify_record, SpecVersion, VerifyOptions};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -162,6 +162,13 @@ fn options_from_args(case: &Path, expected: &Object) -> VerifyOptions {
                     case.join(target)
                 };
                 options.tsa_trust = vec![fs::read(path).expect("tsa trust file")];
+                index += 2;
+            }
+            "--spec-version" => {
+                options.spec_version = args
+                    .get(index + 1)
+                    .and_then(|value| SpecVersion::parse(value))
+                    .expect("--spec-version value");
                 index += 2;
             }
             _ => index += 1,

@@ -64,7 +64,7 @@ def resolve_args(case: dict, case_dir: Path, workdir: Path) -> list[str]:
             out.append(str(VECTORS / "keys" / "keyset"))
         elif token == "@case":
             out.append(str(case_dir))
-        elif token.startswith("--"):
+        elif token.startswith("--") or (out and out[-1] == "--spec-version"):
             out.append(token)
         else:
             out.append(str(case_dir / token))

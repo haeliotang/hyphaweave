@@ -35,6 +35,45 @@ pub enum ContainerInput {
     Files(BTreeMap<String, Vec<u8>>),
 }
 
+/// The version of the `weave-record/1` specification text that is applied.
+///
+/// The format identifier is the same for both. Version 1.1 differs from 1.0 in
+/// three rules about a compromised key: no receipt rescues a signature by a
+/// key with a valid `key-compromise` revocation (§9.4); every revocation is
+/// judged in the key state without revocations and all that are valid there
+/// take effect (§9.5); and such a revocation always breaks the link to a
+/// supplied previous container whose manifest the key signed (§11.5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpecVersion {
+    /// Version 1.0, kept because a verifier never stops verifying an older
+    /// version (§0.3). `--spec-version 1.0`.
+    V1_0,
+    /// Version 1.1, the default.
+    #[default]
+    V1_1,
+}
+
+impl SpecVersion {
+    /// The value of `--spec-version` and of the report member `spec_version`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::V1_0 => "1.0",
+            Self::V1_1 => "1.1",
+        }
+    }
+
+    /// Parses a `--spec-version` value.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "1.0" => Some(Self::V1_0),
+            "1.1" => Some(Self::V1_1),
+            _ => None,
+        }
+    }
+}
+
 /// Everything the verifier needs besides the target itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct VerifyOptions {
@@ -55,15 +94,19 @@ pub struct VerifyOptions {
     pub tsa_trust: Vec<Vec<u8>>,
     /// Optional previous container (`--previous <dir|zip>`).
     pub previous: Option<ContainerInput>,
-    /// `--no-compromise-rescue`: no receipt is evidence for §9.4, so every
-    /// signature by a key with a valid `key-compromise` revocation is
-    /// `E_KEY_COMPROMISED`, in the container and in the keyset. Stricter than
-    /// the specification; never the default (security/advisories, S-01).
+    /// The version of the specification text (`--spec-version`); 1.1 unless
+    /// the caller asks for 1.0.
+    pub spec_version: SpecVersion,
+    /// `--no-compromise-rescue`, read under version 1.0 only (version 1.1 has
+    /// the rule itself): no receipt is evidence for §9.4, so every signature
+    /// by a key with a valid `key-compromise` revocation is
+    /// `E_KEY_COMPROMISED`, in the container and in the keyset
+    /// (security/advisories, S-01).
     pub no_compromise_rescue: bool,
     /// `--strict-revocations`: every revocation record is judged in the world
     /// without any revocation, so the time a revocation claims decides nothing
     /// and no revocation disables another; all that are valid there take
-    /// effect. Stricter than the specification; never the default
+    /// effect. Read under version 1.0 only; version 1.1 has the rule itself
     /// (security/advisories, S-19).
     pub strict_revocations: bool,
 }
@@ -75,11 +118,42 @@ impl VerifyOptions {
         Self::default()
     }
 
-    /// The options in use that are stricter than the specification, as the
-    /// report names them in `strict_options`; empty in normal operation.
+    /// True when the rules of version 1.0 are in force.
+    #[must_use]
+    pub fn version_1_0(&self) -> bool {
+        self.spec_version == SpecVersion::V1_0
+    }
+
+    /// §9.4: a receipt may rescue a signature by a compromised key. Only
+    /// version 1.0 without `--no-compromise-rescue`.
+    #[must_use]
+    pub fn compromise_rescue(&self) -> bool {
+        self.version_1_0() && !self.no_compromise_rescue
+    }
+
+    /// §9.5: revocations are ordered by the time they claim. Only version 1.0
+    /// without `--strict-revocations`.
+    #[must_use]
+    pub fn revocations_ordered_by_claimed_time(&self) -> bool {
+        self.version_1_0() && !self.strict_revocations
+    }
+
+    /// The report member `spec_version`: absent under version 1.0, whose
+    /// reports never had it.
+    #[must_use]
+    pub fn reported_spec_version(&self) -> Option<&'static str> {
+        (!self.version_1_0()).then(|| self.spec_version.as_str())
+    }
+
+    /// The options in use that are stricter than version 1.0, as the report
+    /// names them in `strict_options`; empty in normal operation and always
+    /// under version 1.1, where they change nothing.
     #[must_use]
     pub fn strict_options(&self) -> Vec<&'static str> {
         let mut names = Vec::new();
+        if !self.version_1_0() {
+            return names;
+        }
         if self.no_compromise_rescue {
             names.push("no-compromise-rescue");
         }

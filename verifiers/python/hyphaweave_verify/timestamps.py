@@ -779,7 +779,7 @@ def _validate_strict_der(data: bytes) -> None:
     DEFAULT values) and is always run afterwards.
     """
     try:
-        _scan_der(data, 0, len(data), 0)
+        _scan_der(data, 0, len(data))
     except _DerViolation as error:
         raise WeaveError("E_TS_SCHEMA", "receipt is not strict DER: %s" % error) from error
     if not data:
@@ -792,21 +792,47 @@ def _validate_strict_der(data: bytes) -> None:
 def _scan_tlv_end(data: bytes, position: int, end: int) -> int:
     """End offset of the (already validated) TLV at ``position``."""
     try:
-        return _scan_tlv(data, position, end, 0)
+        return _scan_tlv(data, position, end)[1]
     except _DerViolation as error:  # pragma: no cover - validated just before
         raise WeaveError("E_TS_SCHEMA", "receipt is not strict DER: %s" % error) from error
 
 
 
-def _scan_der(data: bytes, start: int, end: int, depth: int) -> None:
-    if depth > 64:
-        raise _DerViolation("nesting is too deep")
-    position = start
-    while position < end:
-        position = _scan_tlv(data, position, end, depth)
+_DER_PRIMITIVE = 0
+_DER_CONSTRUCTED = 1
+_DER_SET = 2
 
 
-def _scan_tlv(data: bytes, position: int, end: int, depth: int) -> int:
+def _scan_der(data: bytes, start: int, end: int) -> None:
+    """Every TLV in ``data[start:end]``, at every depth.
+
+    The walk keeps its own stack, so the nesting depth of a receipt is bounded
+    only by its size (§13 limits the size, no section limits the depth): a
+    receipt nested deeper than the interpreter's call stack is judged like any
+    other, the same way the Rust verifier judges it.
+    """
+    # One frame per open constructed value: [position, end, is a SET, previous component].
+    stack: list[list[Any]] = [[start, end, False, None]]
+    while stack:
+        frame = stack[-1]
+        position = frame[0]
+        if position >= frame[1]:
+            stack.pop()
+            continue
+        content_start, content_end, form = _scan_tlv(data, position, frame[1])
+        if frame[2]:
+            # A universal SET: components in ascending DER order (X.690 §11.6).
+            component = data[position:content_end]
+            if frame[3] is not None and component < frame[3]:
+                raise _DerViolation("SET OF components are not in DER order")
+            frame[3] = component
+        frame[0] = content_end
+        if form != _DER_PRIMITIVE:
+            stack.append([content_start, content_end, form == _DER_SET, None])
+
+
+def _scan_tlv(data: bytes, position: int, end: int) -> tuple[int, int, int]:
+    """One TLV header and, for a primitive, its content: (content start, content end, form)."""
     first = data[position]
     position += 1
     tag_class = first >> 6
@@ -919,12 +945,11 @@ def _scan_tlv(data: bytes, position: int, end: int, depth: int) -> int:
             raise _DerViolation("BMPString is not whole 2-octet units")
         elif tag_number in _DER_ISO2022_UNIVERSAL and 0x1B in data[position:content_end]:
             _check_der_iso2022(tag_number, data[position:content_end])
-    if constructed:
-        if tag_class == 0 and tag_number == 17:
-            _scan_set_of(data, position, content_end, depth + 1)
-        else:
-            _scan_der(data, position, content_end, depth + 1)
-    return content_end
+    if not constructed:
+        return position, content_end, _DER_PRIMITIVE
+    if tag_class == 0 and tag_number == 17:
+        return position, content_end, _DER_SET
+    return position, content_end, _DER_CONSTRUCTED
 
 
 def _iso2022_designation(sequence: bytes) -> tuple[str, str, bytes] | None:
@@ -992,21 +1017,6 @@ def _check_der_iso2022(tag_number: int, content: bytes) -> None:
         if target.startswith("G") and target != _ISO2022_SMALLEST_G[size]:
             raise _DerViolation("an ISO 2022 designation not into the smallest G set (§11.4)")
         designated[target] = (size, entry)
-
-
-def _scan_set_of(data: bytes, start: int, end: int, depth: int) -> None:
-    """A universal SET: components valid and in ascending DER order (X.690 §11.6)."""
-    if depth > 64:
-        raise _DerViolation("nesting is too deep")
-    previous: bytes | None = None
-    position = start
-    while position < end:
-        component_end = _scan_tlv(data, position, end, depth)
-        component = data[position:component_end]
-        if previous is not None and component < previous:
-            raise _DerViolation("SET OF components are not in DER order")
-        previous = component
-        position = component_end
 
 
 def _check_der_integer(data: bytes, start: int, end: int) -> None:

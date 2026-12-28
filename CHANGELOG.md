@@ -5,45 +5,72 @@
 
 All notable changes to this repository are recorded here, newest first.
 
-## v1.0.3: two stricter options for key compromise (S-01, S-19), exact milliseconds in Python, draft of version 2 — 2026-12-28
+## v1.1.0: version 1.1 of the `weave-record/1` text (S-01, S-19, S-20 closed by default), fixes from the second review, draft of version 2 — 2026-12-29
 
-Decision 2026-12-28 #7. A release of both reference verifiers. The specification text (`weave-record/1`
-version 1.0, its appendices and kind pages), the error-code registry, `report_version` (`"1"`), the 974 main
-vectors and the frozen set `vectors/frozen/v1.0/` do not change, and without the new options every report on
-those vectors is byte-identical to that of 1.0.2 apart from `verifier.version`.
+Decisions 2026-12-28 #17 and 2026-12-29 #1 to #3 (and 2026-12-28 #7 for what was prepared as 1.0.3, which was never
+released; this release takes its place). A release of both reference verifiers and of **version 1.1 of the
+specification text**. The format identifier `weave-record/1`, the error-code registry (revision 9) and
+`report_version` (`"1"`) do not change. Version 1.0 of the text stays defined, both verifiers still apply it
+with `--spec-version 1.0`, and the frozen set `vectors/frozen/v1.0/` is unchanged and is the set of version 1.0.
 
-Two findings about version 1.0 of the format are published with this release, both rated high:
-[S-01](security/advisories/S-01-advisory-DRAFT.md) (a timestamp receipt covers the manifest digest and not the
-signatures, so §9.4 can rescue a signature made after a key was compromised) and
+**Verdicts change by default.** Three findings about version 1.0, all rated high, are published with this
+release: [S-01](security/advisories/S-01-advisory-DRAFT.md) (a timestamp receipt covers the manifest digest and
+not the signatures, so §9.4 can rescue a signature made after a key was compromised),
 [S-19](security/advisories/S-19-advisory-DRAFT.md) (§9.5 orders revocations by the time they claim, so a stolen
-key can disable the revocation that names it). Both follow from the frozen text, so the default verdicts stay
-as they are. The release adds two options that are stricter than the specification and off by default; use
-both together when a context holds, or may come to hold, a `key-compromise` revocation. One variant is covered
-by neither option: the signature on the manifest of a `--previous` container is judged by its claimed time.
-The findings were confirmed by AI review; that is not an independent audit.
+key can disable the revocation that names it) and [S-20](security/advisories/S-20-advisory-DRAFT.md) (a key that
+only a rotation record names can sign as any class, and two undeclared keys with one rotation record pass a
+supplied keyset). All three follow from the text of version 1.0. Version 1.1 changes four rules:
+
+- §9.4: no receipt rescues a signature by a key with a valid `key-compromise` revocation (`E_KEY_COMPROMISED`).
+- §9.5: every key revocation is judged in the key state without revocations and every valid one takes effect.
+- §11.5: such a revocation breaks the link to a `--previous` manifest the key signed, whatever time it claims.
+- §5.3: the material a rotation record lists verifies only the new key's signature on that rotation record; a
+  key that no declaration names is an undeclared key everywhere else (`E_KEY_UNKNOWN`).
+
+It also settles points of the zip structure that version 1.0 leaves open and that the two verifiers read
+differently (§11.9, the rules Z1 to Z7 and Z9 of the version 2 draft): the width of the sizes in a data descriptor,
+the strong-encryption flag, disk numbers, incomplete extra fields, the version fields of the ZIP64 end record,
+octets between the central directory and the end record, an archive without entries, and the exact form of a
+deflate stream. An unflagged entry name is read as one character per octet. Archives from the usual tools are not
+affected.
+
+Version 1.1 refuses records that version 1.0 accepts and that may be honest: signatures made before a
+compromise, and records signed by a rotated key whose declaration was never published (remedy: publish the
+declaration). It also lets revocations take effect that version 1.0 refuses. Read the three advisories before
+moving. The findings and the review of this release were made by AI review; that is not an independent audit.
+`security/reviews/2026-12-28-second-round.md` lists what that review found, what was fixed and what is open.
 
 ### Added
 
-- **Draft `weave-record/2` (0.1, not adopted, not frozen).** Specification, schemas, error codes, 614
+- **Draft `weave-record/2` (0.2, not adopted, not frozen).** Specification, schemas, error codes, 637
   test cases with external known-answer tests, and support in both verifiers behind `--policy`: hybrid
   signatures (ML-DSA-65 with Ed25519, RFC 10073), hash-based recovery (SLH-DSA-SHA2-192s), SHA-384,
   identities with an event log, local algorithm policy, timestamps that cover signatures. See
   `docs/adr/0001-cryptographic-agility-and-weave-record-2.md` and `security/`.
 - Cryptographic inventory and secret scan (`tools/crypto_inventory.py`, `tools/check_secrets.py`).
-- `--no-compromise-rescue` in both version 1 verifiers (container command, off by default): no timestamp
-  receipt rescues a signature by a key with a `key-compromise` revocation. Stricter than the specification;
-  no default verdict changes.
-- `--strict-revocations` in both version 1 verifiers (record and container commands, off by default): every key
-  revocation is judged without any other in force, so a claimed time decides nothing and no revocation disables
-  another. A report made with either option names it in a new member `strict_options`, absent otherwise.
-- `tools/security_demos.py` builds the attacks of the findings S-01 and S-19 from the public test keys and checks,
-  for any version 1 verifier, that each is accepted by default and refused with its option. CI runs it on both.
-- Draft `weave-record/2`, Appendix B: four more points to decide before freezing (10 to 13), from a review.
+- `--spec-version <1.0|1.1>` on the `record`, `container` and `vectors` commands of both verifiers, default
+  `1.1`, and as a token in a vector case's `args`. A report made under version 1.1 has the member
+  `"spec_version": "1.1"`; under version 1.0 the member is absent and the report is byte-identical to that of
+  1.0.2 apart from `verifier.version`. The library entry points default to version 1.1 as well.
+- `--no-compromise-rescue` (container command) and `--strict-revocations` (record and container commands): under
+  `--spec-version 1.0` they apply the §9.4 and §9.5 rules of version 1.1 one at a time, and the report names
+  them in `strict_options`; under version 1.1 they change nothing and are not named.
+- 84 main vectors (974 → 1058). The 41 cases that version 1.1 judges differently keep their expectation and
+  carry `--spec-version 1.0` in `args`; each has a twin `<name>-v1-1` with the conclusion of version 1.1. Eight
+  attacks are in the corpus as pairs (`key-lifecycle/s01-*`, `s19-*`, `s20-*`,
+  `container/previous-signed-by-compromised-key-*`). The others pin the zip rules (`container/zip-settled-*`) and the fixes below.
+- `tools/security_demos.py` builds the attacks of S-01, S-19 and S-20 from the public test keys and checks, for
+  any version 1 verifier, that each is refused under version 1.1 and accepted under version 1.0. CI runs it on
+  both.
+- Draft `weave-record/2`, Appendix B, points 10 to 13, from a review, with proposed rules in both verifiers: a
+  recovery from a compromise states a cutoff for each key; a grant revocation has a `cause`; the withdrawal of a
+  consent that is not at hand is `E_CONSENT_UNDECIDED`; a deactivation signed with the recovery key is final. Point 14
+  (timestamp algorithms after a break of ML-DSA) is open.
 
 ### Changed
 
-- No version 1 rule, schema or vector changes, and the reports on all version 1 vectors are byte-identical. One
-  behaviour outside the vectors changes with the newer `cryptography`: the Python verifier refuses a timestamp
+- Under `--spec-version 1.0` no rule changes and no existing vector expectation changes. One behaviour outside
+  the vectors changes with the newer `cryptography`: the Python verifier refuses a timestamp
   signer's EC key that declares unused bits, which it accepted before; the Rust verifier still accepts it.
 - New runtime dependency of the Python verifier: `pycryptodome` 4.8.0 (SLH-DSA).
 - CI: hash-checked Python installs, `--locked` Cargo commands, actions pinned to commits, advisory scans for
@@ -58,12 +85,29 @@ The findings were confirmed by AI review; that is not an independent audit.
 - `docs/positioning.md` is adopted (version 1.0 of that document, non-normative): its status, milestone,
   licensing, risk and open-question text now matches version 1.0 of the format.
 
-- Both verifier packages are version **1.0.3**, and `verifier.version` in the reports is `1.0.3`; a dependency
-  or a test that pins `1.0.2` must move. The example report in specification §14.6 still shows `1.0.0`, as the
-  specification text does not change.
+- Both verifier packages are version **1.1.0**, and `verifier.version` in the reports is `1.1.0`; a dependency
+  or a test that pins `1.0.2` must move. A consumer that needs the verdicts of 1.0.2 passes `--spec-version 1.0`.
+  The frozen set must be run with `--spec-version 1.0`. The example report in specification §14.6 still shows `1.0.0`.
 
 ### Fixed
 
+- Rust verifier, erasure (§10.3 rule 1): a `weave.erased` placeholder that named, as its attestation, the
+  erasure record of **another** record was reported `erased` when that other record's own placeholder was also
+  present. It is `E_ERASE_DIGEST_MISMATCH`, as the Python verifier already said. Both verifiers now also refuse
+  a second placeholder that carries the erased digest under another identity. Found by the second review round.
+- Python verifier, timestamp receipts: a receipt whose DER was nested deeper than 64 levels was refused
+  (`E_TS_SCHEMA`), a limit the specification does not have; the Rust verifier accepted it. The scan no longer
+  recurses and has no depth limit.
+- Python verifier, base64url (§2.6): a value whose length is 1 modulo 4 (for example the five characters
+  `AAAAA` as the `value` of an unknown-algorithm signature) was accepted; no octet string encodes to such a
+  length. It is `E_ENV_SIGS` there, as in the Rust verifier.
+- Python verifier: a special file or a link below `readable/` in a container directory no longer stops the
+  verifier or changes its verdict (§11.8); the file `readable` at the root of a zip counts towards the limits.
+- Python verifier: white space between licence tokens is space, tab, line feed and carriage return only (§8.7); a
+  no-break space is refused. An `idempotency_key` may begin or end with a space, and a hint may contain U+001C to
+  U+001F, as the text and the Rust verifier say.
+- Rust verifier: two entries of `refs` are duplicates only if their whole values are equal; it treated an absent
+  and an empty `hints` as the same.
 - Python verifier: the millisecond value of a revocation's `effective_at` is exact. It was computed through a
   float and was one millisecond too small for about one value in a hundred, which moved the §9.4 bound
   `genTime + accuracy < T` by that millisecond; and a revocation effective in the year 0000 (allowed by §2.8)
@@ -71,9 +115,8 @@ The findings were confirmed by AI review; that is not an independent audit.
 
 ### Security
 
-- **S-01 and S-19** (both high; see the two advisories and `security/CRYPTO-AUDIT.md`). Mitigation in this
-  release: `--no-compromise-rescue` and `--strict-revocations`, described under Added. No default verdict
-  changes, so a verifier run without the options accepts the same inputs as 1.0.2.
+- **S-01, S-19 and S-20** (all high; see the advisories and `security/CRYPTO-AUDIT.md`) are closed by the default of
+  this release. With `--spec-version 1.0` the verifiers accept the same attacks as 1.0.2.
 - `cryptography` 46.0.5 -> 51.0.1 (published advisories; no affected feature is known to be used here).
   From version 49 on it has no wheel for macOS on x86_64.
 - Lockfile only (`verifiers/rust/Cargo.lock`): `ecdsa` 0.17.0 -> 0.17.1 (RUSTSEC-2026-0675, P-521 prehash nonce reuse) and `serde` / `serde_core` / `serde_derive` 1.0.229 (yanked) -> 1.0.230. No source change.

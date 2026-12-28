@@ -216,7 +216,8 @@ def _read_zip(handle: BinaryIO) -> dict[str, ContainerFile]:
             handle,
             max_entries=MAX_ENTRIES,
             max_declared_total=MAX_TOTAL_BYTES,
-            version_2=True,
+            settled=True,
+            count_readable=True,
         )
     except zipread.ZipLimitError:
         raise V2Error("E_CONTAINER_SIZE", "entries or declared total") from None
@@ -231,7 +232,7 @@ def _read_zip(handle: BinaryIO) -> dict[str, ContainerFile]:
     if any(class_limit(entry.name) is None for entry in members):
         raise V2Error("E_CONTAINER_ENTRY", "outside the layout")
     return {
-        entry.name: _read_file(zipread._iter_entry_chunks(handle, entry, version_2=True), entry.name)
+        entry.name: _read_file(zipread._iter_entry_chunks(handle, entry, settled=True), entry.name)
         for entry in members
     }
 

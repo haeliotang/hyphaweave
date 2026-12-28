@@ -239,7 +239,7 @@ def _validate_actor(value: Any, *, kind: str) -> tuple[str, str, Reference | Non
                     "E_ENV_ACTOR_IDEMPOTENCY_MISSING",
                     "agent actor requires idempotency_key",
                 )
-        elif not grammar.is_valid_id(value["idempotency_key"]):
+        elif not grammar.is_valid_idempotency_key(value["idempotency_key"]):
             raise WeaveError(
                 "E_ENV_ACTOR_IDEMPOTENCY", "actor.idempotency_key is not a valid string"
             )

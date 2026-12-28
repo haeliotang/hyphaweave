@@ -70,7 +70,7 @@ jobs:
         run: python tools/check_frozen.py
 
       - name: Frozen set vectors
-        run: hyphaweave-verify vectors vectors/frozen/v1.0
+        run: hyphaweave-verify vectors vectors/frozen/v1.0 --spec-version 1.0
 
       - name: Schema self-check
         run: python tools/check_schemas.py
@@ -333,7 +333,7 @@ jobs:
       - name: Rust verifier over the conformance vectors
         run: |
           cargo run --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
-          cargo run --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v1.0
+          cargo run --locked --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v1.0 --spec-version 1.0
 
       - name: Rust crash-fuzz gate (deterministic mutants, no panic, no timeout, exit codes 0-2)
         run: |
@@ -357,7 +357,7 @@ jobs:
         # bytes after normalizing the §14.6 verifier identity object.
         run: python verifiers/rust/scripts/compare_reports.py --include-frozen
 
-      - name: S-01 and S-19 demonstrations and the stricter options, both verifiers
+      - name: Demonstrations of S-01, S-19 and S-20 under both versions of the text, both verifiers
         run: |
           python tools/security_demos.py --sweep \
             --verifier hyphaweave-verify \

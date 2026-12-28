@@ -10722,6 +10722,57 @@ for _name, _edit, _gen_time, _why in (
         **_X1_VALID_EXPECTED,
     )
 
+def _nested_sequences(depth: int) -> bytes:
+    """The content of a SEQUENCE that holds ``depth - 1`` further SEQUENCEs around a NULL."""
+    value = b"\x05\x00"
+    for _ in range(depth - 1):
+        length = len(value)
+        if length < 0x80:
+            header = bytes([length])
+        else:
+            octets = length.to_bytes((length.bit_length() + 7) // 8, "big")
+            header = bytes([0x80 | len(octets)]) + octets
+        value = b"\x30" + header + value
+    return value
+
+
+for _depth in (70, 3000):
+    declare(
+        "integrity-levels",
+        "l2-ts-der-unsigned-attr-nested-%d-deep" % _depth,
+        "container",
+        "container",
+        "valid",
+        build=lambda case_dir, _depth=_depth: _crafted_l2_files(
+            case_dir,
+            tsr_factory=lambda imprint: _x1_resigned(
+                _x1_unsigned_value(b"\x30", _nested_sequences(_depth))
+            )(_crafted_tsr(imprint)),
+        ),
+        expected_container={
+            "level_claimed": "L2",
+            "level_verified": "L0",
+            "anchor_verified": True,
+            "timestamps": [
+                {
+                    "index": 0,
+                    "path": "signatures/timestamp-1.tsr",
+                    "state": "verified",
+                    "gen_time": "2026-11-01T00:00:00.000Z",
+                }
+            ],
+        },
+        notes="§12.2 check 1 and §13, found by the second review round of 2026-12-28: an "
+        "unregistered unsigned attribute carries a value of %d SEQUENCEs nested in one "
+        "another around a NULL. It is strict DER, no section limits the nesting depth of a "
+        "receipt (§13 limits its size), and the value is outside what the verifier "
+        "interprets: the receipt verifies and the container is valid. Before the fix the "
+        "Python verifier refused every receipt nested deeper than 64 levels "
+        "(E_TS_SCHEMA) and the Rust verifier accepted it." % _depth,
+        **_X1_VALID_EXPECTED,
+    )
+
+
 for _name, _edit, _why in (
     ("l2-ts-der-ess-hash-algorithm-default-encoded", _x1_ess_hash_algorithm(False),
      "the ESSCertIDv2 writes hashAlgorithm {algorithm id-sha256} explicitly, which is "
@@ -23942,6 +23993,1479 @@ for _member, _what in _V101F_UNDECIDED_MEMBERS:
         "(unverifiable), the same reading as a refs[] claim; a direct comparison with t's "
         "kind would report E_REF_KIND_MISMATCH. The 1.0.0 verifiers did not check this "
         "claim (r valid)." % _what,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Version 1.1 of the specification text (decision 2026-12-28 #17): a compromised
+# key (§9.4, §9.5, §11.5; security/advisories, S-01 and S-19)
+# ---------------------------------------------------------------------------
+#
+# Version 1.1 changes three rules and nothing in the format. A case whose
+# conclusion depends on the version names it in its ``args``
+# (``--spec-version``, §14.10); every other case has the same conclusion under
+# both and names none. No expectation of an existing case is changed: the
+# cases that version 1.1 judges differently keep their expectation and gain
+# ``--spec-version 1.0``, and each gets a twin ``<name>-v1-1`` with the same
+# input and the conclusion of version 1.1.
+
+SPEC_1_0: tuple[str, ...] = ("--spec-version", "1.0")
+SPEC_1_1: tuple[str, ...] = ("--spec-version", "1.1")
+_V11_SUFFIX = "-v1-1"
+_V11_COMPROMISE_AT = "2026-12-01T00:00:00.000Z"
+
+
+def _second_signature(key_name: str, message: bytes, tag: bytes) -> bytes:
+    """A valid Ed25519 signature of ``message`` that is not the RFC 8032 one.
+
+    The nonce is derived from ``tag`` instead of the key and the message, as a
+    signer does who signs the same message a second time with other randomness.
+    """
+    import edcraft
+
+    seed = key(key_name).seed
+    digest = hashlib.sha512(seed).digest()
+    scalar = (int.from_bytes(digest[:32], "little") & ((1 << 254) - 8)) | (1 << 254)
+    nonce = int.from_bytes(hashlib.sha512(tag).digest(), "little") % edcraft.L
+    public = edcraft.public_from_seed(seed)
+    commitment = edcraft.encode_point(edcraft.point_mul(nonce, edcraft.BASE))
+    challenge = edcraft.challenge(commitment, public, message)
+    return commitment + ((nonce + challenge * scalar) % edcraft.L).to_bytes(32, "little")
+
+
+def _v11_stamped(
+    records: Sequence[dict[str, Any]],
+    signers: Sequence[str],
+    gen_time: datetime.datetime | None = None,
+) -> dict[str, bytes]:
+    """An L2 container whose manifest the test authority stamped at ``gen_time``.
+
+    The default time is 2026-11-01. The records may be signed before or after
+    it: the stamped value, the manifest digest, does not cover any signature.
+    """
+    files = recordlib.build_container(records, level="L2", manifest_signers=tuple(signers))
+    manifest = parse(files["manifest.json"])
+    imprint = bytes.fromhex(recordlib.manifest_digest(canonical(manifest))[len("sha256:"):])
+    files, digest = _seal_with_timestamps(
+        files,
+        manifest,
+        [("signatures/timestamp-1.tsr", _crafted_tsr(imprint, gen_time=gen_time), None)],
+    )
+    sigfile = parse(files["signatures/manifest.sig.json"])
+    sigfile["signatures"] = recordlib.manifest_sigfile(digest, tuple(signers))["signatures"]
+    files["signatures/manifest.sig.json"] = canonical(sigfile)
+    return files
+
+
+def _v11_keyset(replace: dict[str, bytes], *drop: str) -> dict[str, bytes]:
+    files = _keyset_without(*drop)
+    for name, data in replace.items():
+        files["keyset/" + name] = data
+    return files
+
+
+def s01_signature_after_receipt_files() -> dict[str, bytes]:
+    """S-01: the signature of the compromised key is replaced after the receipt.
+
+    The container of ``key-lifecycle/compromise-rescued-by-timestamp``; the one
+    signature of the record by the compromised key is exchanged for another
+    valid signature of the same message. The manifest, its digest and the
+    receipt are the same bytes: none of them covers a signature.
+    """
+    files = _compromise_rescue_files(VECTORS_DIR / "key-lifecycle" / "compromise-rescued-by-timestamp")
+    for path, data in sorted(files.items()):
+        if not path.startswith("container/records/"):
+            continue
+        record = parse(data)
+        if record["id"] != "record-before-compromise":
+            continue
+        old = record["sigs"][0]["value"]
+        new = keyutil.b64url_encode(
+            _second_signature(
+                "key-compromised", recordlib.sig_message(record), b"made long after the receipt"
+            )
+        )
+        if new == old:
+            raise SystemExit("the second signature equals the first")
+        record["sigs"][0]["value"] = new
+        files[path] = canonical(record)
+        return files
+    raise SystemExit("record-before-compromise not found")
+
+
+def _v11_owner_revocation() -> dict[str, Any]:
+    return recordlib.key_revocation(
+        "key-compromised",
+        reason="key-compromise",
+        effective_at=_V11_COMPROMISE_AT,
+        signer_name="human-1",
+        record_id="owner-revokes-the-stolen-key",
+    )
+
+
+def s01_content_signed_after_receipt_files() -> dict[str, bytes]:
+    """S-01: content the key's owner never signed, stamped first and signed later.
+
+    The manifest is stamped on 2026-11-01. The keyset holds the owner's
+    key-compromise revocation effective 2026-12-01. The note and the manifest
+    signature are by the compromised key; nothing shows when they were made.
+    """
+    never_signed = recordlib.signed(
+        note(
+            "never-signed-by-the-owner",
+            key_name="key-compromised",
+            stage="accepted",
+            recorded_at=recordlib.T1,
+        ),
+        "key-compromised",
+    )
+    files = wrap(_v11_stamped([never_signed], ("key-compromised",)))
+    files.update(
+        _v11_keyset({"owner-revocation.json": recordlib.canonical_file(_v11_owner_revocation())})
+    )
+    files[TSA_CERT_NAME] = TSA_CERT()
+    return files
+
+
+def s01_keyset_declaration_after_compromise_files() -> dict[str, bytes]:
+    """S-01: a keyset declaration cosigned with the stolen owner key afterwards.
+
+    The container of ``key-lifecycle/receipt-rescues-keyset-owner-cosignature``
+    with a keyset in which program-1's declaration is a new record, recorded
+    2026-12-28 and cosigned by human-1, the key the container reports
+    compromised from 2026-12-01.
+    """
+    source = VECTORS_DIR / "key-lifecycle" / "receipt-rescues-keyset-owner-cosignature"
+    files = {
+        str(path.relative_to(source)): path.read_bytes()
+        for path in sorted(source.rglob("*"))
+        if path.is_file() and path.name != "expected.json"
+    }
+    original = json.loads((recordlib.KEYS_DIR / "keyset" / "key-declared-program-1.json").read_bytes())
+    declaration = {name: value for name, value in original.items() if name != "sigs"}
+    declaration["id"] = "declared-after-the-compromise"
+    declaration["recorded_at"] = "2026-12-28T00:00:00.000Z"
+    files.update(
+        _v11_keyset(
+            {
+                "declared-after-the-compromise.json": recordlib.canonical_file(
+                    recordlib.signed(declaration, ["human-1", "program-1"])
+                )
+            },
+            "key-declared-program-1.json",
+        )
+    )
+    return files
+
+
+def _s19_thief_note(record_id: str, recorded_at: str) -> dict[str, Any]:
+    return recordlib.signed(
+        note(record_id, key_name="human-2", stage="accepted", recorded_at=recorded_at), "human-2"
+    )
+
+
+def s19_backdated_revocation_of_revoker_files() -> dict[str, bytes]:
+    """S-19: the stolen key revokes the key that revoked it, claiming an earlier time.
+
+    The keyset holds org-1's key-compromise revocation of human-2 (T3). The
+    container, signed by human-2, holds a note by human-2 (T5) and a revocation
+    of org-1 by human-2 whose ``recorded_at`` and ``effective_at`` claim T1.
+    """
+    by_org = recordlib.key_revocation(
+        "human-2",
+        reason="key-compromise",
+        effective_at=recordlib.T3,
+        signer_name="org-1",
+        record_id="owner-revokes-stolen-human-2",
+    )
+    backdated = recordlib.key_revocation(
+        "org-1",
+        reason="other",
+        effective_at=recordlib.T1,
+        signer_name="human-2",
+        record_id="thief-revokes-org-1",
+    )
+    files = wrap(
+        recordlib.build_container(
+            [_s19_thief_note("note-by-the-thief", recordlib.T5), backdated],
+            created_at=recordlib.T6,
+            manifest_signers=("human-2",),
+        )
+    )
+    files.update(_v11_keyset({"owner-revocation.json": recordlib.canonical_file(by_org)}))
+    return files
+
+
+def s19_backdated_self_retirement_files() -> dict[str, bytes]:
+    """S-19: the stolen key retires itself, claiming a time before its revocation.
+
+    The keyset holds the key-compromise revocation of human-2 (T3) signed by
+    org-1 and by human-2 itself. The container, signed by human-2 and claiming
+    T0, holds a note by human-2 claiming T0 and a ``retired`` revocation of
+    human-2 by human-2 claiming T1.
+    """
+    by_org = recordlib.key_revocation(
+        "human-2",
+        reason="key-compromise",
+        effective_at=recordlib.T3,
+        signer_name="org-1",
+        record_id="owner-revokes-stolen-human-2",
+    )
+    both = {name: value for name, value in by_org.items() if name != "sigs"}
+    both["id"] = "owner-and-key-revoke-stolen-human-2"
+    retirement = recordlib.key_revocation(
+        "human-2",
+        reason="retired",
+        effective_at=recordlib.T1,
+        signer_name="human-2",
+        record_id="thief-retires-the-stolen-key",
+    )
+    files = wrap(
+        recordlib.build_container(
+            [_s19_thief_note("note-claiming-an-early-time", recordlib.T0), retirement],
+            created_at=recordlib.T0,
+            manifest_signers=("human-2",),
+        )
+    )
+    files.update(
+        _v11_keyset(
+            {
+                "owner-revocation.json": recordlib.canonical_file(
+                    recordlib.signed(both, ["org-1", "human-2"])
+                )
+            }
+        )
+    )
+    return files
+
+
+def previous_signed_by_compromised_key_files() -> dict[str, bytes]:
+    """§11.5: a previous manifest signed by a compromised key that claims an earlier time.
+
+    The keyset holds the owner's key-compromise revocation of the key
+    (effective 2026-12-01). The supplied previous container's manifest is signed
+    by that key and claims ``created_at`` T2; the target, signed by human-2,
+    names it as its previous manifest. No receipt of the previous container is
+    read, so nothing shows when its manifest was signed.
+    """
+    previous = recordlib.build_container(
+        [_s19_thief_note("note-in-the-previous-container", recordlib.T1)],
+        created_at=recordlib.T2,
+        manifest_signers=("key-compromised",),
+    )
+    target = recordlib.build_container(
+        [_s19_thief_note("note-in-the-target-container", recordlib.T3)],
+        created_at=recordlib.T4,
+        manifest_signers=("human-2",),
+        previous_manifest=recordlib.previous_entry(previous["manifest.json"]),
+        previous_manifest_bytes=previous["manifest.json"],
+    )
+    files = wrap(target)
+    for path, data in previous.items():
+        files["previous-container/" + path] = data
+    files.update(
+        _v11_keyset({"owner-revocation.json": recordlib.canonical_file(_v11_owner_revocation())})
+    )
+    return files
+
+
+_V11_TWINS: dict[str, dict[str, Any]] = {
+    'container/manifest-sig-untrusted-receipt-keeps-unknown-key': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED',),
+        'records': (),
+        'expected_container': {'anchor_verified': False, 'level_claimed': 'L2', 'level_verified': 'L0'},
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the manifest signature by human-1 is E_KEY_COMPROMISED and the container '
+         'is invalid; that the only receipt is untrusted no longer matters, and the records are '
+         'not reached.'),
+    },
+    'container/previous-signing-key-compromised-after-previous': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_MANIFEST_CHAIN'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-w1-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-w1-compromised-device', 'verdict': 'valid'}),
+        'expected_container': {'anchor_verified': False, 'level_claimed': 'L2', 'timestamps': []},
+        'limitations': ('L_CHAIN_CLAIM_UNVERIFIED',
+         'L_KEY_TRUST_TOFU',
+         'L_OFFLINE_CONTEXT',
+         'L_PREVIOUS_SIG_UNVERIFIED'),
+        'notices': ('N_PREVIOUS_SIG_UNVERIFIED',),
+        'notices_absent': None,
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the device declaration signed by the compromised key is '
+         'E_KEY_COMPROMISED; and §11.5: the compromise breaks the link to the previous manifest '
+         'that the key signed although that manifest claims an earlier created_at '
+         '(E_MANIFEST_CHAIN).'),
+    },
+    'container/previous-signing-key-compromised-at-previous': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_MANIFEST_CHAIN'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-w1-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-w1-compromised-device', 'verdict': 'valid'}),
+        'expected_container': {'anchor_verified': False, 'level_claimed': 'L2', 'timestamps': []},
+        'limitations': ('L_CHAIN_CLAIM_UNVERIFIED',
+         'L_KEY_TRUST_TOFU',
+         'L_OFFLINE_CONTEXT',
+         'L_PREVIOUS_SIG_UNVERIFIED'),
+        'notices': ('N_PREVIOUS_SIG_UNVERIFIED',),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the device declaration signed by the compromised key is '
+         'E_KEY_COMPROMISED, in addition to the broken link of version 1.0 (E_MANIFEST_CHAIN).'),
+    },
+    'container/previous-signing-key-compromised-before-previous': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_MANIFEST_CHAIN'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-w1-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-w1-compromised-device', 'verdict': 'valid'}),
+        'expected_container': {'anchor_verified': False, 'level_claimed': 'L2', 'timestamps': []},
+        'limitations': ('L_CHAIN_CLAIM_UNVERIFIED',
+         'L_KEY_TRUST_TOFU',
+         'L_OFFLINE_CONTEXT',
+         'L_PREVIOUS_SIG_UNVERIFIED'),
+        'notices': ('N_PREVIOUS_SIG_UNVERIFIED',),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the device declaration signed by the compromised key is '
+         'E_KEY_COMPROMISED, in addition to the broken link of version 1.0 (E_MANIFEST_CHAIN).'),
+    },
+    'container/receipt-rescues-keyset-manifest-material': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'rev-human-1-compromise', 'verdict': 'valid'},),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the owner cosignature by human-1 on program-1's keyset declaration is not "
+         "rescued by the container's receipt, which never covered a keyset record; the declaration "
+         'supplies no trusted key and the manifest signature by program-1 is E_KEY_UNKNOWN.'),
+    },
+    'integrity-levels/l2-submillisecond-rescue': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED',),
+        'records': ({'errors': [], 'id': 'submillisecond-compromise-revocation', 'verdict': 'valid'},
+         {'errors': ['E_KEY_COMPROMISED'],
+          'id': 'submillisecond-rescued-note',
+          'verdict': 'invalid'}),
+        'expected_container': {'anchor_verified': True, 'level_claimed': 'L2', 'level_verified': 'L0', 'record_count': 2},
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the arithmetic of the bound no longer decides anything: the note signed '
+         'by the compromised key is E_KEY_COMPROMISED. The receipt itself still verifies.'),
+    },
+    'key-lifecycle/backdated-self-compromise-ineffective': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED',),
+        'records': ({'errors': [], 'id': 'retired-key-compromised-before-backdate', 'verdict': 'valid'},
+         {'errors': ['E_KEY_COMPROMISED'],
+          'id': 'honest-note-before-retirement',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'backdated-self-compromise-after-retirement', 'verdict': 'valid'}),
+        'notes': ('Version 1.1, §9.5: every revocation is judged in the key state without revocations and '
+         'every valid one takes effect, so the key-compromise revocation that the retired key '
+         'signs for itself is valid although the key was retired before: whoever holds the key '
+         'says it is compromised. Every signature by the key is then E_KEY_COMPROMISED, the honest '
+         'note included (there is no receipt, and under version 1.1 none would help).'),
+    },
+    'key-lifecycle/compromise-rescued-by-timestamp': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED',),
+        'records': ({'errors': [], 'id': 'key-revoked-key-compromised', 'verdict': 'valid'},
+         {'errors': ['E_KEY_COMPROMISED'], 'id': 'record-before-compromise', 'verdict': 'invalid'}),
+        'expected_container': {'anchor_verified': True, 'level_claimed': 'L2', 'level_verified': 'L0'},
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the record signed by the compromised key is E_KEY_COMPROMISED although a '
+         'trusted receipt predates the compromise: the receipt covers the manifest digest, which '
+         'does not cover any signature (security/advisories, S-01).'),
+    },
+    'key-lifecycle/compromise-untrusted-timestamp': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_TS_UNTRUSTED'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'record-before-compromise-untrusted',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-compromise-untrusted', 'verdict': 'valid'}),
+        'expected_container': {'anchor_verified': False, 'level_claimed': 'L2', 'level_verified': 'L0'},
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the record is invalid E_KEY_COMPROMISED, not unverifiable: a trust anchor '
+         'would not change it. The container still reports E_TS_UNTRUSTED for its L2 claim.'),
+    },
+    'key-lifecycle/declaration-compromised-receipt-imprint-mismatch': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_TS_IMPRINT'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-s2-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-s2-compromised-device', 'verdict': 'valid'}),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the declaration's self-signature is E_KEY_COMPROMISED whatever the state "
+         "of the receipt; the container reports the receipt's own failure as before."),
+    },
+    'key-lifecycle/declaration-compromised-receipt-no-anchor': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_TS_UNTRUSTED'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-s2-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-s2-compromised-device', 'verdict': 'valid'}),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the declaration's self-signature is E_KEY_COMPROMISED, not unverifiable; "
+         'the container still reports E_TS_UNTRUSTED for its L2 claim.'),
+    },
+    'key-lifecycle/declaration-compromised-receipt-signature-tampered': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_TS_CMS'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-s2-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-s2-compromised-device', 'verdict': 'valid'}),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the declaration's self-signature is E_KEY_COMPROMISED whatever the state "
+         "of the receipt; the container reports the receipt's own failure as before."),
+    },
+    'key-lifecycle/declaration-compromised-receipt-trailing-byte': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_TS_SCHEMA'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-s2-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-s2-compromised-device', 'verdict': 'valid'}),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the declaration's self-signature is E_KEY_COMPROMISED whatever the state "
+         "of the receipt; the container reports the receipt's own failure as before."),
+    },
+    'key-lifecycle/declaration-compromised-receipt-unusable-accuracy': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_TS_UNTRUSTED'),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-s2-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-s2-compromised-device', 'verdict': 'valid'}),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the declaration's self-signature is E_KEY_COMPROMISED, not unverifiable; "
+         'the container still reports E_TS_UNTRUSTED for its L2 claim.'),
+    },
+    'key-lifecycle/declaration-compromised-rescued': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED',),
+        'records': ({'errors': ['E_KEY_COMPROMISED'],
+          'id': 'key-declared-s2-compromised-device',
+          'verdict': 'invalid'},
+         {'errors': [], 'id': 'key-revoked-s2-compromised-device', 'verdict': 'valid'}),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the declaration's self-signature by the compromised key is "
+         'E_KEY_COMPROMISED although the trusted receipt predates the compromise.'),
+    },
+    'key-lifecycle/ladder-revocation-target-possible-revocation': {
+        'verdict': 'valid',
+        'errors': (),
+        'notes': ('Version 1.1, §9.5: every revocation is judged in the key state without revocations and '
+         "every valid one takes effect, so the target revocation is judged without the keyset's "
+         'possibly valid revocation of its signer and is valid.'),
+    },
+    'key-lifecycle/mixed-revocation-compromise-then-retired': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED',),
+        'records': ({'errors': [], 'id': 'mixed-revocation-retired', 'verdict': 'valid'},
+         {'errors': [], 'id': 'mixed-revocation-compromise', 'verdict': 'valid'},
+         {'errors': ['E_KEY_COMPROMISED'], 'id': 'mixed-revocation-note', 'verdict': 'invalid'}),
+        'expected_container': {'anchor_verified': True, 'level_claimed': 'L2', 'level_verified': 'L0', 'record_count': 3},
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the note signed by the compromised key is E_KEY_COMPROMISED although the '
+         'trusted receipt predates the compromise.'),
+    },
+    'key-lifecycle/mixed-revocation-compromise-then-retired-no-anchor': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_TS_UNTRUSTED'),
+        'records': ({'errors': [], 'id': 'mixed-revocation-retired', 'verdict': 'valid'},
+         {'errors': [], 'id': 'mixed-revocation-compromise', 'verdict': 'valid'},
+         {'errors': ['E_KEY_COMPROMISED'], 'id': 'mixed-revocation-note', 'verdict': 'invalid'}),
+        'expected_container': {'anchor_verified': False, 'level_claimed': 'L2', 'level_verified': 'L0', 'record_count': 3},
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         'revocation, so the note is invalid E_KEY_COMPROMISED, not unverifiable; the container '
+         'still reports E_TS_UNTRUSTED for its L2 claim.'),
+    },
+    'key-lifecycle/mutual-revocation-order-a': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_REVOKED',),
+        'records': ({'errors': [], 'id': 'mutual-revocation-by-human-1', 'verdict': 'valid'},
+         {'errors': [], 'id': 'mutual-revocation-by-human-2-0', 'verdict': 'valid'},
+         {'errors': ['E_KEY_REVOKED'],
+          'id': 'mutual-revocation-note-human-1',
+          'verdict': 'invalid'},
+         {'errors': ['E_KEY_REVOKED'],
+          'id': 'mutual-revocation-note-human-2',
+          'verdict': 'invalid'}),
+        'notes': ('Version 1.1, §9.5: every revocation is judged in the key state without revocations and '
+         'every valid one takes effect, so both mutual revocations are valid and both keys are '
+         'revoked: the record digest no longer picks a winner, and both notes are E_KEY_REVOKED.'),
+    },
+    'key-lifecycle/mutual-revocation-order-a-manifest-after-both': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_REVOKED',),
+        'records': (),
+        'expected_container': {'errors': ['E_KEY_REVOKED']},
+        'notes': ('Version 1.1, §9.5: every revocation is judged in the key state without revocations and '
+         'every valid one takes effect, so both mutual revocations are valid, human-1 is revoked '
+         'as well, and the manifest signature by human-1 at T9 is E_KEY_REVOKED: the container is '
+         'invalid before its records are listed.'),
+    },
+    'key-lifecycle/mutual-revocation-order-b': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_REVOKED',),
+        'records': ({'errors': [], 'id': 'mutual-revocation-by-human-1', 'verdict': 'valid'},
+         {'errors': [], 'id': 'mutual-revocation-by-human-2-3', 'verdict': 'valid'},
+         {'errors': ['E_KEY_REVOKED'],
+          'id': 'mutual-revocation-note-human-1',
+          'verdict': 'invalid'},
+         {'errors': ['E_KEY_REVOKED'],
+          'id': 'mutual-revocation-note-human-2',
+          'verdict': 'invalid'}),
+        'notes': ('Version 1.1, §9.5: every revocation is judged in the key state without revocations and '
+         'every valid one takes effect, so both mutual revocations are valid and both keys are '
+         'revoked, exactly as in mutual-revocation-order-a-v1-1: the two twins no longer differ.'),
+    },
+    'key-lifecycle/receipt-rescues-keyset-owner-cosignature': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'rev-human-1-compromise', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'note-program-1', 'verdict': 'unverifiable'}),
+        'notes': ('Version 1.1, §9.4: no receipt rescues a signature by a key with a valid key-compromise '
+         "revocation, so the owner cosignature by human-1 on program-1's keyset declaration is not "
+         "rescued by the container's receipt, which never covered a keyset record; program-1 has "
+         'no trusted declaration and its note is unverifiable E_KEY_UNKNOWN.'),
+    },
+    'key-lifecycle/revocation-signed-by-retired-key': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_REVOKED',),
+        'records': ({'errors': [], 'id': 'key-revoked-human-1-retired', 'verdict': 'valid'},
+         {'errors': [], 'id': 'key-revoked-human-2-by-retired-signer', 'verdict': 'valid'},
+         {'errors': ['E_KEY_REVOKED'], 'id': 'revocation-target-note', 'verdict': 'invalid'}),
+        'notes': ('Version 1.1, §9.5: every revocation is judged in the key state without revocations and '
+         'every valid one takes effect, so the revocation of human-2 signed by the retired human-1 '
+         "is valid: the time it claims, after the retirement, is the signer's own claim and "
+         "decides nothing. human-2's note is E_KEY_REVOKED."),
+    },
+    'key-lifecycle/self-revocation-after-retirement': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_REVOKED',),
+        'records': ({'errors': [], 'id': 'retired-key-compromised-by-human-1', 'verdict': 'valid'},
+         {'errors': [], 'id': 'self-revocation-after-retirement', 'verdict': 'valid'},
+         {'errors': ['E_KEY_REVOKED'], 'id': 'note-after-retirement', 'verdict': 'invalid'}),
+        'notes': ('Version 1.1, §9.5: every revocation is judged in the key state without revocations and '
+         'every valid one takes effect, so the self-signed revocation of the retired key is valid; '
+         'the note after the retirement stays E_KEY_REVOKED.'),
+    },
+}
+
+
+_V11_K_TWINS: dict[str, dict[str, Any]] = {
+    'container/previous-rotated-old-key-links': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_UNKNOWN', 'E_MANIFEST_CHAIN'),
+        'records': ({'errors': [], 'id': 'key-declared-w1-new-device', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'key-rotated-w1-device', 'verdict': 'unverifiable'}),
+        'limitations': ('L_KEY_TRUST_TOFU', 'L_OFFLINE_CONTEXT', 'L_PREVIOUS_SIG_UNVERIFIED'),
+        'notices_absent': None,
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the old device key, which the '
+         'target no longer declares, has no material for its signature on the rotation record '
+         '(E_KEY_UNKNOWN); the rotation supplies nothing, the signer of the previous manifest is '
+         'not a trusted key of the target context and the link fails (E_MANIFEST_CHAIN).'),
+    },
+    'container/previous-rotation-material-untrusted': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_UNKNOWN', 'E_MANIFEST_CHAIN'),
+        'records': ({'errors': [], 'id': 'key-declared-human-1', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'key-rotated-w1-untrusted', 'verdict': 'unverifiable'}),
+        'limitations': ('L_OFFLINE_CONTEXT', 'L_PREVIOUS_SIG_UNVERIFIED'),
+        'notices': ('N_PREVIOUS_SIG_UNVERIFIED',),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the rotation X -> Y between two '
+         "keys that no declaration names is itself unverifiable (E_KEY_UNKNOWN): X's signature on "
+         'it has no material. The link fails as in version 1.0, and nothing in the report is trust '
+         'on first use any more.'),
+    },
+    'grant/revocation-successor-eight-steps': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'p4-grant', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'p4-revocation', 'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the rotation human-1 -> v1-s1 '
+         'is valid, and every later rotation is signed by an old key that no declaration names '
+         '(E_KEY_UNKNOWN): the chain supplies no successor beyond the first step, and the '
+         'revocation, signed by an undeclared key, is unverifiable E_KEY_UNKNOWN. A chain whose '
+         'keys are each declared is judged as in version 1.0.'),
+    },
+    'grant/revocation-successor-nine-steps': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'p4-grant', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'p4-revocation', 'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the rotation human-1 -> v1-s1 '
+         'is valid, and every later rotation is signed by an old key that no declaration names '
+         '(E_KEY_UNKNOWN): the chain supplies no successor beyond the first step, and the '
+         'revocation, signed by an undeclared key, is unverifiable E_KEY_UNKNOWN. A chain whose '
+         'keys are each declared is judged as in version 1.0. The bound of 8 is not reached: the '
+         'revocation is undecided, not E_GRANT_REVOKE_SIGNER.'),
+    },
+    'grant/revocation-successor-nine-steps-two-step-shortcut': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'p4-grant', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'p4-revocation', 'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the rotation human-1 -> v1-s1 '
+         '(and human-1 -> v1-t1) is valid, and every later rotation is signed by an old key that '
+         'no declaration names (E_KEY_UNKNOWN): the chain supplies no successor beyond the first '
+         'step, and the revocation, signed by an undeclared key, is unverifiable E_KEY_UNKNOWN. A '
+         'chain whose keys are each declared is judged as in version 1.0.'),
+    },
+    'grant/revocation-successor-shortcut-to-a-middle-key': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'p4-grant', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'p4-revocation', 'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the rotation human-1 -> v1-s1 '
+         '(and human-1 -> v1-t1) is valid, and every later rotation is signed by an old key that '
+         'no declaration names (E_KEY_UNKNOWN): the chain supplies no successor beyond the first '
+         'step, and the revocation, signed by an undeclared key, is unverifiable E_KEY_UNKNOWN. A '
+         'chain whose keys are each declared is judged as in version 1.0.'),
+    },
+    'grant/revocation-successor-two-steps': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'p4-grant', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'p4-revocation', 'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the rotation human-1 -> v1-s1 '
+         'is valid, and every later rotation is signed by an old key that no declaration names '
+         '(E_KEY_UNKNOWN): the chain supplies no successor beyond the first step, and the '
+         'revocation, signed by an undeclared key, is unverifiable E_KEY_UNKNOWN. A chain whose '
+         'keys are each declared is judged as in version 1.0.'),
+    },
+    'key-lifecycle/compromise-revocation-by-rotation-material-key': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'rot-human-1-g2', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'rev-g2-compromise', 'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the revocation signed only by '
+         's5f-g2 has no verifiable signature at all: unverifiable E_KEY_UNKNOWN (§4.4 step 5), '
+         "where version 1.0 verified the signature and then refused the signer's class "
+         '(E_KEY_REVOKE_SIGNER). The rotation itself is valid.'),
+    },
+    'key-lifecycle/rotated-material-tofu': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'key-rotated-1', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'note-by-rotated-key', 'verdict': 'unverifiable'}),
+        'limitations': ('L_OFFLINE_CONTEXT',),
+        'notices': ('N_KEY_UNDECLARED',),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the note signed by key-new, '
+         'which the keyset does not declare, is unverifiable E_KEY_UNKNOWN with N_KEY_UNDECLARED; '
+         'the rotation is valid, and no signature check used context material, so the report '
+         'carries no L_KEY_TRUST_TOFU.'),
+    },
+    'key-lifecycle/rotation-declares-new-key-valid': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'rotation-to-new-key', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'],
+          'id': 'record-signed-by-rotation-key',
+          'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the record signed by the '
+         "rotation's new key is unverifiable E_KEY_UNKNOWN: the rotation lists the key's material "
+         'and states no class for it; a declaration of the new key is what publishes its class '
+         '(§9.2 rule 4). The rotation is valid.'),
+    },
+    'key-lifecycle/rotation-new-key-compromised-note-by-new-key': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_COMPROMISED', 'E_KEY_UNKNOWN'),
+        'records': ({'errors': [], 'id': 'key-declared-fix1-rotation-old', 'verdict': 'valid'},
+         {'errors': [], 'id': 'key-revoked-fix1-rotation', 'verdict': 'valid'},
+         {'errors': ['E_KEY_COMPROMISED'], 'id': 'key-rotated-fix1', 'verdict': 'invalid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'fix1-note-by-new-key', 'verdict': 'unverifiable'}),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the note signed by the '
+         "rotation's new key is unverifiable E_KEY_UNKNOWN and its key's lifecycle is not reached; "
+         'the rotation is E_KEY_COMPROMISED as in version 1.0, so the container is invalid.'),
+    },
+    'key-lifecycle/rotation-own-material-declares-its-keys': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': ['E_KEY_UNKNOWN'], 'id': 'key-rotated-fix1-f69-4', 'verdict': 'unverifiable'},),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         "governing class is an undeclared key everywhere else, so the old key's signature on the "
+         'rotation has no material: no known-algorithm signature by a declared key verifies and '
+         'none fails, which is §4.4 step 5, unverifiable E_KEY_UNKNOWN, not the dedicated code of '
+         'step 4.'),
+    },
+    'key-lifecycle/window-applies-to-rotation-material': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': ['E_KEY_UNKNOWN'], 'id': 'note-k', 'verdict': 'unverifiable'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'rot-k', 'verdict': 'unverifiable'}),
+        'expected_container': {'errors': []},
+        'notices': ('N_KEY_UNDECLARED',),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so s5f3-j, which no declaration '
+         "names, cannot sign rot-k, and s5f3-k's rotation material serves no other record: rot-k "
+         'and note-k are unverifiable E_KEY_UNKNOWN, and the window of s5f3-k is not reached.'),
+    },
+    'key-lifecycle/window-oscillation-fails-closed': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN',),
+        'records': ({'errors': [], 'id': 'decl-f1-1', 'verdict': 'valid'},
+         {'errors': [], 'id': 'decl-f2-0', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'decl-f2-1', 'verdict': 'unverifiable'},
+         {'errors': [], 'id': 'rot-0', 'verdict': 'valid'}),
+        'notices': ('N_KEY_UNDECLARED',),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the cosignature by s5f2-g on '
+         "decl-f2-1, whose only material was rot-0's, has none: decl-f2-1 is unverifiable "
+         'E_KEY_UNKNOWN and takes part in no window choice. Without it the windows of s5f-f1 and '
+         's5f-f2 have one consistent choice, nothing oscillates, and decl-f1-1 and decl-f2-0 are '
+         'valid. Outcome as both verifiers report it.'),
+    },
+    'key-lifecycle/window-oscillation-key-without-choice-kept': {
+        'verdict': 'unverifiable',
+        'errors': ('E_KEY_UNKNOWN', 'E_KEY_UNTRUSTED'),
+        'records': ({'errors': [], 'id': 'decl-f1-1', 'verdict': 'valid'},
+         {'errors': [], 'id': 'decl-f2-0', 'verdict': 'valid'},
+         {'errors': ['E_KEY_UNKNOWN'], 'id': 'decl-f2-1', 'verdict': 'unverifiable'},
+         {'errors': ['E_KEY_UNTRUSTED'], 'id': 'decl-m', 'verdict': 'unverifiable'},
+         {'errors': [], 'id': 'rot-0', 'verdict': 'valid'}),
+        'expected_container': {'errors': []},
+        'notices': ('N_KEY_UNDECLARED', 'N_SELF_ATTESTED_ROOT_KEY'),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so as in '
+         'window-oscillation-fails-closed-v1-1: decl-f2-1 is unverifiable E_KEY_UNKNOWN, decl-f1-1 '
+         'and decl-f2-0 are valid; decl-m stays an untrusted self-attested declaration whose '
+         'material passes the manifest signature. Outcome as both verifiers report it.'),
+    },
+    'key-lifecycle/window-rotation-chain-undecided': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_EXPIRED',),
+        'records': ({'errors': [], 'id': 'decl-f1-0', 'verdict': 'valid'},
+         {'errors': ['E_KEY_EXPIRED'], 'id': 'decl-f1-1', 'verdict': 'invalid'},
+         {'errors': [], 'id': 'decl-f3-1', 'verdict': 'valid'},
+         {'errors': ['E_KEY_EXPIRED'], 'id': 'rot-0', 'verdict': 'invalid'},
+         {'errors': [], 'id': 'rot-1', 'verdict': 'valid'}),
+        'expected_container': {'errors': []},
+        'notices': ('N_NO_HUMAN_SIGNATURE',),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the cosignature by s5f3-o4 on '
+         "decl-f1-1, whose only material was rot-1's, has none, so decl-f1-1 supplies no window "
+         'and the windows of s5f3-o1 are decided by decl-f1-0 (T2..T3): decl-f1-0 and decl-f3-1 '
+         "are valid, and s5f3-o1's signatures at T0 (rot-0) and at .008 (decl-f1-1) are outside "
+         'that window, E_KEY_EXPIRED. Outcome as both verifiers report it.'),
+    },
+    'key-lifecycle/window-rotation-cosigner-undecided': {
+        'verdict': 'invalid',
+        'errors': ('E_KEY_EXPIRED',),
+        'records': (),
+        'expected_container': {'errors': ['E_KEY_EXPIRED']},
+        'notices': (),
+        'decision': '2026-12-29 #1',
+        'notes': ('Version 1.1, §5.3 [V1.1/K] (security/advisories, S-20): the material a rotation record '
+         "lists verifies one signature, the new key's own on that rotation record; a key with no "
+         'governing class is an undeclared key everywhere else, so the cosignature by s5f3-o4 on '
+         'decl-f3-0 has no material, the mutual dependence of the two declarations is gone, and '
+         'the windows are decided: the manifest signature by s5f3-o2 falls outside its window, '
+         'E_KEY_EXPIRED, and the container is invalid before its records are listed. Outcome as '
+         'both verifiers report it.'),
+    },
+}
+_V11_TWINS.update(_V11_K_TWINS)
+
+
+def _apply_version_1_1() -> None:
+    """Pin the cases version 1.1 judges differently to 1.0 and add their twins."""
+    by_id = {case.id: case for case in CASES}
+    for case_id, changes in sorted(_V11_TWINS.items()):
+        original = by_id[case_id]
+        source_dir = original.case_dir
+        build = original.build
+        twin = Case(
+            category=original.category,
+            name=original.name + _V11_SUFFIX,
+            target=original.target,
+            input=original.input,
+            verdict=original.verdict,
+            build=lambda case_dir, build=build, source_dir=source_dir: build(source_dir),
+            errors=original.errors,
+            notices=original.notices,
+            args=original.args + SPEC_1_1,
+            notes=original.notes,
+            expected_container=original.expected_container,
+            limitations=original.limitations,
+            notices_absent=original.notices_absent,
+            records=original.records,
+            symlinks=original.symlinks,
+        )
+        for name, value in changes.items():
+            if name != "decision":
+                setattr(twin, name, value)
+        twin.notes = "Version 1.1 (decision %s). Same input as %s. %s" % (
+            changes.get("decision", "2026-12-28 #17"),
+            case_id,
+            changes["notes"],
+        )
+        original.args = original.args + SPEC_1_0
+        CASES.append(twin)
+
+
+def _declare_version_pair(
+    category: str,
+    name: str,
+    build: Callable[[], dict[str, bytes]],
+    args: tuple[str, ...],
+    under_1_0: dict[str, Any],
+    under_1_1: dict[str, Any],
+) -> None:
+    """One input, two cases: the conclusion of version 1.0 and that of 1.1."""
+    for suffix, version, expectation in (
+        ("", SPEC_1_0, under_1_0),
+        (_V11_SUFFIX, SPEC_1_1, under_1_1),
+    ):
+        declare(
+            category,
+            name + suffix,
+            "container",
+            "container",
+            expectation["verdict"],
+            build=lambda case_dir: build(),
+            args=args + version,
+            **{key: value for key, value in expectation.items() if key != "verdict"},
+        )
+
+
+_apply_version_1_1()
+
+_V11_S01 = (
+    "S-01 (security/advisories): a receipt covers the manifest digest, the manifest digest "
+    "covers record digests, and a record digest does not cover `sigs`; the manifest signature "
+    "is not covered either. "
+)
+_V11_S19 = (
+    "S-19 (security/advisories): version 1.0 orders revocations by the `(recorded_at, "
+    "digest)` they claim (§9.5). "
+)
+
+_declare_version_pair(
+    "key-lifecycle",
+    "s01-signature-made-after-receipt",
+    s01_signature_after_receipt_files,
+    ("--keys", "@keyset", "--tsa-trust", TSA_CERT_NAME),
+    {
+        "verdict": "valid",
+        "expected_container": {"anchor_verified": True, "level_claimed": "L2", "level_verified": "L0"},
+        "records": (
+            {"id": "key-revoked-key-compromised", "verdict": "valid", "errors": []},
+            {"id": "record-before-compromise", "verdict": "valid", "errors": []},
+        ),
+        "notes": _V11_S01
+        + "The container of key-lifecycle/compromise-rescued-by-timestamp with the signature of "
+        "the compromised key exchanged for another valid signature of the same message; the "
+        "manifest and the receipt are the same bytes. Version 1.0 (§9.4 case 1) rescues it: "
+        "valid. This case pins that reading of the 1.0 text; it is the weakness, not a goal.",
+    },
+    {
+        "verdict": "invalid",
+        "errors": ("E_KEY_COMPROMISED",),
+        "expected_container": {"anchor_verified": True, "level_claimed": "L2", "level_verified": "L0"},
+        "records": (
+            {"id": "key-revoked-key-compromised", "verdict": "valid", "errors": []},
+            {"id": "record-before-compromise", "verdict": "invalid", "errors": ["E_KEY_COMPROMISED"]},
+        ),
+        "notes": _V11_S01
+        + "Same input as key-lifecycle/s01-signature-made-after-receipt. Version 1.1 (§9.4) "
+        "rescues no signature by a compromised key: invalid E_KEY_COMPROMISED.",
+    },
+)
+
+_declare_version_pair(
+    "key-lifecycle",
+    "s01-content-signed-after-receipt",
+    s01_content_signed_after_receipt_files,
+    ("--keys", "keyset", "--tsa-trust", TSA_CERT_NAME),
+    {
+        "verdict": "valid",
+        "expected_container": {"anchor_verified": True, "level_claimed": "L2", "level_verified": "L0"},
+        "records": ({"id": "never-signed-by-the-owner", "verdict": "valid", "errors": []},),
+        "notes": _V11_S01
+        + "Content the owner of the key never signed: the manifest is stamped on 2026-11-01, "
+        "the keyset holds the owner's key-compromise revocation effective 2026-12-01, and the "
+        "note and the manifest signature are by the compromised key, made at an unknown time. "
+        "Version 1.0 (§9.4 case 1) rescues both: valid. This case pins that reading of the 1.0 "
+        "text; it is the weakness, not a goal.",
+    },
+    {
+        "verdict": "invalid",
+        "errors": ("E_KEY_COMPROMISED",),
+        "expected_container": {
+            "anchor_verified": False,
+            "level_claimed": "L2",
+            "level_verified": "L0",
+            "errors": ["E_KEY_COMPROMISED"],
+        },
+        "records": (),
+        "notes": _V11_S01
+        + "Same input as key-lifecycle/s01-content-signed-after-receipt. Version 1.1 (§9.4): "
+        "the manifest signature by the compromised key is E_KEY_COMPROMISED; the records are "
+        "not reached.",
+    },
+)
+
+_declare_version_pair(
+    "key-lifecycle",
+    "s01-keyset-declaration-after-compromise",
+    s01_keyset_declaration_after_compromise_files,
+    ("--keys", "keyset", "--tsa-trust", TSA_CERT_NAME),
+    {
+        "verdict": "valid",
+        "records": (
+            {"id": "rev-human-1-compromise", "verdict": "valid", "errors": []},
+            {"id": "note-program-1", "verdict": "valid", "errors": []},
+        ),
+        "notes": _V11_S01
+        + "The container of key-lifecycle/receipt-rescues-keyset-owner-cosignature with a "
+        "keyset in which program-1's declaration is a new record, recorded 2026-12-28 and "
+        "cosigned with human-1, the key the container reports compromised from 2026-12-01. "
+        "Version 1.0 lets the container's receipt of 2026-11-01 rescue the cosignature of a "
+        "keyset record it does not cover at all (§9.4, S5-FIX1/X): valid. The keyset is chosen "
+        "by the verifying party, so this adds little to what write access to it gives. This "
+        "case pins that reading of the 1.0 text; it is the weakness, not a goal.",
+    },
+    {
+        "verdict": "unverifiable",
+        "errors": ("E_KEY_UNKNOWN",),
+        "records": (
+            {"id": "rev-human-1-compromise", "verdict": "valid", "errors": []},
+            {"id": "note-program-1", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+        ),
+        "notes": _V11_S01
+        + "Same input as key-lifecycle/s01-keyset-declaration-after-compromise. Version 1.1 "
+        "(§9.4): the cosignature by the compromised owner key is not rescued, program-1 has no "
+        "trusted declaration, and its manifest signature and its note are unverifiable "
+        "E_KEY_UNKNOWN.",
+    },
+)
+
+_declare_version_pair(
+    "key-lifecycle",
+    "s19-backdated-revocation-of-revoker",
+    s19_backdated_revocation_of_revoker_files,
+    ("--keys", "keyset"),
+    {
+        "verdict": "valid",
+        "records": (
+            {"id": "note-by-the-thief", "verdict": "valid", "errors": []},
+            {"id": "thief-revokes-org-1", "verdict": "valid", "errors": []},
+        ),
+        "notes": _V11_S19
+        + "The keyset holds org-1's key-compromise revocation of human-2 (T3). The holder of "
+        "the stolen human-2 key writes a revocation of org-1 that claims T1. It is ordered "
+        "first, is valid, and org-1's revocation of human-2, signed by a key now revoked, "
+        "takes no effect: the thief's note and manifest signature are valid. This case pins "
+        "that reading of the 1.0 text; it is the weakness, not a goal.",
+    },
+    {
+        "verdict": "invalid",
+        "errors": ("E_KEY_COMPROMISED",),
+        "expected_container": {"errors": ["E_KEY_COMPROMISED"]},
+        "records": (),
+        "notes": _V11_S19
+        + "Same input as key-lifecycle/s19-backdated-revocation-of-revoker. Version 1.1 (§9.5) "
+        "judges every revocation in the key state without revocations, so org-1's revocation "
+        "of human-2 is valid whatever the thief's revocation claims, and the manifest "
+        "signature by human-2 is E_KEY_COMPROMISED.",
+    },
+)
+
+_declare_version_pair(
+    "key-lifecycle",
+    "s19-backdated-self-retirement",
+    s19_backdated_self_retirement_files,
+    ("--keys", "keyset"),
+    {
+        "verdict": "valid",
+        "records": (
+            {"id": "note-claiming-an-early-time", "verdict": "valid", "errors": []},
+            {"id": "thief-retires-the-stolen-key", "verdict": "valid", "errors": []},
+        ),
+        "notes": _V11_S19
+        + "The keyset holds the key-compromise revocation of human-2 (T3), signed by org-1 and "
+        "by human-2 itself. The holder of the stolen key writes a `retired` revocation of "
+        "human-2 by human-2 that claims T1. It is ordered first and is valid, so the "
+        "key-compromise revocation carries a signature of a key already retired, is invalid "
+        "and takes no effect; the thief's note claiming T0 is valid. This case pins that "
+        "reading of the 1.0 text; it is the weakness, not a goal.",
+    },
+    {
+        "verdict": "invalid",
+        "errors": ("E_KEY_COMPROMISED",),
+        "expected_container": {"errors": ["E_KEY_COMPROMISED"]},
+        "records": (),
+        "notes": _V11_S19
+        + "Same input as key-lifecycle/s19-backdated-self-retirement. Version 1.1 (§9.5): the "
+        "key-compromise revocation is judged without the retirement, is valid and takes "
+        "effect; the manifest signature by human-2 is E_KEY_COMPROMISED.",
+    },
+)
+
+_declare_version_pair(
+    "container",
+    "previous-signed-by-compromised-key-claiming-earlier-time",
+    previous_signed_by_compromised_key_files,
+    ("--keys", "keyset", "--previous", "previous-container"),
+    {
+        "verdict": "valid",
+        "limitations": (
+            "L_OFFLINE_CONTEXT",
+            "L_PREVIOUS_CONTENT_UNVERIFIED",
+            "L_UNKNOWN_KIND_OPAQUE",
+        ),
+        "notices_absent": ("N_PREVIOUS_SIG_UNVERIFIED",),
+        "records": ({"id": "note-in-the-target-container", "verdict": "valid", "errors": []},),
+        "notes": "§11.5 (S1-FIX5 X2) under version 1.0: the keyset holds the owner's "
+        "key-compromise revocation of a key (effective 2026-12-01); the supplied previous "
+        "container's manifest is signed by that key and claims created_at T2, before it. "
+        "Version 1.0 judges the compromise at the claimed time, so the link verifies although "
+        "nothing shows when the signature was made. This case pins that reading of the 1.0 "
+        "text; it is the weakness, not a goal.",
+    },
+    {
+        "verdict": "invalid",
+        "errors": ("E_MANIFEST_CHAIN",),
+        "notices": ("N_PREVIOUS_SIG_UNVERIFIED",),
+        "limitations": (
+            "L_OFFLINE_CONTEXT",
+            "L_PREVIOUS_SIG_UNVERIFIED",
+            "L_UNKNOWN_KIND_OPAQUE",
+        ),
+        "expected_container": {"errors": ["E_MANIFEST_CHAIN"]},
+        "records": ({"id": "note-in-the-target-container", "verdict": "valid", "errors": []},),
+        "notes": "Same input as container/previous-signed-by-compromised-key-claiming-earlier-"
+        "time. Version 1.1 (§11.5): a key-compromise revocation of a key that signed the "
+        "supplied previous manifest always breaks the link, whatever time that manifest "
+        "claims: E_MANIFEST_CHAIN.",
+    },
+)
+
+# ---------------------------------------------------------------------------
+# S-20: a key known only through a rotation record claims a class (§5.3, V1.1/K)
+# ---------------------------------------------------------------------------
+
+_V11_S20 = (
+    "S-20 (security/advisories), found by the second review round of 2026-12-28; version 1.1 "
+    "by decision 2026-12-29 #1. A rotation record lists the public key of its new key and "
+    "states no class for it (§9.2 rule 4), and version 1.0 compares `actor.type` with the "
+    "class of a key only when the key has one (§5.1). "
+)
+
+
+def _s20_files(old_name: str) -> dict[str, bytes]:
+    victim = note("s20-record-of-human-1", body={"text": "a record human-1 signed"})
+    rotation = key_rotation(
+        record_id="s20-rotation",
+        old_name=old_name,
+        signers=(old_name, "key-new"),
+        recorded_at=recordlib.T1,
+    )
+    attestation = erasure_record(
+        victim,
+        record_id="s20-erasure",
+        signer="key-new",
+        actor_override=recordlib.actor("key-new", actor_type="human"),
+    )
+    files = _wrap_internal(
+        recordlib.build_container(
+            [rotation, attestation, erased_placeholder(victim, attestation)]
+        )
+    )
+    files.update(_keyset_without("key-declared-key-new.json", "key-declared-key-old.json"))
+    return files
+
+
+_S20_ERASED = {"id": "s20-record-of-human-1", "verdict": "erased", "errors": []}
+
+_declare_version_pair(
+    "key-lifecycle",
+    "s20-rotation-between-undeclared-keys-acts-as-human",
+    lambda: _s20_files("key-old"),
+    ("--keys", "keyset"),
+    {
+        "verdict": "valid",
+        "records": (
+            {"id": "s20-rotation", "verdict": "valid", "errors": []},
+            {"id": "s20-erasure", "verdict": "valid", "errors": []},
+            _S20_ERASED,
+        ),
+        "notices": ("N_KEY_TOFU",),
+        "notes": _V11_S20
+        + "Neither key-old nor key-new is declared anywhere; the keyset is supplied. The "
+        "rotation key-old -> key-new carries both public keys and both signatures, version "
+        "1.0 finds it valid and takes key-new's material from it, and the erasure that "
+        "key-new signs as `human` erases a record of human-1: valid, with N_KEY_TOFU as the "
+        "only sign. A self-signed declaration of key-new would be E_KEY_UNTRUSTED; two "
+        "freshly made keys and one rotation record pass.",
+    },
+    {
+        "verdict": "unverifiable",
+        "errors": ("E_KEY_UNKNOWN",),
+        "records": (
+            {"id": "s20-rotation", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+            {"id": "s20-erasure", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+            _S20_ERASED,
+        ),
+        "notices": ("N_KEY_UNDECLARED",),
+        "notes": _V11_S20
+        + "Version 1.1, §5.3: rotation material verifies only the new key's own signature on "
+        "the rotation record. key-old has no governing class, so its signature on the "
+        "rotation has no material (E_KEY_UNKNOWN), and neither has key-new's signature on "
+        "the erasure (E_KEY_UNKNOWN): nothing here is accepted.",
+    },
+)
+
+_declare_version_pair(
+    "key-lifecycle",
+    "s20-agent-rotates-to-key-acting-as-human",
+    lambda: _s20_files("agent-1"),
+    ("--keys", "keyset"),
+    {
+        "verdict": "valid",
+        "records": (
+            {"id": "s20-rotation", "verdict": "valid", "errors": []},
+            {"id": "s20-erasure", "verdict": "valid", "errors": []},
+            _S20_ERASED,
+        ),
+        "notices": ("N_KEY_TOFU",),
+        "notes": _V11_S20
+        + "agent-1, which the keyset declares an agent, rotates to key-new, which nothing "
+        "declares; the rotation names the class agent and is valid. key-new then signs an "
+        "erasure as `human`; it has no governing class, version 1.0 compares nothing, and "
+        "the erasure of a record of human-1 is valid: an agent key has acted as a human.",
+    },
+    {
+        "verdict": "unverifiable",
+        "errors": ("E_KEY_UNKNOWN",),
+        "records": (
+            {"id": "s20-rotation", "verdict": "valid", "errors": []},
+            {"id": "s20-erasure", "verdict": "unverifiable", "errors": ["E_KEY_UNKNOWN"]},
+            _S20_ERASED,
+        ),
+        "notices": ("N_KEY_UNDECLARED",),
+        "notes": _V11_S20
+        + "Version 1.1, §5.3: the rotation is valid, and its material for key-new verifies "
+        "nothing but key-new's signature on the rotation itself. key-new has no governing "
+        "class, so its signature on the erasure has no material: unverifiable E_KEY_UNKNOWN. "
+        "A declaration of key-new as `human` would make the rotation, whose `actor.type` is "
+        "agent, a cross-class rotation (E_ACTOR_KEY_TYPE_MISMATCH, §9.2 rule 4).",
+    },
+)
+
+
+# ---------------------------------------------------------------------------
+# zip structure: the points version 1.0 leaves open, settled by version 1.1
+# (§11.9 [V1.1/Z]: rules Z1-Z7 and Z9 of weave-record-2 §8.2)
+# ---------------------------------------------------------------------------
+
+
+def _z_member(name: bytes, data: bytes = b"hello", **fields: Any) -> dict[str, Any]:
+    return {"name": name, "data": data, "flags": 0, "method": 0, "disk": 0,
+            "local_extra": b"", "central_extra": b"", "descriptor": None, **fields}
+
+
+def _z_archive(
+    extra: Sequence[dict[str, Any]] = (),
+    *,
+    base: bool = True,
+    gap: bytes = b"",
+    zip64: bool = False,
+    zip64_version_needed: int = 45,
+) -> dict[str, bytes]:
+    """A stored archive written octet by octet, every field under control."""
+    prefix = "container/"
+    files = container([note("zip-settled-1")]) if base else {}
+    members = [
+        _z_member(path[len(prefix):].encode() if path.startswith(prefix) else path.encode(), data)
+        for path, data in sorted(files.items())
+    ] + list(extra)
+    out, directory = bytearray(), bytearray()
+    for member in members:
+        name, data = member["name"], member["data"]
+        crc, size, offset = zlib.crc32(data), len(data), len(out)
+        wide_offset = member.get("wide_offset", False)
+        central_size = member.get("central_size", size)
+        if member["descriptor"]:
+            local = (0, member.get("local_size", 0), member.get("local_size", 0))
+        else:
+            local = (crc, size, size)
+        out += struct.pack(
+            "<IHHHHHIIIHH", 0x04034B50, 20, member["flags"], member["method"], 0, 0x5B6A,
+            *local, len(name), len(member["local_extra"]),
+        ) + name + member["local_extra"] + data
+        if member["descriptor"]:
+            sizes = "<IIQQ" if member["descriptor"] == "wide" else "<IIII"
+            out += struct.pack(sizes, 0x08074B50, crc, size, size)
+        central_extra = member["central_extra"]
+        if wide_offset:
+            central_extra = struct.pack("<HHQ", 1, 8, offset)
+        directory += struct.pack(
+            "<IHHHHHHIIIHHHHHII", 0x02014B50, (3 << 8) | 20, 20, member["flags"],
+            member["method"], 0, 0x5B6A, crc, central_size, central_size, len(name),
+            len(central_extra), 0, member["disk"], 0, 0o100644 << 16,
+            0xFFFFFFFF if wide_offset else offset,
+        ) + name + central_extra
+    start, count = len(out), len(members)
+    out += directory + gap
+    if zip64:
+        end = len(out)
+        out += struct.pack(
+            "<IQHHIIQQQQ", 0x06064B50, 44, 45, zip64_version_needed, 0, 0, count, count,
+            len(directory), start,
+        )
+        out += struct.pack("<IIQI", 0x07064B50, 0, end, 1)
+        out += struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0)
+    else:
+        out += struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, count, count, len(directory), start, 0)
+    return {"container.zip": bytes(out)}
+
+
+_Z_README = b"readable/README"
+_Z_SIZES64 = struct.pack("<HHQQ", 1, 16, 5, 5)
+_Z_ZERO64 = struct.pack("<HHQQ", 1, 16, 0, 0)
+_Z_OVERRUN = b"\x99\x99\xff\xff"
+
+for _name, _verdict, _codes, _archive, _why in (
+    ("descriptor-narrow-central-sizes-zip64", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(_Z_README, flags=8, descriptor="narrow",
+                                   central_size=0xFFFFFFFF, central_extra=_Z_SIZES64)]),
+     "Z1: the central size fields are 0xFFFFFFFF, so the data descriptor has sizes of 8 octets; here they have 4"),
+    ("descriptor-wide-central-sizes-zip64", "valid", (),
+     lambda: _z_archive([_z_member(_Z_README, flags=8, descriptor="wide",
+                                   central_size=0xFFFFFFFF, central_extra=_Z_SIZES64)]),
+     "Z1: the central size fields are 0xFFFFFFFF and the data descriptor has sizes of 8 octets"),
+    ("descriptor-wide-only-offset-zip64", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(_Z_README, flags=8, descriptor="wide", wide_offset=True)]),
+     "Z1: only the offset of the entry is a ZIP64 value, so the data descriptor has sizes of 4 octets; here they have 8"),
+    ("descriptor-local-sizes-zip64-sentinel", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(_Z_README, flags=8, descriptor="narrow",
+                                   local_size=0xFFFFFFFF, local_extra=_Z_ZERO64)]),
+     "Z1: with a data descriptor the local size fields themselves are 0; here they are ZIP64 sentinels for a 0 in the extra field"),
+    ("strong-encryption-flag", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(_Z_README, flags=0x40)]),
+     "Z2: bit 6 of the flags word says strong encryption"),
+    ("disk-start-sentinel", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(_Z_README, disk=0xFFFF,
+                                   central_extra=struct.pack("<HHI", 1, 4, 0))]),
+     "Z3: the disk number start field is 0xFFFF, although the ZIP64 field gives 0"),
+    ("central-extra-overrun", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(_Z_README, central_extra=_Z_OVERRUN)]),
+     "Z4: the extra field of a central record announces more octets than it has"),
+    ("local-extra-overrun", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(_Z_README, local_extra=_Z_OVERRUN)]),
+     "Z4: the extra field of a local header announces more octets than it has"),
+    ("zip64-end-version-needed-64", "valid", (),
+     lambda: _z_archive(zip64=True, zip64_version_needed=64),
+     "Z5: the version fields of the ZIP64 end record are not tested"),
+    ("gap-after-central-directory", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive(gap=b"JUNK"),
+     "Z6: four octets that belong to nothing stand between the central directory and the end record"),
+    ("gap-after-central-directory-zip64", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive(gap=b"JUNK", zip64=True),
+     "Z6: four octets that belong to nothing stand between the central directory and the ZIP64 end record"),
+    ("empty-archive-zip64", "invalid", ("E_MANIFEST_MISSING",),
+     lambda: _z_archive(base=False, zip64=True),
+     "Z7: an archive without entries is readable and has no manifest"),
+    ("deflated-member-without-octets", "invalid", ("E_CONTAINER_ZIP",),
+     lambda: _z_archive([_z_member(b"signatures/timestamp-1.tsr", b"", method=8)]),
+     "Z9: no octets are not a deflate stream"),
+    ("name-octet-equal-to-flagged-text", "invalid", ("E_CONTAINER_ENTRY",),
+     lambda: _z_archive([_z_member(b"readable/\xe9"),
+                         _z_member("readable/\u00e9".encode("utf-8"), flags=0x800)]),
+     "a name without the UTF-8 flag is read one character per octet, so the octet e9 is the same name as the flagged UTF-8 text: a duplicate"),
+    ("name-octet-not-a-code-page", "valid", (),
+     lambda: _z_archive([_z_member(b"readable/\x82"),
+                         _z_member("readable/\u00e9".encode("utf-8"), flags=0x800)]),
+     "a name without the UTF-8 flag is read one character per octet and through no code page (82 is e-acute in CP437), so these are two names"),
+):
+    declare(
+        "container",
+        "zip-settled-" + _name,
+        "container",
+        "container.zip",
+        _verdict,
+        errors=_codes,
+        build=lambda case_dir, _archive=_archive: _archive(),
+        args=("--keys", "@keyset") + SPEC_1_1,
+        records=(
+            ({"id": "zip-settled-1", "verdict": "valid", "errors": []},)
+            if _verdict == "valid" else ()
+        ),
+        notes="Version 1.1 (decision 2026-12-29 #2), §11.9 [V1.1/Z]: " + _why + ". The text of "
+        "version 1.0 leaves the point open and its two verifiers differ on it, so the case "
+        "exists for version 1.1 only. Found by the second review round of 2026-12-28.",
+    )
+
+declare(
+    "container",
+    "readable-symlink-ignored",
+    "container",
+    "container",
+    "valid",
+    build=lambda case_dir: container([note("readable-symlink-1")]),
+    args=("--keys", "@keyset"),
+    symlinks=(("container/readable/link", "../manifest.json"),),
+    records=({"id": "readable-symlink-1", "verdict": "valid", "errors": []},),
+    notices=("N_READABLE_PRESENT",),
+    notes="§11.8: in a directory container what lies under readable/ is ignored entirely, not "
+    "even its type is looked at, so a symbolic link there decides nothing. Before the fix "
+    "the Python verifier reported E_CONTAINER_ENTRY and the Rust verifier accepted the "
+    "container. Found by the second review round of 2026-12-28.",
+)
+
+declare(
+    "container",
+    "zip-root-file-named-readable-over-limit",
+    "container",
+    "container.zip",
+    "invalid",
+    errors=("E_CONTAINER_SIZE",),
+    build=lambda case_dir: _z_archive(
+        [_z_member(b"readable", central_size=0x7FFFFFFF)]
+    ),
+    args=("--keys", "@keyset"),
+    notes="§11.9 phase 3, §13: a root file named `readable` is not a readable/ entry, so its "
+    "declared size (2 GiB) counts towards the declared total, and nothing after phase 3 is "
+    "checked: E_CONTAINER_SIZE. Before the fix the Python verifier left it out of the total "
+    "and reported E_CONTAINER_ENTRY. Found by the second review round of 2026-12-28.",
+)
+
+
+# ---------------------------------------------------------------------------
+# erasure: a placeholder attested by the erasure of another record (§10.3 rule 1)
+# ---------------------------------------------------------------------------
+
+_PIGGYBACK_NOTE = (
+    "§10.3 rule 1 [S2-FIX3/F82], found by the second review round of 2026-12-28: an erasure "
+    "record attests exactly the placeholder its `erased` reference names. "
+)
+
+
+def _piggyback_parts() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
+    erased = note("piggyback-erased", body={"text": "the record that was erased"})
+    other = note("piggyback-other", body={"text": "a record nobody erased"})
+    attestation = erasure_record(erased, record_id="piggyback-erasure")
+    return erased, other, attestation, erased_placeholder(erased, attestation)
+
+
+def erasure_piggyback_files() -> dict[str, bytes]:
+    _erased, other, attestation, placeholder = _piggyback_parts()
+    return container([placeholder, erased_placeholder(other, attestation), attestation])
+
+
+def erasure_piggyback_referenced_files() -> dict[str, bytes]:
+    _erased, other, attestation, placeholder = _piggyback_parts()
+    referrer = note(
+        "piggyback-referrer",
+        refs=[
+            {
+                "rel": "supersedes",
+                "ref": recordlib.make_ref(
+                    other["origin"]["instance"],
+                    other["id"],
+                    recordlib.record_digest(other),
+                    kind=other["kind"],
+                ),
+            }
+        ],
+    )
+    return container(
+        [placeholder, erased_placeholder(other, attestation), attestation, referrer]
+    )
+
+
+def erasure_placeholder_other_identity_files() -> dict[str, bytes]:
+    erased, _other, attestation, placeholder = _piggyback_parts()
+    stranger = dict(erased_placeholder(erased, attestation), id="piggyback-stranger")
+    return container([placeholder, stranger, attestation])
+
+
+for _name, _build, _note in (
+    (
+        "placeholder-attested-by-erasure-of-another-record",
+        erasure_piggyback_files,
+        "Next to the erasure of one record and its placeholder stands a placeholder for a "
+        "second record that names the same erasure record as its attestation. Nobody erased "
+        "the second record: E_ERASE_DIGEST_MISMATCH. Before the fix the Rust verifier "
+        "reported the second record as erased.",
+    ),
+    (
+        "placeholder-attested-by-erasure-of-another-record-referenced",
+        erasure_piggyback_referenced_files,
+        "The same container with a record that refers to the record nobody erased; the "
+        "reference must not resolve to an erased target: E_ERASE_DIGEST_MISMATCH.",
+    ),
+    (
+        "placeholder-other-identity-same-digest",
+        erasure_placeholder_other_identity_files,
+        "A second placeholder carries the digest of the erased record under another id and "
+        "names the same erasure record: its identity is not the one the erasure names, "
+        "E_ERASE_DIGEST_MISMATCH. Before the fix both verifiers accepted it.",
+    ),
+):
+    declare(
+        "erasure",
+        _name,
+        "container",
+        "container",
+        "invalid",
+        errors=("E_ERASE_DIGEST_MISMATCH",),
+        build=lambda case_dir, _build=_build: _build(),
+        args=ERASURE_ARGS,
+        notes=_PIGGYBACK_NOTE + _note,
     )
 
 

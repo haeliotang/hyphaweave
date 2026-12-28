@@ -3,7 +3,7 @@
 
 """The millisecond value of a TS literal is exact over the whole range of §2.8.
 
-Before 1.0.3 it was computed through a float and ``datetime``: about one value in
+Before 1.1.0 it was computed through a float and ``datetime``: about one value in
 a hundred was one millisecond too small, which moved the §9.4 bound
 ``genTime + accuracy < T`` by that millisecond, and a revocation effective in the
 year 0000 stopped the verifier without a report.

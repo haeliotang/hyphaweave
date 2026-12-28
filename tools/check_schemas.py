@@ -392,6 +392,7 @@ class SchemaSet:
                 Draft202012Validator.check_schema(schema)
             except Exception as exc:  # jsonschema raises SchemaError
                 problems.append(f"{rel}: not a valid Draft 2020-12 schema: {exc}")
+            schema = _for_python(schema)
             self.docs[rel] = schema
             if isinstance(schema_id, str):
                 resources.append(
@@ -486,6 +487,25 @@ class SchemaSet:
 # --------------------------------------------------------------------------- #
 # weave-record/2 schema set (schemas/v2/), checked on its own
 # --------------------------------------------------------------------------- #
+
+
+def _for_python(node: Any) -> Any:
+    r"""A copy of a schema whose patterns mean for Python's ``re`` what the schema says.
+
+    Python counts U+001C to U+001F as ``\s``. ECMA-262, whose expressions JSON
+    Schema uses, does not, and neither do the verifiers (§6.1 of the specification;
+    ``schemas/README.md`` limitation 15).
+    """
+    if isinstance(node, dict):
+        return {
+            key: value.replace(r"[^\s]", r"(?:[^\s]|[\x1c-\x1f])")
+            if key == "pattern" and isinstance(value, str)
+            else _for_python(value)
+            for key, value in node.items()
+        }
+    if isinstance(node, list):
+        return [_for_python(item) for item in node]
+    return node
 
 
 def _walk_patterns(node: Any) -> Iterator[str]:
