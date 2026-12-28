@@ -3,7 +3,7 @@
 
 # Post-quantum migration report
 
-As of 2026-12-27. `weave-record/2` is a draft; no project writes it yet. This repository can verify it.
+As of 2026-12-29. `weave-record/2` is a draft; no project writes it yet. This repository can verify it.
 
 ## Coverage
 
@@ -70,7 +70,7 @@ limit (200,000 units; extrapolated to more than half an hour in Python).
 5. Renew timestamps before the cutoff of their authority, and use an ML-DSA-65 authority when one can be tested.
 6. Keep the version 1 verifier: old containers stay verifiable. Their acceptance evidence is not inherited by version 2.
 
-**Going back.** Version 2 is reached only with `--policy`. Removing it does not affect version 1: no version 1
-schema or vector changed, and the reports on all version 1 vectors are byte-identical. One behaviour outside the vectors
-did change with `cryptography` 51: see R-3 in [the audit](CRYPTO-AUDIT.md). Going back to 46.0.5 (with the lock files)
+**Going back.** Version 2 is reached only with `--policy`. Removing it does not affect version 1. The 1.1.0
+verifiers change verdicts of version 1 for another reason, version 1.1 of its text; with `--spec-version 1.0` no
+expectation of an older vector changed. One behaviour outside the vectors did change with `cryptography` 51: see R-3 in [the audit](CRYPTO-AUDIT.md). Going back to 46.0.5 (with the lock files)
 would undo that, bring back its published advisories, and disable version 2 in Python, because it has no ML-DSA.

@@ -5,8 +5,9 @@
 
 ## Status of this repository
 
-Hyphaweave publishes `weave-record/1` **version 1.0** (decisions 2026-12-05 #2 and
-2026-12-06 #1): the specification, JSON Schemas, conformance vectors, the Python
+Hyphaweave publishes `weave-record/1`, stable since version 1.0 (decisions 2026-12-05 #2
+and 2026-12-06 #1) and now at **version 1.1** of its text (decision 2026-12-28 #17), which
+closes three findings about version 1.0 (`security/advisories/`): the specification, JSON Schemas, conformance vectors, the Python
 reference verifier and the independent Rust verifier. The format passed the J1/J2
 acceptance round trips; the repository is **public**, and nothing here runs as a
 network service. There is no warranty (see `LICENSING.md`).
