@@ -88,6 +88,28 @@ The two verifiers agree on these cases. A review by AI looked for the same famil
 a forged signature accepted once the owner has answered a compromise as the text asks. Until that answer reaches a verifier, a stolen key
 works. This is not a proof and not an independent audit.
 
+## Impact on the projects that use version 1
+
+The two repositories that embed a version 1 verifier — Koinoweave (`kw-weave-intake`) and
+Traceweave (`agent_os/weave_import`), both pinned to release 1.0.2 — import only a container the
+verifier reports `valid`. An AI review built both variants above from the public test keys and
+ran Koinoweave in a throwaway copy with no change to its code:
+
+- **The trick does not derive a capability.** Both variants leave an invalid record in the
+  container — the owner's disabled revocation (`E_KEY_REVOKED`), or, in the base case where the
+  stolen key signs the grant, that grant (`E_KEY_COMPROMISED`). An invalid record makes the
+  whole container invalid, and both repositories import only a `valid` container, so the
+  container is rejected and nothing is stored or derived.
+
+A separate limitation of Koinoweave came out of the same run and is not S-19: a `key-compromise`
+revocation of a granter key takes effect only when it rides in the same container as the grant.
+Delivered on its own it cannot be imported (it invalidates the granter's own declaration), and a
+grant already imported keeps deriving. The supported way to stop a grant is to revoke that grant
+(a `weave.grant` revocation, which Koinoweave honours across imports) or to remove the trust root
+from the keyset. This is a matter for Koinoweave, not a flaw in the format.
+
+This was run with the public test keys; it is not an independent audit.
+
 ## Limits of this advisory
 
 The audit, the change and two reviews of an earlier form of this text were made by AI agents; the second reviewer was asked to refute

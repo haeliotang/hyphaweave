@@ -76,6 +76,26 @@ The two verifiers agree on these cases. A review by AI looked for the same famil
 a forged signature accepted once the owner has answered a compromise as the text asks. Until that answer reaches a verifier, a stolen key
 works. This is not a proof and not an independent audit.
 
+## Impact on the projects that use version 1
+
+Two repositories in this project embed a version 1 verifier, both pinned to release 1.0.2:
+Koinoweave (`kw-weave-intake`) derives a KW-001 capability from a human-signed root grant, and
+Traceweave (`agent_os/weave_import`) imports and stores containers. An AI review built the
+first S-20 container above from the public test keys and ran both, each in a throwaway copy with
+no change to its code:
+
+- **Koinoweave does not mint a capability from an S-20 grant.** The container is imported and
+  stored (the verifier reports it `valid`), but `kw weave grant derive` refuses it (`KWW-3003`):
+  the derivation requires the grant record to carry a valid signature by a declared human key —
+  that is, not to carry `N_NO_HUMAN_SIGNATURE` — and a grant signed only by an undeclared key
+  carries that notice. The forged grant is stored as a record but authorises nothing.
+- **Traceweave accepts and stores the container** (`valid`, with `N_KEY_TOFU` and
+  `N_NO_HUMAN_SIGNATURE`). It projects nothing into its own state and grants no capability, so
+  the only consequence is the one named above: a reader who relies on the verdict and
+  `actor.type` rather than on the key id is misled, exactly as at the verifier.
+
+This was run with the public test keys; it is not an independent audit.
+
 ## Limits of this advisory
 
 The finding, its confirmation and the change were made by AI agents. Nobody outside the project has examined it.
