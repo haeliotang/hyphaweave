@@ -95,7 +95,7 @@ no change to its code:
   `actor.type` rather than on the key id is misled, exactly as at the verifier.
 - **A forged erasure can block a legitimate capability (denial, not escalation).** The same
   undeclared key can instead sign a valid `weave.erasure` of the granter's own human declaration
-  (the second S-20 form, a rotation supplying the key's material). Koinoweave accepts that
+  (the first form above: two undeclared keys, a rotation supplying the key's material). Koinoweave accepts that
   container, and derivation of a legitimate grant by that granter is then refused (`KWW-3018`:
   the granter declaration is erased). So an attacker with no declared key can stop a legitimate
   grant from becoming a capability. This was run against Koinoweave; Traceweave has no derivation

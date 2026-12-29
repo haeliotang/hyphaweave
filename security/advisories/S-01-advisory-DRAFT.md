@@ -104,13 +104,14 @@ The rescue works only when the verifying party gives the verifier a trusted time
 (`--tsa-trust`): with none, the verifier loads no trust anchors and honours no receipt. The two
 repositories that embed a version 1 verifier never give it one. Koinoweave (`kw-weave-intake`)
 builds every verifier call with an empty `tsa_trust`; Traceweave (`agent_os/weave_import`) builds
-it from `VerifyOptions::new()` and never sets `tsa_trust`. An AI review ran both option-building
-paths and both are empty, so no receipt is honoured and a `key-compromise`-revoked key is simply
+it from `VerifyOptions::new()` and never sets `tsa_trust`. An AI review ran Koinoweave's
+option-building path and it is empty; for Traceweave it ran only the default of `VerifyOptions::new()`,
+which is empty, and read in the code that nothing sets it afterwards. So no receipt is honoured and a `key-compromise`-revoked key is simply
 invalid — exactly what the co-located case under S-19 showed (`E_KEY_COMPROMISED`, rejected). The
 S-01 receipt rescue is therefore not reachable in either repository.
 
-A full timestamp receipt was not built against the two repositories; this rests on the executed
-option-building and on the verifier loading no anchor when `tsa_trust` is empty. This was run with
+A full timestamp receipt was not built against the two repositories; this rests on the checks
+just named and on the verifier loading no anchor when `tsa_trust` is empty. This was run with
 the public test keys; it is not an independent audit.
 
 ## Limits of this advisory
