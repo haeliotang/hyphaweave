@@ -286,7 +286,7 @@ _V2_TIME = {
 }
 _V2 = {
     COMPOSITE: ("v2-signature",),
-    "SLH-DSA-SHA2-192s": ("v2-recovery", "v2-fallback-signature"),
+    "SLH-DSA-SHA2-192s": ("v2-recovery", "v2-fallback-signature", "v2-timestamp-authority"),
     "ML-DSA-65": ("composite-component",), "Ed25519": ("composite-component",),
     "SHA-384": ("v2-digest", "v2-key-id"), "SHA-512": ("composite-prehash",),
 }

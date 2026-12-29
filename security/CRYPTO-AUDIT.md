@@ -48,7 +48,7 @@ does not have the problem; "ended with version 1" means that the code or rule co
 | S-06, S-07 | high | rotation only by the old key; one broken root can admit others | solved in version 2 (recovery key; trust only from local anchors, or from a grant for the records under it) |
 | S-09, P-02, R-7 | high | 2,048-byte limit excludes ML-DSA and SLH-DSA signatures | solved in version 2 |
 | S-10 | high | an identity is a key | solved in version 2 (§5) |
-| S-11, S-12, P-06, R-10 | high | timestamps are quantum-vulnerable, renewal incomplete | partly: ML-DSA-65 receipts and renewal rules exist, authorities are external |
+| S-11, S-12, P-06, R-10 | high | timestamps are quantum-vulnerable, renewal incomplete | partly: ML-DSA-65 and SLH-DSA-SHA2-192s receipts and renewal rules exist, authorities are external |
 | S-13 | high | a self-made rotation can supply key material (S-20 shows what follows from it) | solved in version 2 |
 | R-6 | high | no version dispatch | solved in version 2: one format, any other `format` value is refused |
 | S-08, P-05, R-9 | medium | 128-bit key identifiers | solved in version 2 |

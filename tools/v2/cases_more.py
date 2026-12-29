@@ -603,7 +603,7 @@ def container_cases() -> None:
            lambda: zip_bytes(items(), mode={"manifest.json": 0o120777}))
     zipped("zip-declared-total", "The declared sizes are above 1 GiB; this is tested before the structure of the entries.", size,
            lambda: zip_bytes(items(), declared={"manifest.json": 1073741825}))
-    put("work-limit", "2,223 records with nine SLH-DSA signers each: 200,071 units of work. The signature values are zero; "
+    put("work-limit", "2,222 records with nine SLH-DSA signers each, one manifest signer and two receipts: 200,001 units of work. The signature values are zero; "
         "a verifier refuses the container before it checks any signature.", X("invalid", container="E_WORK_LIMIT"), work_limit, True)
 
 
@@ -621,7 +621,7 @@ def v1_files(name: str) -> dict[str, bytes]:
 class Repeated(Mapping[str, bytes]):
     """A container whose records are made on demand: together they have about 440 MB."""
 
-    COUNT = 2223
+    COUNT = 2222
 
     def __init__(self) -> None:
         self.zeros = b'"value":"' + b64(bytes(16224)).encode() + b'"'
@@ -635,7 +635,8 @@ class Repeated(Mapping[str, bytes]):
             data = self.file(record)
             self.names["records/" + name[7:] + ".json"] = i
             listing.append({"digest": name, "file_digest": digest("file", data), "id": record["id"], "kind": record["kind"]})
-        self.small = pack([note(alice())], alice(), manifest={"records": sorted(listing, key=lambda e: e["digest"])})
+        self.small = pack([note(alice())], alice(), manifest={"records": sorted(listing, key=lambda e: e["digest"])},
+                          stamps=[{}, {"gen_time": SECOND}])
         self.small = {p: d for p, d in self.small.items() if not p.startswith("records/")}
 
     def file(self, record: dict[str, Any]) -> bytes:
@@ -730,6 +731,9 @@ def evidence_cases() -> None:
     PQ = ("ml-dsa-65", "", None)
     put("receipt-ml-dsa-65", "An ML-DSA-65 receipt (RFC 9882, empty context).", X("valid", notices=OPAQUE),
         lambda: box(one(**lattice), trust=[PQ]))
+    hashed = {"key": tsa.SLH, "digest": "sha512"}
+    put("receipt-slh-dsa-sha2-192s", "An SLH-DSA-SHA2-192s receipt (RFC 9814, empty context).", X("valid", notices=OPAQUE),
+        lambda: box(one(**hashed), trust=[(tsa.SLH, "", None)]))
     put("receipt-sha512", "A receipt with a sha512 imprint over every file.", good, lambda: box(one(hash="sha512")))
     put("accuracy", "The accuracy moves the bound: 1.5 s and 1 microsecond, rounded up.", good,
         lambda: box(one(accuracy=(1, 500, 1))))
@@ -743,7 +747,7 @@ def evidence_cases() -> None:
     defect("trailing-octet", "An octet after the receipt.", "E_TS_SCHEMA", fault="trailing")
     defect("granted-with-mods", "The status is grantedWithMods.", "E_TS_SCHEMA", fault="status")
     defect("tst-version", "TSTInfo has version 2.", "E_TS_SCHEMA", fault="tst-version")
-    defect("ml-dsa-parameters", "id-ml-dsa-65 with NULL parameters.", "E_TS_SCHEMA", fault="mldsa-parameters", **lattice)
+    defect("ml-dsa-parameters", "id-ml-dsa-65 with NULL parameters.", "E_TS_SCHEMA", fault="pq-parameters", **lattice)
     defect("accuracy-zero-millis", "An explicit zero in the accuracy (checked last).", "E_TS_SCHEMA", fault="zero-millis", accuracy=(1, 0, None))
     defect("gen-time-impossible", "genTime is 30 February; this is tested before the certificate, which is wrong as well.",
            "E_TS_SCHEMA", fault="gen-time", variant="no-eku")
@@ -755,11 +759,33 @@ def evidence_cases() -> None:
     defect("sha1", "The signer uses SHA-1.", "E_TS_ALGORITHM", digest="sha1")
     defect("p521", "A P-521 signer key.", "E_TS_ALGORITHM", key="p521", digest="sha384")
     defect("ml-dsa-sha256", "ML-DSA-65 with SHA-256 as digest algorithm.", "E_TS_ALGORITHM", key="ml-dsa-65", digest="sha256")
+    for sha in ("sha256", "sha384"):
+        defect("slh-dsa-" + sha, "SLH-DSA-SHA2-192s with %s as digest algorithm." % sha.upper().replace("SHA", "SHA-"),
+               "E_TS_ALGORITHM", key=tsa.SLH, digest=sha)
+    defect("slh-dsa-parameters", "id-slh-dsa-sha2-192s with NULL parameters.", "E_TS_SCHEMA", fault="pq-parameters", **hashed)
+    defect("slh-dsa-hash-variant", "The signature algorithm is HashSLH-DSA.", "E_TS_ALGORITHM",
+           fault="named-hash-slh-dsa-sha2-192s", **hashed)
+    defect("slh-dsa-named-ml-dsa", "The signature algorithm is id-ml-dsa-65, the key is SLH-DSA.", "E_TS_ALGORITHM",
+           fault="named-ml-dsa-65", **hashed)
+    defect("ml-dsa-named-slh-dsa", "The signature algorithm is id-slh-dsa-sha2-192s, the key is ML-DSA-65.", "E_TS_ALGORITHM",
+           fault="named-slh-dsa-sha2-192s", **lattice)
+    defect("slh-dsa-key-192f", "The key is named as one of SLH-DSA-SHA2-192f, which has the same length.", "E_TS_ALGORITHM",
+           variant="slh-dsa-sha2-192f", **hashed)
+    defect("slh-dsa-key-unused-bits", "The SLH-DSA key is a BIT STRING with an unused bit.", "E_TS_ALGORITHM",
+           variant="unused-bits", **hashed)
+    for kind, spec in (("slh-dsa", hashed), ("ml-dsa", lattice)):
+        defect(kind + "-key-parameters", "The key of the certificate has NULL parameters.", "E_TS_ALGORITHM",
+               variant="key-parameters", **spec)
+        defect(kind + "-key-short", "The key of the certificate is one octet short.", "E_TS_ALGORITHM", variant="key-short", **spec)
+    defect("slh-dsa-context", "The SLH-DSA receipt is signed with the context of record signatures (3.4).", "E_TS_CMS",
+           fault="pq-context", **hashed)
+    defect("slh-dsa-signature", "The last octet of the SLH-DSA signature is changed.", "E_TS_CMS", fault="signature", **hashed)
+    defect("slh-dsa-signature-short", "The SLH-DSA signature is one octet short.", "E_TS_CMS", fault="short-signature", **hashed)
     defect("no-ess", "signingCertificateV2 is missing.", "E_TS_CMS", fault="no-ess")
     defect("ess-other-certificate", "signingCertificateV2 names another certificate.", "E_TS_CMS", fault="ess-hash")
     defect("message-digest", "The messageDigest attribute is wrong.", "E_TS_CMS", fault="message-digest")
     defect("cms-signature", "The CMS signature is wrong.", "E_TS_CMS", fault="signature")
-    defect("ml-dsa-context", "The ML-DSA-65 receipt is signed with a context.", "E_TS_CMS", fault="mldsa-context", **lattice)
+    defect("ml-dsa-context", "The ML-DSA-65 receipt is signed with a context.", "E_TS_CMS", fault="pq-context", **lattice)
     defect("no-eku", "The certificate has no time-stamping usage.", "E_TS_CERT", variant="no-eku")
     defect("wrong-key-usage", "The key usage does not contain digitalSignature.", "E_TS_CERT", variant="wrong-ku")
     defect("certificate-expired", "genTime is outside the validity of the certificate.", "E_TS_CERT", variant="old")
@@ -794,6 +820,34 @@ def evidence_cases() -> None:
             trust=[("ml-dsa-65", "", PAST), ("ml-dsa-65", "other", None), ("p384", "", None)]))
     put("lattice-revived-by-classical", "The renewal is classical: the status is classical.", X("valid", notices=OPAQUE), lambda: box(
         renewed({"gen_time": SECOND, "key": "p384"}, **lattice), trust=[("ml-dsa-65", "", PAST), ("p384", "", None)]))
+    for name, own, more, text, limits in (
+        ("hash-based-status", hashed, [hashed], "An SLH-DSA receipt after its cutoff, renewed by an SLH-DSA one", ""),
+        ("hash-based-renewed-by-lattice", hashed, [lattice], "An SLH-DSA receipt, renewed by an ML-DSA-65 one: lattice", ""),
+        ("hash-based-revived-by-classical", hashed, [{"key": "p384"}], "An SLH-DSA receipt, renewed by an ECDSA one: classical",
+         "L_TS_CLASSICAL"),
+        ("lattice-renewed-by-hash-based", lattice, [hashed], "An ML-DSA-65 receipt, renewed by an SLH-DSA one: lattice", ""),
+        ("hash-based-strongest-renewal", hashed, [lattice, hashed, {"key": "p384"}],
+         "Three renewals of an SLH-DSA receipt: the strongest one counts", "L_TS_CLASSICAL"),
+    ):
+        put(name, text + ".", X("valid", notices=OPAQUE, limits=limits) if limits else X("valid", notices=OPAQUE),
+            lambda own=own, more=more: box(
+                renewed(*({"gen_time": SECOND, "variant": "other", **m} for m in more), **own),
+                trust=[(own["key"], "", PAST), *((m["key"], "other", None) for m in more)]))
+    # ML-DSA is broken: composite signatures, ML-DSA-65 receipts and classical authorities have all ended (5.5, 9.4).
+    fallen = lru_cache(maxsize=None)(lambda: recovery(alice(), "algorithm-failure", history=PAST))
+    closed = [("ml-dsa-65", "", PAST), ("p384", "", PAST)]
+    put("fallback-epoch-stamped", "After the failure of ML-DSA: a record of the fallback epoch with an SLH-DSA receipt.",
+        X("valid", notices=OPAQUE, logs={"alice": "1/1"}), lambda: box(
+            pack([note(fallen())], fallen(), stamps=[hashed]), alice(), fallen(), mix=("prohibited", None),
+            trust=[*closed, (tsa.SLH, "", None)]))
+    before = lambda *more: pack([note(alice())], alice(), stamps=[lattice, *more])  # noqa: E731
+    put("fallback-history-kept", "A record from before the failure of ML-DSA: its ML-DSA-65 receipt was renewed in time with SLH-DSA.",
+        X("valid", notices=OPAQUE + " N_KEY_RETIRED N_SUITE_DEPRECATED", logs={"alice": "1/1"}), lambda: box(
+            before({"gen_time": SECOND, **hashed}), alice(), fallen(), mix=("deprecated", PAST),
+            trust=[*closed, (tsa.SLH, "", None)]))
+    put("fallback-history-lost", "The same without the renewal: the ML-DSA-65 receipt gives no evidence any more.",
+        X("unverifiable", "E_SUITE_CUTOFF", "E_SUITE_CUTOFF", "N_KEY_RETIRED N_SUITE_DEPRECATED", logs={"alice": "1/1"}),
+        lambda: box(before(), alice(), fallen(), mix=("deprecated", PAST), trust=[*closed, (tsa.SLH, "", None)]))
     put("time-claim", "recorded_at is not before the evidence bound.", X("valid", notices=OPAQUE + " N_TIME_CLAIM"),
         lambda: box(pack([note(alice(), recorded_at=LATE)], alice(), stamps=[{}])))
 

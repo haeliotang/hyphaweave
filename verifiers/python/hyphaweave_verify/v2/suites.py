@@ -32,6 +32,7 @@ _COMPOSITE_LABEL = b"COMPSIG-MLDSA65-Ed25519-SHA512"
 _SLH_CONTEXT = b"weave-record/2"
 MLDSA65_PUBLIC_KEY = 1952
 MLDSA65_SIGNATURE = 3309
+SLH_DSA_PUBLIC_KEY = 48
 
 
 @dataclass(frozen=True)
@@ -79,11 +80,17 @@ def _verify_composite(public_key: bytes, message: bytes, signature: bytes) -> st
     return None
 
 
-def _verify_slh_dsa(public_key: bytes, message: bytes, signature: bytes) -> str | None:
+def _slh_dsa_verifies(public_key: bytes, message: bytes, signature: bytes, context: bytes) -> bool:
     try:
         key = SLHDSA.construct(param_set=SLHDSA.SLH_DSA_SHA2_192s, pk=public_key)
-        slhdsa.new(key, context=_SLH_CONTEXT).verify(message, signature)
-    except Exception:  # noqa: BLE001 - §3.5
+        slhdsa.new(key, context=context).verify(message, signature)
+    except Exception:  # noqa: BLE001 - any refusal: the signature does not verify
+        return False
+    return True
+
+
+def _verify_slh_dsa(public_key: bytes, message: bytes, signature: bytes) -> str | None:
+    if not _slh_dsa_verifies(public_key, message, signature, context=_SLH_CONTEXT):
         return "E_SIG_SLHDSA"
     return None
 
@@ -93,7 +100,7 @@ SUITES: dict[str, Suite] = {
     suite.name: suite
     for suite in (
         Suite(COMPOSITE, 1984, 3373, "hybrid", 1, _verify_composite),
-        Suite(SLH_DSA, 48, 16224, "hash-based", 10, _verify_slh_dsa),
+        Suite(SLH_DSA, SLH_DSA_PUBLIC_KEY, 16224, "hash-based", 10, _verify_slh_dsa),
     )
 }
 
@@ -156,6 +163,7 @@ def signature_message(
 RSA_KEY = "1.2.840.113549.1.1.1"
 EC_KEY = "1.2.840.10045.2.1"
 MLDSA65_KEY = "2.16.840.1.101.3.4.3.18"
+SLH_DSA_KEY = "2.16.840.1.101.3.4.3.22"
 CURVES = {"1.2.840.10045.3.1.7": "p256", "1.3.132.0.34": "p384"}
 _CURVES = {"p256": ec.SECP256R1, "p384": ec.SECP384R1}
 HASH_OIDS = {
@@ -178,6 +186,7 @@ _TSA_ROWS: dict[tuple[str, str, str], str] = {
     ("sha384", "1.2.840.10045.4.3.3", "p256"): "ecdsa-p256-sha384",
     ("sha384", "1.2.840.10045.4.3.3", "p384"): "ecdsa-p384-sha384",
     ("sha512", MLDSA65_KEY, "mldsa65"): "ml-dsa-65",
+    ("sha512", SLH_DSA_KEY, "slhdsa"): "slh-dsa-sha2-192s",
 }
 
 
@@ -186,7 +195,7 @@ def tsa_algorithm(digest: str | None, signature_oid: str, key_type: str) -> str 
 
 
 def tsa_quantum(algorithm: str) -> str:
-    return "lattice" if algorithm == "ml-dsa-65" else "classical"
+    return {"ml-dsa-65": "lattice", "slh-dsa-sha2-192s": "hash-based"}.get(algorithm, "classical")
 
 
 def is_curve_point(curve: str, point: bytes) -> bool:
@@ -208,6 +217,8 @@ def verify_tsa(algorithm: str, digest: str, public_key, message: bytes, signatur
     """
     if algorithm == "ml-dsa-65":
         return _verify_mldsa65(public_key, message, signature, b"")
+    if algorithm == "slh-dsa-sha2-192s":
+        return _slh_dsa_verifies(public_key, message, signature, context=b"")  # RFC 9814
     hash_algorithm = _HASHES[digest]()
     try:
         if algorithm.startswith("rsa-"):

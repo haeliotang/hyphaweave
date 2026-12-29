@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The key of the certificate has NULL parameters.",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-key-parameters",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

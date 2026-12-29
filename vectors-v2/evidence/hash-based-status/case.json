@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "An SLH-DSA receipt after its cutoff, renewed by an SLH-DSA one.",
+  "exit_code": 0,
+  "id": "evidence/hash-based-status",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

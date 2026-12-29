@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The signature algorithm is HashSLH-DSA.",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-hash-variant",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

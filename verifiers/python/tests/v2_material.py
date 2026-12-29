@@ -564,6 +564,7 @@ class Tsa:
     #: algorithm -> (digest, signature algorithm identifier)
     ROWS = {
         "ml-dsa-65": ("sha512", seq(oid("2.16.840.1.101.3.4.3.18"))),
+        "slh-dsa-sha2-192s": ("sha512", seq(oid("2.16.840.1.101.3.4.3.22"))),
         "rsa-pkcs1-sha256": ("sha256", seq(oid("1.2.840.113549.1.1.11"), NULL)),
         "rsa-pkcs1-sha384": ("sha384", seq(oid("1.2.840.113549.1.1.1"), NULL)),
         "ecdsa-p256-sha256": ("sha256", seq(oid("1.2.840.10045.4.3.2"))),
@@ -579,6 +580,11 @@ class Tsa:
         if algorithm == "ml-dsa-65":
             self._key = MLDSA.generate(
                 param_set=MLDSA.ML_DSA_65, randfunc=_randfunc("tsa/" + name)
+            )
+            own_spki = seq(self.ROWS[algorithm][1], tlv(3, b"\0" + self._key.pk))
+        elif algorithm == "slh-dsa-sha2-192s":
+            self._key = SLHDSA.generate(
+                param_set=SLHDSA.SLH_DSA_SHA2_192s, randfunc=_randfunc("tsa/" + name)
             )
             own_spki = seq(self.ROWS[algorithm][1], tlv(3, b"\0" + self._key.pk))
         else:
@@ -608,6 +614,8 @@ class Tsa:
     def _sign(self, data: bytes, digest_name: str) -> bytes:
         if self.algorithm == "ml-dsa-65":
             return mldsa.new(self._key, deterministic=True).sign(data)
+        if self.algorithm == "slh-dsa-sha2-192s":
+            return slhdsa.new(self._key, deterministic=True).sign(data)
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.asymmetric import ec, padding
 

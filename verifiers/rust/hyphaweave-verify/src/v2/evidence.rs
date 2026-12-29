@@ -10,7 +10,7 @@ use crate::time::Timestamp;
 use crate::v2::codes::{e, Code};
 use crate::v2::digest::{self, prefix, EvidenceHash};
 use crate::v2::policy::Policy;
-use crate::v2::receipt::{self, Checked};
+use crate::v2::receipt::{self, Checked, Quantum};
 use crate::value::{Object, Value};
 
 /// The bytes of one receipt file.
@@ -82,8 +82,8 @@ pub struct Receipt {
     pub state: State,
     /// The facts of a receipt that passed T1–T9.
     pub checked: Option<Checked>,
-    /// Evidence status `lattice` (only meaningful for a good receipt).
-    pub lattice: bool,
+    /// Evidence status (only meaningful for a good receipt).
+    pub status: Quantum,
 }
 
 impl Receipt {
@@ -104,8 +104,8 @@ impl Receipt {
 pub struct Bound {
     /// `B`.
     pub at: Timestamp,
-    /// True for the status `lattice`, false for `classical`.
-    pub lattice: bool,
+    /// The evidence status.
+    pub quantum: Quantum,
 }
 
 /// The outcome of all evidence sets of a container.
@@ -278,7 +278,7 @@ fn check_set(set: &EvidenceSet, files: Option<&[u8]>) -> Vec<Result<Checked, Cod
 pub fn evaluate(sets: Vec<EvidenceSet>, files: Option<&[u8]>, policy: &Policy) -> Evidence {
     let mut evidence = Evidence::default();
     // Good `sha512` receipts of the own set renew every carried receipt.
-    let mut own_renewals: Vec<(Timestamp, bool)> = Vec::new();
+    let mut own_renewals: Vec<(Timestamp, Quantum)> = Vec::new();
     for set in sets {
         if set.unlisted {
             evidence.errors.insert(e::TS_FILE);
@@ -303,12 +303,12 @@ pub fn evaluate(sets: Vec<EvidenceSet>, files: Option<&[u8]>, policy: &Policy) -
                     State::Invalid
                 },
                 checked,
-                lattice: false,
+                status: Quantum::Classical,
             });
         }
         // From the last receipt to the first: `later` holds the bounds of the
         // good receipts that renew the current one.
-        let mut later: Vec<(Timestamp, bool)> = if set.number == 0 {
+        let mut later: Vec<(Timestamp, Quantum)> = if set.number == 0 {
             Vec::new()
         } else {
             own_renewals.clone()
@@ -330,19 +330,25 @@ pub fn evaluate(sets: Vec<EvidenceSet>, files: Option<&[u8]>, policy: &Policy) -
                 EvidenceHash::Sha512 => cutoff,
             };
             let in_time = limit.is_none_or(|limit| policy.evaluation_time < limit);
-            let renewed = |need_lattice: bool| {
-                limit.is_some_and(|limit| {
-                    later
-                        .iter()
-                        .any(|(bound, lattice)| *bound <= limit && (*lattice || !need_lattice))
-                })
+            // The strongest status that a renewal in time gives.
+            let renewal = limit.and_then(|limit| {
+                later
+                    .iter()
+                    .filter(|(bound, _)| *bound <= limit)
+                    .map(|(_, status)| *status)
+                    .max()
+            });
+            let status = if in_time {
+                Some(checked.quantum)
+            } else {
+                renewal.map(|renewal| renewal.min(checked.quantum))
             };
-            if in_time || renewed(false) {
+            if let Some(status) = status {
                 receipt.state = State::Good;
-                receipt.lattice = checked.lattice && (in_time || renewed(true));
-                later.push((bound, receipt.lattice));
+                receipt.status = status;
+                later.push((bound, status));
                 if set.number == 0 && receipt.hash == EvidenceHash::Sha512 {
-                    own_renewals.push((bound, receipt.lattice));
+                    own_renewals.push((bound, status));
                 }
             } else {
                 receipt.state = State::Expired;
@@ -355,7 +361,7 @@ pub fn evaluate(sets: Vec<EvidenceSet>, files: Option<&[u8]>, policy: &Policy) -
                 if best.is_none_or(|best| at < best.at) {
                     best = Some(Bound {
                         at,
-                        lattice: receipt.lattice,
+                        quantum: receipt.status,
                     });
                 }
             }

@@ -28,6 +28,8 @@ MAX_TOTAL_BYTES = 1_073_741_824
 MAX_ZIP_BYTES = 1_140_850_688
 MAX_SETS = 64
 MAX_WORK = 200_000
+#: Units for a listed receipt; its signer algorithm is not known yet (§11.2).
+RECEIPT_WORK = 10
 MAX_JSON_WEIGHT = 10_000_000
 
 MANIFEST = "manifest.json"
@@ -511,7 +513,7 @@ def record_work(files: Iterable[RecordFile]) -> int:
 def _check_work(container: Container, context: list[RecordFile]) -> None:
     units = record_work([*container.records, *context])
     units += sum(suites.suite_of(signer["key"]).work for signer in container.manifest["signers"])
-    units += sum(len(entry.attestation["timestamps"]) for entry in container.sets)
+    units += RECEIPT_WORK * sum(len(entry.attestation["timestamps"]) for entry in container.sets)
     if units > MAX_WORK:
         raise V2Error("E_WORK_LIMIT")
 

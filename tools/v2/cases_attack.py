@@ -15,6 +15,7 @@ import zlib
 from dataclasses import dataclass, replace
 from typing import Any, Callable
 
+import tsa
 from build import (
     NOW, Event, consent, cut, entries, erasure, evidence_of, finish, grant, inception, key, load,
     make, note, pack, placeholder, raw, recovery, ref, resign, revoke, rotation, seal, withdraw, zip_bytes,
@@ -507,7 +508,9 @@ def evidence_cases() -> None:
     defect("key-unused-bits", "The key of the certificate is a BIT STRING with an unused bit.", method, key="p384",
            variant="unused-bits")
     defect("ml-dsa-digest-parameters", "id-ml-dsa-65 with NULL parameters of the digest algorithm.", schema,
-           key="ml-dsa-65", digest="sha512", fault="mldsa-digest-parameters")
+           key="ml-dsa-65", digest="sha512", fault="pq-digest-parameters")
+    defect("slh-dsa-digest-parameters", "id-slh-dsa-sha2-192s with NULL parameters of the digest algorithm.", schema,
+           key=tsa.SLH, digest="sha512", fault="pq-digest-parameters")
     defect("imprint-oid", "The right 48 octets under the name of SHA-512.", imprint, fault="imprint-oid")
     defect("content-type", "The contentType attribute names another type.", cms, fault="content-type")
     for name in ("content-type", "message-digest", "ess"):

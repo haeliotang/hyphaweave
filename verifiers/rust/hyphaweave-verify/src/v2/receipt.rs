@@ -5,8 +5,8 @@
 //!
 //! The strict DER walk, the certificate walk and the RSA and ECDSA
 //! verification are those of version 1 ([`crate::timestamp`]). Version 2 adds
-//! the algorithm table, the ML-DSA-65 signer (RFC 9882) and the rule that all
-//! hashes of a token follow the signer's `digestAlgorithm`.
+//! the algorithm table, the ML-DSA-65 (RFC 9882) and SLH-DSA-SHA2-192s (RFC 9814)
+//! signers and the rule that all hashes of a token follow the signer's `digestAlgorithm`.
 
 use crate::der::{self, universal};
 use crate::time::Timestamp;
@@ -17,6 +17,30 @@ use crate::v2::limits;
 use crate::v2::suites;
 
 const ID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
+const ID_SLH_DSA_SHA2_192S: &str = "2.16.840.1.101.3.4.3.22";
+
+/// Quantum status of a receipt, from the weakest to the strongest assumption (§9.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Quantum {
+    /// RSA and ECDSA.
+    Classical,
+    /// ML-DSA-65.
+    Lattice,
+    /// SLH-DSA-SHA2-192s.
+    HashBased,
+}
+
+impl Quantum {
+    /// The name in reports (§12.6).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Classical => "classical",
+            Self::Lattice => "lattice",
+            Self::HashBased => "hash-based",
+        }
+    }
+}
 
 /// Signer key of a row of the table of §9.4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +49,17 @@ enum Signer {
     EcdsaP256,
     EcdsaP384,
     MlDsa65,
+    SlhDsaSha2192s,
+}
+
+impl Signer {
+    fn quantum(self) -> Quantum {
+        match self {
+            Self::Rsa | Self::EcdsaP256 | Self::EcdsaP384 => Quantum::Classical,
+            Self::MlDsa65 => Quantum::Lattice,
+            Self::SlhDsaSha2192s => Quantum::HashBased,
+        }
+    }
 }
 
 /// A row of the table of §9.4.
@@ -45,6 +80,7 @@ impl Row {
             (Signer::EcdsaP256, HashAlgorithm::Sha384) => "ecdsa-p256-sha384",
             (Signer::EcdsaP384, HashAlgorithm::Sha384) => "ecdsa-p384-sha384",
             (Signer::MlDsa65, HashAlgorithm::Sha512) => "ml-dsa-65",
+            (Signer::SlhDsaSha2192s, HashAlgorithm::Sha512) => "slh-dsa-sha2-192s",
             _ => return None,
         })
     }
@@ -55,8 +91,8 @@ impl Row {
 pub struct Checked {
     /// Row of the algorithm table.
     pub algorithm: &'static str,
-    /// True for the ML-DSA-65 row (status `lattice`), false for `classical`.
-    pub lattice: bool,
+    /// The quantum status of the row.
+    pub quantum: Quantum,
     /// `genTime` truncated to milliseconds.
     pub gen_time: Timestamp,
     /// Exclusive upper bound `U` of §9.5; `None` when the accuracy is not usable
@@ -91,8 +127,10 @@ fn check_imprint(bytes: &[u8], expected: &str, imprint: Option<&[u8]>) -> Result
     if info.version != [0x01] {
         return Err(e::TS_SCHEMA);
     }
-    let is_ml_dsa = v1::is_oid(token.signer.signature_algorithm, ID_ML_DSA_65);
-    if is_ml_dsa && (token.signer.digest_parameters || token.signer.signature_parameters) {
+    let bare = [ID_ML_DSA_65, ID_SLH_DSA_SHA2_192S]
+        .iter()
+        .any(|name| v1::is_oid(token.signer.signature_algorithm, name));
+    if bare && (token.signer.digest_parameters || token.signer.signature_parameters) {
         return Err(e::TS_SCHEMA);
     }
     // T2.
@@ -126,6 +164,7 @@ fn check_imprint(bytes: &[u8], expected: &str, imprint: Option<&[u8]>) -> Result
             v1::verify_ecdsa(certificate.spki, row.hash, &signed, signature)
         }
         Signer::MlDsa65 => suites::verify_mldsa65(public_key, &signed, b"", signature),
+        Signer::SlhDsaSha2192s => suites::verify_slhdsa(public_key, &signed, b"", signature),
     };
     if !verified {
         return Err(e::TS_CMS);
@@ -147,7 +186,7 @@ fn check_imprint(bytes: &[u8], expected: &str, imprint: Option<&[u8]>) -> Result
     let accuracy = v1::accuracy_micros(info.accuracy).map_err(|()| e::TS_SCHEMA)?;
     Ok(Checked {
         algorithm,
-        lattice: row.signer == Signer::MlDsa65,
+        quantum: row.signer.quantum(),
         gen_time,
         upper_bound: accuracy.and_then(|accuracy| upper_bound(gen_time, accuracy)),
         fingerprint: digest::plain_digest(certificate.raw),
@@ -187,6 +226,7 @@ fn row<'a>(digest: &[u8], signature: &[u8], spki: &'a [u8]) -> Option<(Row, &'a 
         (Signer::EcdsaP256 | Signer::EcdsaP384, HashAlgorithm::Sha256) => &[v1::ECDSA_WITH_SHA256],
         (Signer::EcdsaP256 | Signer::EcdsaP384, HashAlgorithm::Sha384) => &[v1::ECDSA_WITH_SHA384],
         (Signer::MlDsa65, HashAlgorithm::Sha512) => &[ID_ML_DSA_65],
+        (Signer::SlhDsaSha2192s, HashAlgorithm::Sha512) => &[ID_SLH_DSA_SHA2_192S],
         _ => return None,
     };
     is(signature, algorithms).then_some((Row { signer, hash }, public_key))
@@ -225,6 +265,9 @@ fn signer_key(spki: &[u8]) -> Option<(Signer, &[u8])> {
     } else if v1::is_oid(algorithm.oid, ID_ML_DSA_65) {
         (algorithm.parameters.is_none() && key.len() == suites::MLDSA65_PUBLIC_KEY)
             .then_some(Signer::MlDsa65)?
+    } else if v1::is_oid(algorithm.oid, ID_SLH_DSA_SHA2_192S) {
+        (algorithm.parameters.is_none() && key.len() == suites::SLH_DSA_PUBLIC_KEY)
+            .then_some(Signer::SlhDsaSha2192s)?
     } else {
         return None;
     };

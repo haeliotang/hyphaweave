@@ -18,7 +18,8 @@ MAX_RECEIPT_BYTES = 1_048_576
 MAX_ACCURACY_US = 86_400 * 1_000_000
 
 GOOD, EXPIRED, UNUSABLE, INVALID = "good", "expired", "unusable", "invalid"
-CLASSICAL, LATTICE = "classical", "lattice"
+#: From the weakest to the strongest assumption (§9.5).
+QUANTUM_ORDER = ("classical", "lattice", "hash-based")
 
 
 @dataclass
@@ -209,10 +210,10 @@ def _judge(results: list[ReceiptResult], policy: Policy, own: list[ReceiptResult
         if not in_time and not renewing:
             continue
         result.state = GOOD
-        lattice = result.quantum == LATTICE and (
-            in_time or any(r.status == LATTICE for r in renewing)
-        )
-        result.status = LATTICE if lattice else CLASSICAL
+        result.status = result.quantum
+        if not in_time:
+            strongest = max((r.status for r in renewing), key=QUANTUM_ORDER.index)
+            result.status = min(result.quantum, strongest, key=QUANTUM_ORDER.index)
         renewals.append(result)
 
 

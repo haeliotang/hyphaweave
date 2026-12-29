@@ -55,5 +55,7 @@ pub const MAX_ANCHORS: usize = 10_000;
 pub const MAX_TSA: usize = 256;
 /// Verification work of one run, in units of §11.2.
 pub const MAX_WORK: u64 = 200_000;
+/// Units of work for a listed receipt.
+pub const RECEIPT_WORK: u64 = 10;
 /// Greatest usable accuracy of a receipt, in microseconds (§9.5).
 pub const MAX_ACCURACY_MICROS: i64 = 86_400_000_000;

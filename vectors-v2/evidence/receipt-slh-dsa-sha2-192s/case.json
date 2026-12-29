@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "An SLH-DSA-SHA2-192s receipt (RFC 9814, empty context).",
+  "exit_code": 0,
+  "id": "evidence/receipt-slh-dsa-sha2-192s",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

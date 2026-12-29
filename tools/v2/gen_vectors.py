@@ -48,7 +48,8 @@ ATTACKS = {
     "identity/recovery-to-slh-dsa-planned",
     "algorithm-confusion": "signature/suite-* signature/unknown-suite-beside-good signature/ml-dsa-empty-context "
     "signature/components-over-m signature/rfc-context identity/recovery-empty-context identity/body-unknown-suite "
-    "signature/ed25519-* identity/ed25519-key-* evidence/mixed-hashes evidence/ml-dsa-context",
+    "signature/ed25519-* identity/ed25519-key-* evidence/mixed-hashes evidence/ml-dsa-context "
+    "evidence/ml-dsa-named-slh-dsa evidence/slh-dsa-*",
     "cross-protocol-replay": "signature/replay-* signature/mixed-components container/manifest-replays-record-signature "
     "signature/manifest-key-signs-record container/record-key-signs-manifest",
     "fork": "identity/fork* identity/two-recoveries*",

@@ -20,8 +20,11 @@ This ends the promise of version 1.0 that a verifier never abandons an old versi
 
 ### Added
 
-- Version 2.0 of the format: `spec/weave-record-2.md`, `spec/error-codes-2.md`, `schemas/v2/` and 637 test cases. It has signatures of ML-DSA-65 with
+- Version 2.0 of the format: `spec/weave-record-2.md`, `spec/error-codes-2.md`, `schemas/v2/` and 662 test cases. It has signatures of ML-DSA-65 with
   Ed25519, identities with rotation and hash-based recovery, SHA-384, a local trust policy, and timestamps that cover signatures.
+- Timestamp authorities may sign with SLH-DSA-SHA2-192s (RFC 9814, RFC 9909), with the new quantum status `hash-based` for evidence, so that new
+  evidence need not rest on RSA or ECDSA if ML-DSA fails (specification, Appendix B, item 14). No public authority offers this as far as we know.
+  Every listed receipt counts 10 units of verification work.
 - `archive/v1/inherited.json`: what the version 1 cases say about the rules that version 2 takes over (516 entries), run by the tests of both
   verifiers.
 - A byte-flip gate over all valid version 2 cases, and 105 more single-check removals for the code that both versions shared.

@@ -1053,7 +1053,7 @@ to the checks of v1 §12.2:
 
 | step | check | code |
 |---|---|---|
-| T1 | v1 check 1 with sub-steps 1a–1e, and check 2. Signer algorithm `parameters`: the v1 1c table, plus: with `id-ml-dsa-65`, `parameters` of `signatureAlgorithm` and `digestAlgorithm` are absent | `E_TS_SCHEMA` |
+| T1 | v1 check 1 with sub-steps 1a–1e, and check 2. Signer algorithm `parameters`: the v1 1c table, plus: with `id-ml-dsa-65` or `id-slh-dsa-sha2-192s`, `parameters` of `signatureAlgorithm` and `digestAlgorithm` are absent | `E_TS_SCHEMA` |
 | T2 | `messageImprint.hashAlgorithm` is the listed `hash`, with `parameters` absent or `NULL` | `E_TS_IMPRINT` |
 | T3 | `messageImprint.hashedMessage` is the imprint of §9.2 | `E_TS_IMPRINT` |
 | T4 | v1 check 7: the certificate named by `sid` is in the token | `E_TS_CMS` |
@@ -1071,6 +1071,7 @@ to the checks of v1 §12.2:
 | `ecdsa-p256-sha256`, `ecdsa-p384-sha256` | SHA-256 | `ecdsa-with-SHA256` | P-256, P-384 | `classical` |
 | `ecdsa-p256-sha384`, `ecdsa-p384-sha384` | SHA-384 | `ecdsa-with-SHA384` | P-256, P-384 | `classical` |
 | `ml-dsa-65` | SHA-512 | `id-ml-dsa-65`, 2.16.840.1.101.3.4.3.18 | ML-DSA-65 | `lattice` |
+| `slh-dsa-sha2-192s` | SHA-512 | `id-slh-dsa-sha2-192s`, 2.16.840.1.101.3.4.3.22 | SLH-DSA-SHA2-192s | `hash-based` |
 
 **Points that v1 leaves open.**
 
@@ -1087,12 +1088,15 @@ to the checks of v1 §12.2:
 A receipt whose digest algorithm and signature algorithm use different hashes is refused. Signer keys in `subjectPublicKeyInfo`: RSA has the identifier
 `rsaEncryption` with `parameters` `NULL`, a modulus of 2048–8192 bits and an odd exponent 65537 ≤ e <
 2^32; ECDSA has `id-ecPublicKey` with the named curve and an uncompressed point on it; ML-DSA-65 has the
-identifier of the signature algorithm, no parameters and 1952 octets.
+identifier of the signature algorithm, no parameters and 1952 octets; SLH-DSA-SHA2-192s has the identifier
+of the signature algorithm, no parameters and 48 octets (RFC 9909).
 
 In every row the `subjectPublicKey` BIT STRING has 0 unused bits. RSA is PKCS #1 v1.5 (RFC 8017).
 `ml-dsa-65` follows RFC 9882 with signed attributes: pure ML-DSA-65 with the **empty** context over the
-complete DER `SET OF` signed attributes; the signature has 3309 octets. RSA-PSS, other curves, other
-ML-DSA parameter sets, composite and SLH-DSA signers are refused.
+complete DER `SET OF` signed attributes; the signature has 3309 octets.
+`slh-dsa-sha2-192s` follows RFC 9814 with signed attributes: pure SLH-DSA-SHA2-192s with the **empty**
+context, not that of §3.4, over the same octets; the signature has 16224 octets. RSA-PSS, other curves, other
+ML-DSA and SLH-DSA parameter sets, HashSLH-DSA and composite signers are refused.
 
 A failure at T1–T9 is a container error (invalid) and the receipt's state is `invalid`.
 
@@ -1110,10 +1114,12 @@ Judged from the last receipt of the set to the first, it is **good** when `L` is
 `j` **renews** it when `j` is a later receipt of the same set or, for a carried set, a `sha512` receipt
 of the container's own set (which covers all files below `evidence/`). The own set is judged first.
 
-The **evidence status** of a good receipt names the weakest assumption that it rests on. It is `lattice`
-when the receipt's own quantum status is `lattice` and `L` is null, or `evaluation_time < L`, or a good
-receipt `j` with the evidence status `lattice` renews it with `U_j <= L`. Otherwise it is `classical`: a
-forged classical renewal would be enough to revive a failed `lattice` receipt.
+The **evidence status** of a good receipt names the weakest assumption that it rests on. For
+this purpose the order from the weakest to the strongest is `classical`, `lattice`, `hash-based`. When `L` is
+null or `evaluation_time < L`, the evidence status is the receipt's own quantum status. Otherwise it is the
+weaker of the receipt's own status and the strongest evidence status of the good receipts `j` that renew it
+with `U_j <= L`: a forged classical renewal would be enough to revive a failed `lattice` receipt, and a
+`lattice` renewal to revive a `hash-based` one.
 
 - If any receipt that is not unusable has `gen_time > evaluation_time`, the container is unverifiable
   (`E_TIME_STALE`).
@@ -1213,7 +1219,7 @@ its text: without this limit a zip file of some 100 kB can need many gigabytes.
 
 **Verification work** is counted before any signature is checked: 1 unit for every signer entry of the
 composite suite and 10 for every `slhdsa-sha2-192s` entry, over the manifest `signers` and all record
-files of the target and of `--context` that pass R1–R4, identical files counted once, plus 1 unit for
+files of the target and of `--context` that pass R1–R4, identical files counted once, plus 10 units for
 every listed receipt of the own set and of every carried set that is not left out (§9.3). A record
 target above the limit is invalid at R5. The limit allows four signers on each of 50,000 records. It bounds
 the work and does not make it small: an interpreter-based verifier can need more than half an hour at the
@@ -1398,12 +1404,13 @@ the key or `null`; otherwise, and for identity events, both are `null`.
 | value | meaning |
 |---|---|
 | `hybrid` | forgery needs a break of both ML-DSA-65 and Ed25519 |
-| `hash-based` | forgery needs a break of SLH-DSA with SHA-2 |
+| `hash-based` | forgery needs a break of SLH-DSA with SHA-2 (for `evidence` including every renewal it depends on) |
 | `lattice` | forgery needs a break of ML-DSA-65 (timestamps only; for `evidence` including every renewal it depends on) |
 | `classical` | a large quantum computer can forge it (timestamps only) |
 | `none` | nothing authenticates the object |
 
-The status names the assumption; it is not a verdict and not a strength rating.
+The status names the assumption; it is not a verdict and not a strength rating. The order in §9.5 only decides
+which assumption is named when evidence rests on several.
 
 ## 13. Security considerations
 
@@ -1460,7 +1467,9 @@ verifier and its libraries, SHA-2, and, for time only, the anchored TSAs until t
 - **No truth, identity proofing or legal effect.** An anchor says which log is meant, not who a person is.
 - **No completeness.** A verifier cannot know what was left out.
 - **Timestamps are mostly classical.** Whoever breaks a TSA's RSA or ECDSA key can make backdated
-  receipts. Set a `cutoff` in time and renew before it; use more than one TSA.
+  receipts. Set a `cutoff` in time and renew before it; use more than one TSA. The format accepts receipts
+  signed with ML-DSA-65 and with SLH-DSA-SHA2-192s, but this project knows no public authority that issues
+  the second kind (Appendix B, item 14).
 - **SHA-384 is a common assumption** of digests, key ids and logs. Hash renewal protects complete
   containers that were renewed in time, not later signatures.
 - **If SLH-DSA fails**, an identity that never recovered keeps working through rotation but has no
@@ -1508,8 +1517,8 @@ Computed from the constructions above with non-secret dummy inputs.
 
 ## Appendix B. Decisions and open points
 
-The project owner adopted this version on 2026-12-29 with points 1 to 13 as they are written here. Point 14 is
-open, and so are the tests that points 4, 5 and 7 say were not made.
+The project owner adopted this version on 2026-12-29 with points 1 to 13 as they are written here, and on
+the same day the change that point 14 describes. The tests that points 4, 5, 7 and 14 say were not made are open.
 
 1. SLH-DSA as the ordinary suite of a fallback epoch (§5.5) extends the use named in ADR 0001 D3.
 2. Signatures of retired keys count unless the owner declares a cutoff (§5.8). A deactivation must
@@ -1547,12 +1556,15 @@ open, and so are the tests that points 4, 5 and 7 say were not made.
     before it, and nothing asked for the destruction of the recovery key. Now there is a final deactivation,
     signed with the recovery key (§5.5). With a copy of that key a conflict can still be made; only a pin or the
     destruction of the key prevents it.
-14. When the composite suite has failed because ML-DSA is broken, `ml-dsa-65` receipts fail with it, and the
-    other permitted TSA algorithms (RSA, ECDSA) are those that a quantum computer breaks. No permitted TSA
-    algorithm rests on hash functions alone, so in that situation new evidence, which a fallback epoch and
-    renewals need (§5.5, §9.4), rests on an algorithm that may be weak too. No public authority offers
-    hash-based receipts as far as this project knows. Found by the second review round of 2026-12-28; no
-    proposal yet.
+14. When the composite suite has failed because ML-DSA is broken, `ml-dsa-65` receipts fail with it, and RSA
+    and ECDSA are the algorithms that a quantum computer breaks. New evidence, which a fallback epoch and
+    renewals need (§5.5, §9.4), then had no signer algorithm that rests on hash functions alone. Now
+    `slh-dsa-sha2-192s` is permitted for TSA signers (§9.4) and has the status `hash-based`. **This gives the
+    format the possibility, not the service**: no public authority offers such receipts as far as this
+    project knows, and an owner's own authority is no independent witness. Until there is one, new evidence
+    after such a failure rests on RSA or ECDSA. The receipts were tested only with test authorities of this
+    project. Every listed receipt now counts 10 units of work (§11.2), because its signer algorithm is not
+    known before it is read.
 
-Points 10 to 13 were found by a review by AI on 2026-12-28 and are implemented in both verifiers with test
+Points 10 to 14 were found by reviews by AI on 2026-12-28 and are implemented in both verifiers with test
 cases.

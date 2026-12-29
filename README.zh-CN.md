@@ -40,7 +40,7 @@ Hyphaweave 定义 `weave-record/2`：一种在相互独立的项目之间交换�
 | [`spec/weave-record-2.md`](spec/weave-record-2.md) | 规范正文 |
 | [`spec/error-codes-2.md`](spec/error-codes-2.md) | 报告里的错误码、通知与局限 |
 | [`schemas/`](schemas/) | JSON Schema |
-| [`vectors-v2/`](vectors-v2/) | 637 条测试用例（使用公开的测试密钥）与第三方已知答案测试 |
+| [`vectors-v2/`](vectors-v2/) | 662 条测试用例（使用公开的测试密钥）与第三方已知答案测试 |
 | [`verifiers/python/`](verifiers/python/)、[`verifiers/rust/`](verifiers/rust/) | 两个核验器 |
 | [`tools/`](tools/) | 测试用例生成器、各项检查与闸门 |
 | [`security/`](security/) | 架构、策略、清单、审计、威胁模型、残余风险、验证报告、安全公告（英文） |

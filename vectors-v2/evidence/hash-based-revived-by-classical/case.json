@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "An SLH-DSA receipt, renewed by an ECDSA one: classical.",
+  "exit_code": 0,
+  "id": "evidence/hash-based-revived-by-classical",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

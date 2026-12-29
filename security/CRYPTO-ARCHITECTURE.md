@@ -27,7 +27,7 @@ keys. Real keys, key files and signing belong to the separate writer library, wh
 | Trust in algorithms | built in | local policy file: `approved`, `deprecated` with cutoff, `prohibited` |
 | Trust in identities | keyset given by the operator | anchors in the policy file, optional pin of the log head |
 | Timestamp covers | manifest digest only | manifest, record files with their signatures, manifest signatures |
-| Timestamp signer | RSA, ECDSA | RSA, ECDSA, ML-DSA-65 (RFC 9882) |
+| Timestamp signer | RSA, ECDSA | RSA, ECDSA, ML-DSA-65 (RFC 9882), SLH-DSA-SHA2-192s (RFC 9814) |
 | Selected by | | the only format; every other `format` value is refused |
 
 ## Where the code is

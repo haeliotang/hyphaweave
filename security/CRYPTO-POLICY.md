@@ -18,7 +18,7 @@ There is no built-in operator policy and a container cannot supply one.
 |---|---|---|---|
 | id-MLDSA65-Ed25519-SHA512 | approved | ordinary signatures | RFC 10073 |
 | ML-DSA-65 | approved | part of the composite; timestamp authorities | FIPS 204, RFC 9882 |
-| SLH-DSA-SHA2-192s | approved | recovery and fallback epoch | FIPS 205 |
+| SLH-DSA-SHA2-192s | approved | recovery and fallback epoch; timestamp authorities | FIPS 205, RFC 9814, RFC 9909 |
 | SHA-384, SHA-512 | approved | digests, composite pre-hash, timestamps | FIPS 180-4 |
 | Ed25519 | approved | only as part of the composite, never alone | RFC 8032 |
 | SHA-256 | legacy | inside SLH-DSA; signatures of timestamp authorities; file manifests; the digest of a sealed version 1 manifest | FIPS 180-4 |

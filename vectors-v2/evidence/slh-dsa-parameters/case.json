@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "id-slh-dsa-sha2-192s with NULL parameters.",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-parameters",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1499,8 +1499,13 @@ class Model:
             in_time = [j for j in renewers if limit is not None and j.upper <= limit]
             r.state = "good" if alive or in_time else "expired"
             if r.state == "good":
-                strong = r.quantum == "lattice" and (alive or any(j.status == "lattice" for j in in_time))
-                r.status = "lattice" if strong else "classical"
+                # The best status whose every step, own signature or one renewal, holds.
+                for status in ("hash-based", "lattice", "classical"):
+                    enough = {"hash-based": 1, "lattice": 2, "classical": 3}
+                    fits = [j for j in in_time if enough[j.status] <= enough[status]]
+                    if enough[r.quantum] <= enough[status] and (alive or fits):
+                        r.status = status
+                        break
 
     def evidence(self, errors: set[str]) -> None:
         own_tsr = {
@@ -1537,8 +1542,8 @@ class Model:
             entries += raw.value.get("signers", [])
         total = sum(WORK[suite(e["key"])] for e in entries)
         if self.attestation:
-            total += len(self.attestation["timestamps"])
-            total += sum(len(att["timestamps"]) for _, _, att in self.carried(set()).values())
+            total += 10 * len(self.attestation["timestamps"])
+            total += sum(10 * len(att["timestamps"]) for _, _, att in self.carried(set()).values())
         return total
 
     def cut(self) -> bool:

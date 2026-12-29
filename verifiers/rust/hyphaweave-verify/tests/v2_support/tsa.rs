@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! A small time-stamping authority: RFC 3161 tokens over ECDSA P-256 or P-384
-//! and ML-DSA-65 (RFC 9882). Its certificates are self-made; version 2 trusts
+//! A small time-stamping authority: RFC 3161 tokens over ECDSA P-256 or P-384,
+//! ML-DSA-65 (RFC 9882) and SLH-DSA-SHA2-192s (RFC 9814). Its certificates are self-made; version 2 trusts
 //! a fingerprint and never checks an issuer.
 
 use hyphaweave_verify::der;
@@ -15,12 +15,14 @@ const SHA256: &str = "2.16.840.1.101.3.4.2.1";
 const SHA384: &str = "2.16.840.1.101.3.4.2.2";
 const SHA512: &str = "2.16.840.1.101.3.4.2.3";
 const ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
+const SLH_DSA_SHA2_192S: &str = "2.16.840.1.101.3.4.3.22";
 const EC_PUBLIC_KEY: &str = "1.2.840.10045.2.1";
 
 enum Secret {
     P256(p256::ecdsa::SigningKey),
     P384(p384::ecdsa::SigningKey),
     MlDsa(Box<ml_dsa::SigningKey<MlDsa65>>),
+    SlhDsa(Box<slh_dsa::SigningKey<slh_dsa::Sha2_192s>>),
 }
 
 pub struct Tsa {
@@ -42,7 +44,7 @@ pub struct Token {
     pub digest: &'static str,
     /// Object identifier of the signer's `signatureAlgorithm`.
     pub signature: &'static str,
-    /// Context of an ML-DSA signature; RFC 9882 has the empty one.
+    /// Context of an ML-DSA or SLH-DSA signature; RFC 9882 and RFC 9814 have the empty one.
     pub context: &'static [u8],
     /// Encodes `NULL` parameters in the signer's `digestAlgorithm`.
     pub null_parameters: bool,
@@ -116,6 +118,25 @@ impl Tsa {
         )
     }
 
+    pub fn slh_dsa(number: u32) -> Self {
+        let part = |name: &str| {
+            let seed = seed(&format!("v2 test tsa slh-dsa {name}"), number);
+            <[u8; 24]>::try_from(&seed[..24]).expect("24 octets")
+        };
+        let key = slh_dsa::SigningKey::<slh_dsa::Sha2_192s>::slh_keygen_internal(
+            &part("sk"),
+            &part("prf"),
+            &part("pk"),
+        );
+        let public = key.as_ref().to_bytes().to_vec();
+        Self::with(
+            Secret::SlhDsa(Box::new(key)),
+            &algorithm(SLH_DSA_SHA2_192S),
+            &public,
+            "20200101000000Z",
+        )
+    }
+
     /// Makes the certificate; its own signature is never checked.
     fn with(secret: Secret, algorithm_id: &[u8], public: &[u8], not_before: &str) -> Self {
         let common_name = tlv(0x30, &[&oid("2.5.4.3"), &der::encode(0x0C, b"v2 test tsa")]);
@@ -173,6 +194,7 @@ impl Tsa {
             Secret::P256(_) => (SHA256, "1.2.840.10045.4.3.2"),
             Secret::P384(_) => (SHA384, "1.2.840.10045.4.3.3"),
             Secret::MlDsa(_) => (SHA512, ML_DSA_65),
+            Secret::SlhDsa(_) => (SHA512, SLH_DSA_SHA2_192S),
         };
         Token {
             imprint_hash: if hash == "sha384" { SHA384 } else { SHA512 },
@@ -292,6 +314,11 @@ impl Tsa {
                 .expect("sign")
                 .encode()
                 .as_slice()
+                .to_vec(),
+            Secret::SlhDsa(key) => key
+                .try_sign_with_context(attributes, token.context, None)
+                .expect("sign")
+                .to_bytes()
                 .to_vec(),
         }
     }

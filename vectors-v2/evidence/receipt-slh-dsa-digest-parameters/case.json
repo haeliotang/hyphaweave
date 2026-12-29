@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "id-slh-dsa-sha2-192s with NULL parameters of the digest algorithm.",
+  "exit_code": 1,
+  "id": "evidence/receipt-slh-dsa-digest-parameters",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -32,6 +32,7 @@ _CURVES = {der_schema.oid_content(oid): name for oid, name in suites.CURVES.item
 _RSA_KEY = der_schema.oid_content(suites.RSA_KEY)
 _EC_KEY = der_schema.oid_content(suites.EC_KEY)
 _MLDSA65 = der_schema.oid_content(suites.MLDSA65_KEY)
+_SLH_DSA = der_schema.oid_content(suites.SLH_DSA_KEY)
 _SIGNATURE_OIDS = {
     der_schema.oid_content(oid): oid for _digest, oid, _key in suites._TSA_ROWS
 }
@@ -131,6 +132,8 @@ def _signer_key(spki: bytes) -> tuple[str, object]:
             return curve, key
     elif oid == _MLDSA65 and not parameters and len(key) == suites.MLDSA65_PUBLIC_KEY:
         return "mldsa65", key
+    elif oid == _SLH_DSA and not parameters and len(key) == suites.SLH_DSA_PUBLIC_KEY:
+        return "slhdsa", key
     raise V2Error("E_TS_ALGORITHM", "the signer key is not of a permitted type")
 
 
@@ -313,10 +316,10 @@ def _check(data: bytes, hash_name: str, imprint: bytes | None) -> Receipt:
     except WeaveError as error:
         raise V2Error("E_TS_SCHEMA") from error
     signer = _signer_info(data)
-    if signer.signature_oid == _MLDSA65 and (
+    if signer.signature_oid in (_MLDSA65, _SLH_DSA) and (
         signer.signature_parameters or signer.digest_parameters
     ):
-        raise V2Error("E_TS_SCHEMA", "id-ml-dsa-65 with parameters")
+        raise V2Error("E_TS_SCHEMA", "id-ml-dsa-65 or id-slh-dsa-sha2-192s with parameters")
     tst = _Node.parse(content).children()
     # T2, T3.
     imprint_algorithm, imprint_value = tst[2].children()

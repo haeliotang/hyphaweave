@@ -239,7 +239,8 @@
             "quantum": {
               "enum": [
                 "classical",
-                "lattice"
+                "lattice",
+                "hash-based"
               ]
             }
           }
@@ -272,6 +273,7 @@
             "ecdsa-p384-sha256",
             "ecdsa-p384-sha384",
             "ml-dsa-65",
+            "slh-dsa-sha2-192s",
             null
           ]
         },
@@ -293,6 +295,7 @@
           "enum": [
             "classical",
             "lattice",
+            "hash-based",
             null
           ]
         },

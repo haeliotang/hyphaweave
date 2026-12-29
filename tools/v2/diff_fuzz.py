@@ -447,7 +447,7 @@ def seal(item: Input, names: dict[str, str] | None = None, change: Callable[[Any
         item.files["signatures/manifest.sig.json"] = encode(attestation)
 
 
-ANCHORS = [("rsa", ""), ("p256", ""), ("p384", ""), ("ml-dsa-65", ""), ("rsa", "old"), ("p256", "no-eku")]
+ANCHORS = [("rsa", ""), ("p256", ""), ("p384", ""), ("ml-dsa-65", ""), (tsa.SLH, ""), ("rsa", "old"), ("p256", "no-eku")]
 
 
 def restamp(rnd: random.Random, item: Input, count: int, place: str = "signatures",
@@ -463,11 +463,11 @@ def restamp(rnd: random.Random, item: Input, count: int, place: str = "signature
     item.files[path] = canon(base)
     stamps, used = [], []
     for _ in range(count):
-        kind, variant = rnd.choice(ANCHORS[:4] if plain else ANCHORS)
+        kind, variant = rnd.choice(ANCHORS[:5] if plain else ANCHORS)
         used.append((kind, variant))
         spec: dict[str, Any] = {
             "key": kind, "variant": variant,
-            "digest": "sha512" if kind == "ml-dsa-65" else rnd.choice(("sha256", "sha384")),
+            "digest": "sha512" if kind in tsa.PQ else rnd.choice(("sha256", "sha384")),
             "hash": "sha384" if place != "signatures" else rnd.choice(("sha384", "sha384", "sha512")),
             "gen_time": rnd.choice((build.STAMP, "2027-02-01T00:00:00.000Z", "2027-05-31T23:59:59.000Z",
                                     "2027-06-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z",
@@ -864,8 +864,8 @@ def der_change(rnd: random.Random, nodes: list[Any]) -> None:
 def mutate_receipt(rnd: random.Random, item: Input, _pool: list[Input]) -> None:
     if "manifest.json" not in item.files:
         raise Skip
-    kind = rnd.choice(("rsa", "p256", "p384", "ml-dsa-65"))
-    hashed = "sha512" if kind == "ml-dsa-65" else rnd.choice(("sha256", "sha384"))
+    kind = rnd.choice(("rsa", "p256", "p384", "ml-dsa-65", tsa.SLH))
+    hashed = "sha512" if kind in tsa.PQ else rnd.choice(("sha256", "sha384"))
     restamp(rnd, item, 0)
     attestation = parsed(item.files["signatures/manifest.sig.json"])
     stamped = imprint(item.files, attestation["signatures"], [], "sha384")

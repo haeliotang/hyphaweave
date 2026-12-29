@@ -7376,7 +7376,7 @@
     "L_OFFLINE_CONTEXT"
    ],
    "context": null,
-   "description": "2,223 records with nine SLH-DSA signers each: 200,071 units of work. The signature values are zero; a verifier refuses the container before it checks any signature.",
+   "description": "2,222 records with nine SLH-DSA signers each, one manifest signer and two receipts: 200,001 units of work. The signature values are zero; a verifier refuses the container before it checks any signature.",
    "exit_code": 1,
    "heavy": true,
    "id": "container/work-limit",
@@ -7588,6 +7588,24 @@
    "description": "An ML-DSA-65 receipt (RFC 9882, empty context).",
    "exit_code": 0,
    "id": "evidence/receipt-ml-dsa-65",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An SLH-DSA-SHA2-192s receipt (RFC 9814, empty context).",
+   "exit_code": 0,
+   "id": "evidence/receipt-slh-dsa-sha2-192s",
    "input": "container",
    "policy": "policy.json",
    "target": "container",
@@ -7932,6 +7950,317 @@
    "description": "ML-DSA-65 with SHA-256 as digest algorithm.",
    "exit_code": 1,
    "id": "evidence/ml-dsa-sha256",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "SLH-DSA-SHA2-192s with SHA-256 as digest algorithm.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-sha256",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "SLH-DSA-SHA2-192s with SHA-384 as digest algorithm.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-sha384",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "id-slh-dsa-sha2-192s with NULL parameters.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-parameters",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The signature algorithm is HashSLH-DSA.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-hash-variant",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The signature algorithm is id-ml-dsa-65, the key is SLH-DSA.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-named-ml-dsa",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The signature algorithm is id-slh-dsa-sha2-192s, the key is ML-DSA-65.",
+   "exit_code": 1,
+   "id": "evidence/ml-dsa-named-slh-dsa",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The key is named as one of SLH-DSA-SHA2-192f, which has the same length.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-key-192f",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The SLH-DSA key is a BIT STRING with an unused bit.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-key-unused-bits",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The key of the certificate has NULL parameters.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-key-parameters",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The key of the certificate is one octet short.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-key-short",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The key of the certificate has NULL parameters.",
+   "exit_code": 1,
+   "id": "evidence/ml-dsa-key-parameters",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_ALGORITHM",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The key of the certificate is one octet short.",
+   "exit_code": 1,
+   "id": "evidence/ml-dsa-key-short",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The SLH-DSA receipt is signed with the context of record signatures (3.4).",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-context",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The last octet of the SLH-DSA signature is changed.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-signature",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [
+    "algorithm-confusion"
+   ],
+   "category": "evidence",
+   "codes": [
+    "E_TS_CMS",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "The SLH-DSA signature is one octet short.",
+   "exit_code": 1,
+   "id": "evidence/slh-dsa-signature-short",
    "input": "container",
    "policy": "policy.json",
    "target": "container",
@@ -8359,6 +8688,158 @@
    "policy": "policy.json",
    "target": "container",
    "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An SLH-DSA receipt after its cutoff, renewed by an SLH-DSA one.",
+   "exit_code": 0,
+   "id": "evidence/hash-based-status",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An SLH-DSA receipt, renewed by an ML-DSA-65 one: lattice.",
+   "exit_code": 0,
+   "id": "evidence/hash-based-renewed-by-lattice",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An SLH-DSA receipt, renewed by an ECDSA one: classical.",
+   "exit_code": 0,
+   "id": "evidence/hash-based-revived-by-classical",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "An ML-DSA-65 receipt, renewed by an SLH-DSA one: lattice.",
+   "exit_code": 0,
+   "id": "evidence/lattice-renewed-by-hash-based",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_TS_CLASSICAL",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "Three renewals of an SLH-DSA receipt: the strongest one counts.",
+   "exit_code": 0,
+   "id": "evidence/hash-based-strongest-renewal",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "After the failure of ML-DSA: a record of the fallback epoch with an SLH-DSA receipt.",
+   "exit_code": 0,
+   "id": "evidence/fallback-epoch-stamped",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "N_KEY_RETIRED",
+    "N_KIND_OPAQUE",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "A record from before the failure of ML-DSA: its ML-DSA-65 receipt was renewed in time with SLH-DSA.",
+   "exit_code": 0,
+   "id": "evidence/fallback-history-kept",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "valid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_SUITE_CUTOFF",
+    "L_IDENTITY_FRESHNESS",
+    "L_OFFLINE_CONTEXT",
+    "L_RETIRED_KEY",
+    "L_TS_NO_EVIDENCE",
+    "N_KEY_RETIRED",
+    "N_SUITE_DEPRECATED"
+   ],
+   "context": "context",
+   "description": "The same without the renewal: the ML-DSA-65 receipt gives no evidence any more.",
+   "exit_code": 1,
+   "id": "evidence/fallback-history-lost",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "unverifiable"
   },
   {
    "attacks": [
@@ -10877,6 +11358,25 @@
    "description": "id-ml-dsa-65 with NULL parameters of the digest algorithm.",
    "exit_code": 1,
    "id": "evidence/receipt-ml-dsa-digest-parameters",
+   "input": "container",
+   "policy": "policy.json",
+   "target": "container",
+   "verdict": "invalid"
+  },
+  {
+   "attacks": [],
+   "category": "evidence",
+   "codes": [
+    "E_TS_SCHEMA",
+    "L_IDENTITY_FRESHNESS",
+    "L_KIND_OPAQUE",
+    "L_OFFLINE_CONTEXT",
+    "N_KIND_OPAQUE"
+   ],
+   "context": "context",
+   "description": "id-slh-dsa-sha2-192s with NULL parameters of the digest algorithm.",
+   "exit_code": 1,
+   "id": "evidence/receipt-slh-dsa-digest-parameters",
    "input": "container",
    "policy": "policy.json",
    "target": "container",

@@ -381,10 +381,10 @@ def test_previous_v1_manifest(bench, alice):
 def test_work_limit(bench, alice, monkeypatch):
     box = plain(alice)
     box.stamp(m.tsa(), "20260301000000Z")
-    # One manifest signer, three signers of the inception, one of the record, one receipt.
-    monkeypatch.setattr(container_module, "MAX_WORK", 6)
+    # One manifest signer, three signers of the inception, one of the record; ten units for the receipt.
+    monkeypatch.setattr(container_module, "MAX_WORK", 15)
     assert errors(bench, box, alice, [alice.inception]) == []  # an identical file counts once
-    monkeypatch.setattr(container_module, "MAX_WORK", 5)
+    monkeypatch.setattr(container_module, "MAX_WORK", 14)
     report = bench.box(box, m.policy(alice))
     assert report["container"]["errors"] == ["E_WORK_LIMIT"]
 

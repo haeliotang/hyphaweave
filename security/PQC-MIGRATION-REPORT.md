@@ -12,7 +12,7 @@ As of 2026-12-29. `weave-record/2` is the only format of this repository; `weave
 | Record and manifest signatures, version 2 | did not exist | ML-DSA-65 with Ed25519, both required | yes, resting on ML-DSA-65 |
 | Identity recovery, version 2 | did not exist | SLH-DSA-SHA2-192s | yes, resting on SHA-2 |
 | Digests and key identifiers, version 2 | did not exist | SHA-384, complete | yes |
-| Timestamps, version 2 | did not exist | ML-DSA-65, RSA or ECDSA, as the authority offers | only with an ML-DSA-65 authority; none was tested |
+| Timestamps, version 2 | did not exist | ML-DSA-65, SLH-DSA-SHA2-192s, RSA or ECDSA, as the authority offers | only with an ML-DSA-65 or SLH-DSA authority; none was tested |
 | Everything in version 1 | Ed25519, SHA-256, RSA, ECDSA | retired, no longer verified | **no** |
 | Confidentiality | none in this repository | none | not applicable |
 | Writer library, other projects (not in this repository) | version 1 only | unchanged | **no** |
@@ -26,7 +26,7 @@ Reports state this for each signature and each piece of evidence (`quantum`: `hy
 |---|---|---|
 | FIPS 204, FIPS 205 | final, 2024-08-13, no revision | ML-DSA-65, SLH-DSA-SHA2-192s |
 | RFC 10073 | Proposed Standard, 2026-11 | composite signature |
-| RFC 9882, RFC 3161 | RFC | ML-DSA in timestamp tokens |
+| RFC 9882, RFC 9814, RFC 9909, RFC 3161 | RFC | ML-DSA and SLH-DSA in timestamp tokens and their certificates |
 | FIPS 180-4, RFC 8032, RFC 8017, FIPS 186-5 | final | hashes, Ed25519, classical timestamps |
 | NIST IR 8547 | final, 2026-10-27 | dates for the end of classical signatures |
 | NIST CSWP 39upd1 | 2026-06-29 | crypto agility |
@@ -70,7 +70,7 @@ No conversion exists, because a signature cannot be converted. The founder state
    version 2 record (`weave.seal`) and have that timestamped. A seal does not repair a signature that was already forged; check the old
    container with release 1.0.2 and the [advisories](advisories/) in mind before sealing it.
 5. Repeat the round trips between projects (J1, J2). The acceptance of version 1 is not inherited.
-6. Renew timestamps before the cutoff of their authority, and use an ML-DSA-65 authority when one can be tested.
+6. Renew timestamps before the cutoff of their authority, and use an ML-DSA-65 or SLH-DSA authority when one can be tested.
 
 **Going back.** The branch is not merged and nothing is released, so leaving it out changes nothing for others. After a release, going back to
 1.0.2 would bring back the three weaknesses; it is not a way out.

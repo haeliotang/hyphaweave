@@ -47,7 +47,7 @@ def errors(report):
 # -- T1-T9 ------------------------------------------------------------------
 
 ROWS = {
-    "ml-dsa-65": "lattice", "rsa-pkcs1-sha256": "classical", "rsa-pkcs1-sha384": "classical",
+    "ml-dsa-65": "lattice", "slh-dsa-sha2-192s": "hash-based", "rsa-pkcs1-sha256": "classical", "rsa-pkcs1-sha384": "classical",
     "ecdsa-p256-sha256": "classical", "ecdsa-p384-sha384": "classical",
 }
 
@@ -137,14 +137,20 @@ def test_signer_keys_outside_the_table(bench, alice):
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
         )
 
+    hash_based = m.Tsa.ROWS["slh-dsa-sha2-192s"][1]
     short = m.seq(m.Tsa.ROWS["ml-dsa-65"][1], m.tlv(3, b"\0" + bytes(1951)))
     unused = m.seq(m.Tsa.ROWS["ml-dsa-65"][1], m.tlv(3, b"\1" + bytes(1952)))
     for number, value in enumerate((
         spki(rsa.generate_private_key(65537, 1024)), spki(rsa.generate_private_key(3, 2048)),
         spki(ec.generate_private_key(ec.SECP521R1())), spki(ed25519.Ed25519PrivateKey.generate()),
         short, unused,
+        m.seq(hash_based, m.tlv(3, b"\0" + bytes(47))), m.seq(hash_based, m.tlv(3, b"\0" + bytes(49))),
+        m.seq(hash_based, m.tlv(3, b"\1" + bytes(48))),
+        m.seq(m.seq(m.oid("2.16.840.1.101.3.4.3.22"), m.NULL), m.tlv(3, b"\0" + bytes(48))),
     )):
-        tsa = m.Tsa("key%d" % number, spki=value)
+        # The signature algorithm belongs to the key, so that only the key is wrong.
+        algorithm = "slh-dsa-sha2-192s" if m.oid("2.16.840.1.101.3.4.3.22") in value else "ml-dsa-65"
+        tsa = m.Tsa("key%d" % number, algorithm, spki=value)
         report = bench.box(boxed(alice).stamp(tsa, FEB), trust(alice, tsa))
         assert errors(report) == ["E_TS_ALGORITHM"], number
 
@@ -360,6 +366,34 @@ def test_classical_renewal_of_a_lattice_receipt_is_classical(bench, alice):
         report = bench.box(box, trust(alice, lattice, renewer, cutoffs=cutoffs))
         assert states(report) == ["good", "good"]
         assert report["container"]["evidence"] == {"bound": FEB_BOUND, "quantum": quantum}
+
+
+def test_evidence_status_is_the_weakest_step_of_the_strongest_renewal(bench, alice):
+    hashed, lattice = "slh-dsa-sha2-192s", "ml-dsa-65"
+    curve = "ecdsa-p256-sha256"
+    for first, renewals, status in (
+        (hashed, [hashed], "hash-based"), (hashed, [lattice], "lattice"), (hashed, [curve], "classical"),
+        (hashed, [curve, lattice], "lattice"), (hashed, [lattice, hashed, curve], "hash-based"),
+        (lattice, [hashed], "lattice"), (curve, [hashed], "classical"),
+    ):
+        own = m.tsa("status", first)
+        others = [m.tsa("renewer", algorithm) for algorithm in renewals]
+        box = boxed(alice).stamp(own, FEB)
+        for other in others:
+            box.stamp(other, "20260215000000Z")
+        report = bench.box(box, trust(alice, own, *others, cutoffs={own.fingerprint: m.T3}))
+        assert set(states(report)) == {"good"}
+        assert report["container"]["evidence"] == {"bound": FEB_BOUND, "quantum": status}, (first, renewals)
+
+
+def test_slh_dsa_receipt_is_not_a_record_signature(bench, alice):
+    """The context of record signatures (§3.4) is refused in a receipt."""
+    from Crypto.Signature import slhdsa
+
+    tsa = m.Tsa("context", "slh-dsa-sha2-192s")
+    tsa._sign = lambda data, _digest: slhdsa.new(tsa._key, context=b"weave-record/2").sign(data)
+    report = bench.box(boxed(alice).stamp(tsa, FEB), trust(alice, tsa))
+    assert errors(report) == ["E_TS_CMS"]
 
 
 def test_a_changed_earlier_receipt_breaks_the_renewal(bench, alice):

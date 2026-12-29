@@ -635,6 +635,7 @@ fn receipts_of_every_kind_of_signer() {
         (Tsa::p256(1), "ecdsa-p256-sha256", "classical"),
         (Tsa::p384(1), "ecdsa-p384-sha384", "classical"),
         (Tsa::ml_dsa(1), "ml-dsa-65", "lattice"),
+        (Tsa::slh_dsa(1), "slh-dsa-sha2-192s", "hash-based"),
     ] {
         let (ann, note, files) = stamped(&tsa, EARLY);
         let policy = Policy::new(&[&ann]).trust(&tsa, None);
@@ -805,6 +806,52 @@ fn token_outcome(tsa: &Tsa, edit: impl Fn(&mut Token)) -> (Vec<String>, String) 
     )
 }
 
+/// Signing is slow without optimisation, so the cases run side by side.
+#[test]
+fn receipts_with_a_hash_based_signer() {
+    type Change = fn(&mut Token);
+    let cases: [(Change, &str); 7] = [
+        (|_| (), "good"),
+        (|token| token.null_parameters = true, "E_TS_SCHEMA"),
+        (
+            |token| token.digest = "2.16.840.1.101.3.4.2.1",
+            "E_TS_ALGORITHM",
+        ),
+        (
+            |token| token.digest = "2.16.840.1.101.3.4.2.2",
+            "E_TS_ALGORITHM",
+        ),
+        // ML-DSA-65 and HashSLH-DSA.
+        (
+            |token| token.signature = "2.16.840.1.101.3.4.3.18",
+            "E_TS_ALGORITHM",
+        ),
+        (
+            |token| token.signature = "2.16.840.1.101.3.4.3.37",
+            "E_TS_ALGORITHM",
+        ),
+        // The context of record signatures (§3.4); RFC 9814 has the empty one.
+        (|token| token.context = b"weave-record/2", "E_TS_CMS"),
+    ];
+    let hashed = Tsa::slh_dsa(1);
+    std::thread::scope(|scope| {
+        for (change, expected) in cases {
+            let hashed = &hashed;
+            scope.spawn(move || {
+                let (errors, state) = token_outcome(hashed, change);
+                if expected == "good" {
+                    assert_eq!((errors.len(), state.as_str()), (0, "good"));
+                } else {
+                    assert_eq!(
+                        (errors, state.as_str()),
+                        (vec![expected.to_owned()], "invalid")
+                    );
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn receipt_checks_in_order() {
     const SHA256: &str = "2.16.840.1.101.3.4.2.1";
@@ -973,7 +1020,31 @@ fn a_classical_renewal_makes_lattice_evidence_classical() {
     assert_eq!(status(&cut, &files), "classical");
     let second = Tsa::ml_dsa(2);
     add_receipt(&mut files, 0, "sha384", &second, "20260621000000Z");
-    assert_eq!(status(&cut.trust(&second, None), &files), "lattice");
+    assert_eq!(status(&cut.clone().trust(&second, None), &files), "lattice");
+    // A stronger renewal does not make the receipt stronger than it is.
+    let hashed = Tsa::slh_dsa(1);
+    add_receipt(&mut files, 0, "sha384", &hashed, "20260622000000Z");
+    assert_eq!(status(&cut.trust(&hashed, None), &files), "lattice");
+}
+
+#[test]
+fn hash_based_evidence_is_as_strong_as_its_best_renewal() {
+    let first = Tsa::slh_dsa(1);
+    let (ann, note, mut files) = stamped(&first, EARLY);
+    let mut policy = Policy::new(&[&ann]).trust(&first, Some(PAST));
+    for (tsa, at, expected) in [
+        (Tsa::p256(1), "20260620000000Z", "classical"),
+        (Tsa::ml_dsa(1), "20260621000000Z", "lattice"),
+        (Tsa::slh_dsa(2), "20260622000000Z", "hash-based"),
+        (Tsa::p256(2), "20260623000000Z", "hash-based"),
+    ] {
+        add_receipt(&mut files, 0, "sha384", &tsa, at);
+        policy = policy.trust(&tsa, None);
+        let out = policy.container(&files, &[]);
+        assert_eq!(out.verdict(), "valid", "{:?}", out.errors());
+        let evidence = out.of(&note).get_object("evidence").expect("evidence");
+        assert_eq!(evidence.get_str("quantum"), Some(expected));
+    }
 }
 
 #[test]
@@ -1149,7 +1220,7 @@ fn the_work_limit_counts_every_signer_and_receipt() {
         work.add_record(&number.to_string(), &content);
         work.add_record(&number.to_string(), &content);
     }
-    work.add_receipts(usize::try_from(MAX_WORK - files * 3).expect("small"));
+    // Two units are left; a receipt has ten.
     assert_eq!(work.check(), Ok(()));
     work.add_receipts(1);
     assert_eq!(work.check(), Err("E_WORK_LIMIT"));
@@ -1157,7 +1228,7 @@ fn the_work_limit_counts_every_signer_and_receipt() {
     let back = ann.recovery(1, 5, "planned", unused_recovery(5)).build();
     let content = parse(&back.rec.bytes).content.expect("event");
     let mut work = Work::default();
-    work.add_receipts(usize::try_from(MAX_WORK - 13).expect("small"));
+    work.add_receipts(usize::try_from(MAX_WORK / 10 - 2).expect("small"));
     work.add_record("x", &content);
     assert_eq!(work.check(), Ok(()));
     work.add_receipts(1);

@@ -25,6 +25,8 @@ use crate::v2::digest;
 pub const MLDSA65_PUBLIC_KEY: usize = 1952;
 /// Octets of an ML-DSA-65 signature.
 pub const MLDSA65_SIGNATURE: usize = 3309;
+/// Octets of an SLH-DSA-SHA2-192s public key.
+pub const SLH_DSA_PUBLIC_KEY: usize = 48;
 const ED25519_PUBLIC_KEY: usize = 32;
 const ED25519_SIGNATURE: usize = 64;
 
@@ -68,7 +70,7 @@ impl Suite {
     pub fn public_key_len(self) -> usize {
         match self {
             Self::Composite => MLDSA65_PUBLIC_KEY + ED25519_PUBLIC_KEY,
-            Self::SlhDsa => 48,
+            Self::SlhDsa => SLH_DSA_PUBLIC_KEY,
         }
     }
 
@@ -188,8 +190,8 @@ pub fn is_p384_point(encoded: &[u8]) -> bool {
 }
 
 /// `slh_verify` of FIPS 205 (pure, external) with SLH-DSA-SHA2-192s. The format
-/// has one context (§3.4), which [`Suite::verify`] gives; other contexts occur
-/// only in known-answer tests.
+/// has one context for its own signatures (§3.4), which [`Suite::verify`] gives;
+/// time-stamp tokens have the empty one (RFC 9814).
 #[must_use]
 pub fn verify_slhdsa(public_key: &[u8], message: &[u8], context: &[u8], signature: &[u8]) -> bool {
     let (Ok(key), Ok(signature)) = (

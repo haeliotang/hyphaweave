@@ -1901,7 +1901,7 @@
           {
             "location": "verifiers/rust/hyphaweave-verify/src/v2/receipt.rs",
             "symbol": "Sha512",
-            "additionalContext": "role=verifier; library=sha2; references=6"
+            "additionalContext": "role=verifier; library=sha2; references=8"
           },
           {
             "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
@@ -2056,6 +2056,11 @@
             "additionalContext": "role=tool; library=pycryptodome; references=1"
           },
           {
+            "location": "tools/v2/tsa.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=1"
+          },
+          {
             "location": "verifiers/python/hyphaweave_verify/v2/suites.py",
             "symbol": "SLH_DSA_SHA2_192s",
             "additionalContext": "role=verifier; library=pycryptodome; references=1"
@@ -2063,7 +2068,7 @@
           {
             "location": "verifiers/python/tests/v2_material.py",
             "symbol": "SLH_DSA_SHA2_192s",
-            "additionalContext": "role=test; library=pycryptodome; references=1"
+            "additionalContext": "role=test; library=pycryptodome; references=2"
           },
           {
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
@@ -2074,6 +2079,11 @@
             "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
             "symbol": "Sha2_192s",
             "additionalContext": "role=test; library=slh-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "Sha2_192s",
+            "additionalContext": "role=test; library=slh-dsa; references=2"
           }
         ]
       },
@@ -2092,7 +2102,7 @@
         },
         {
           "name": "hyphaweave:standard",
-          "value": "FIPS 205"
+          "value": "FIPS 205, RFC 9814, RFC 9909"
         },
         {
           "name": "hyphaweave:library",
@@ -2146,6 +2156,11 @@
             "additionalContext": "role=tool; library=pycryptodome; references=1"
           },
           {
+            "location": "tools/v2/tsa.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=1"
+          },
+          {
             "location": "verifiers/python/hyphaweave_verify/v2/suites.py",
             "symbol": "SLH_DSA_SHA2_192s",
             "additionalContext": "role=verifier; library=pycryptodome; references=1"
@@ -2153,7 +2168,7 @@
           {
             "location": "verifiers/python/tests/v2_material.py",
             "symbol": "SLH_DSA_SHA2_192s",
-            "additionalContext": "role=test; library=pycryptodome; references=1"
+            "additionalContext": "role=test; library=pycryptodome; references=2"
           },
           {
             "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
@@ -2164,6 +2179,11 @@
             "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
             "symbol": "Sha2_192s",
             "additionalContext": "role=test; library=slh-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "Sha2_192s",
+            "additionalContext": "role=test; library=slh-dsa; references=2"
           }
         ]
       },
@@ -2182,7 +2202,107 @@
         },
         {
           "name": "hyphaweave:standard",
-          "value": "FIPS 205"
+          "value": "FIPS 205, RFC 9814, RFC 9909"
+        },
+        {
+          "name": "hyphaweave:library",
+          "value": "pkg:cargo/slh-dsa@0.2.0"
+        },
+        {
+          "name": "hyphaweave:library",
+          "value": "pkg:pypi/pycryptodome@4.8.0"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/SLH-DSA-SHA2-192s/v2-timestamp-authority",
+      "name": "SLH-DSA-SHA2-192s",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "SLH-DSA-SHA2-192s",
+          "certificationLevel": [
+            "none"
+          ],
+          "cryptoFunctions": [
+            "verify"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tools/v2/bench.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=2"
+          },
+          {
+            "location": "tools/v2/build.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=1"
+          },
+          {
+            "location": "tools/v2/check_kat.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=1"
+          },
+          {
+            "location": "tools/v2/common.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=1"
+          },
+          {
+            "location": "tools/v2/tsa.py",
+            "symbol": "ParamSet.SLH_DSA_SHA2_192s",
+            "additionalContext": "role=tool; library=pycryptodome; references=1"
+          },
+          {
+            "location": "verifiers/python/hyphaweave_verify/v2/suites.py",
+            "symbol": "SLH_DSA_SHA2_192s",
+            "additionalContext": "role=verifier; library=pycryptodome; references=1"
+          },
+          {
+            "location": "verifiers/python/tests/v2_material.py",
+            "symbol": "SLH_DSA_SHA2_192s",
+            "additionalContext": "role=test; library=pycryptodome; references=2"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs",
+            "symbol": "Sha2_192s",
+            "additionalContext": "role=verifier; library=slh-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs",
+            "symbol": "Sha2_192s",
+            "additionalContext": "role=test; library=slh-dsa; references=3"
+          },
+          {
+            "location": "verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs",
+            "symbol": "Sha2_192s",
+            "additionalContext": "role=test; library=slh-dsa; references=2"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "hyphaweave:purpose",
+          "value": "v2-timestamp-authority"
+        },
+        {
+          "name": "hyphaweave:policy-state",
+          "value": "approved"
+        },
+        {
+          "name": "hyphaweave:quantum-status",
+          "value": "hash-based"
+        },
+        {
+          "name": "hyphaweave:standard",
+          "value": "FIPS 205, RFC 9814, RFC 9909"
         },
         {
           "name": "hyphaweave:library",
@@ -3583,7 +3703,8 @@
       "ref": "pkg:cargo/slh-dsa@0.2.0",
       "provides": [
         "crypto/SLH-DSA-SHA2-192s/v2-fallback-signature",
-        "crypto/SLH-DSA-SHA2-192s/v2-recovery"
+        "crypto/SLH-DSA-SHA2-192s/v2-recovery",
+        "crypto/SLH-DSA-SHA2-192s/v2-timestamp-authority"
       ]
     },
     {
@@ -3624,6 +3745,7 @@
         "crypto/SHA-512/timestamp",
         "crypto/SLH-DSA-SHA2-192s/v2-fallback-signature",
         "crypto/SLH-DSA-SHA2-192s/v2-recovery",
+        "crypto/SLH-DSA-SHA2-192s/v2-timestamp-authority",
         "crypto/id-MLDSA65-Ed25519-SHA512/v2-signature"
       ]
     }
@@ -3639,7 +3761,7 @@
     },
     {
       "name": "hyphaweave:import:Crypto.Signature",
-      "value": "tools/v2/bench.py, tools/v2/build.py, tools/v2/cases_core.py, tools/v2/cases_more.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/tsa.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/v2_material.py"
+      "value": "tools/v2/bench.py, tools/v2/build.py, tools/v2/cases_core.py, tools/v2/cases_more.py, tools/v2/check_kat.py, tools/v2/common.py, tools/v2/tsa.py, verifiers/python/hyphaweave_verify/v2/suites.py, verifiers/python/tests/test_v2_base.py, verifiers/python/tests/test_v2_evidence.py, verifiers/python/tests/v2_material.py"
     },
     {
       "name": "hyphaweave:import:asn1crypto",
@@ -3703,7 +3825,7 @@
     },
     {
       "name": "hyphaweave:import:slh_dsa",
-      "value": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs"
+      "value": "verifiers/rust/hyphaweave-verify/src/v2/suites.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/mod.rs, verifiers/rust/hyphaweave-verify/tests/v2_support/tsa.rs"
     }
   ]
 }

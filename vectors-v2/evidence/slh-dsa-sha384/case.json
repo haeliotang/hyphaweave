@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "SLH-DSA-SHA2-192s with SHA-384 as digest algorithm.",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-sha384",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

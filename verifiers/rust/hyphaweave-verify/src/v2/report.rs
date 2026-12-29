@@ -13,6 +13,7 @@ use crate::v2::digest;
 use crate::v2::evidence::{Bound, Evidence, Receipt, State};
 use crate::v2::grammar::Origin;
 use crate::v2::policy::Policy;
+use crate::v2::receipt::Quantum;
 use crate::v2::record::{Body, Content, Parsed, Signature};
 use crate::v2::suites::Suite;
 use crate::v2::world::{Root, SignatureOutcome, Source, World};
@@ -155,14 +156,6 @@ fn codes(list: &BTreeSet<Code>) -> Value {
     Value::Array(list.iter().map(|code| Value::from(*code)).collect())
 }
 
-fn quantum_of(lattice: bool) -> &'static str {
-    if lattice {
-        "lattice"
-    } else {
-        "classical"
-    }
-}
-
 /// `hybrid` if any signature is composite, otherwise `hash-based` (§12.3).
 fn suites_quantum(signatures: &[Signature]) -> &'static str {
     if signatures
@@ -179,7 +172,7 @@ fn evidence_value(bound: Option<Bound>) -> Value {
     bound.map_or(Value::Null, |bound| {
         object([
             ("bound", time(Some(bound.at))),
-            ("quantum", quantum_of(bound.lattice).into()),
+            ("quantum", bound.quantum.name().into()),
         ])
     })
 }
@@ -536,7 +529,7 @@ fn receipt_value(receipt: &Receipt) -> Value {
         ("index", receipt.index.into()),
         (
             "quantum",
-            text(checked.map(|checked| quantum_of(checked.lattice))),
+            text(checked.map(|checked| checked.quantum.name())),
         ),
         ("set", i64::from(receipt.set).into()),
         ("state", receipt.state.name().into()),
@@ -601,7 +594,12 @@ pub fn for_container(
     }
     for receipt in &given.evidence.receipts {
         match receipt.state {
-            State::Good if receipt.checked.as_ref().is_some_and(|facts| !facts.lattice) => {
+            State::Good
+                if receipt
+                    .checked
+                    .as_ref()
+                    .is_some_and(|facts| facts.quantum == Quantum::Classical) =>
+            {
                 gathered.limitations.insert(l::TS_CLASSICAL);
             }
             State::Expired | State::Unusable => {

@@ -31,11 +31,12 @@ impl Work {
         }
     }
 
-    /// Counts listed receipts.
+    /// Counts listed receipts; their signer algorithms are not known yet.
     pub fn add_receipts(&mut self, count: usize) {
-        self.units = self
-            .units
-            .saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
+        let units = u64::try_from(count)
+            .unwrap_or(u64::MAX)
+            .saturating_mul(limits::RECEIPT_WORK);
+        self.units = self.units.saturating_add(units);
     }
 
     /// The test of G8 and R5.

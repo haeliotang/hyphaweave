@@ -49,7 +49,7 @@ encrypted. An offline verifier cannot see a revocation that was withheld from it
 | [`spec/weave-record-2.md`](spec/weave-record-2.md) | the normative specification |
 | [`spec/error-codes-2.md`](spec/error-codes-2.md) | error codes, notices and limitations of a report |
 | [`schemas/`](schemas/) | JSON Schemas |
-| [`vectors-v2/`](vectors-v2/) | 637 test cases with public test keys, and third-party known-answer tests |
+| [`vectors-v2/`](vectors-v2/) | 662 test cases with public test keys, and third-party known-answer tests |
 | [`verifiers/python/`](verifiers/python/), [`verifiers/rust/`](verifiers/rust/) | the two verifiers |
 | [`tools/`](tools/) | generator of the test cases, checks and gates |
 | [`security/`](security/) | architecture, policy, inventory, audit, threat model, residual risks, verification report, advisories |
