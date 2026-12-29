@@ -98,6 +98,21 @@ The two verifiers agree on these cases. A review by AI looked for the same famil
 a forged signature accepted once the owner has answered a compromise as the text asks. Until that answer reaches a verifier, a stolen key
 works. This is not a proof and not an independent audit.
 
+## Impact on the projects that use version 1
+
+The rescue works only when the verifying party gives the verifier a trusted timestamp authority
+(`--tsa-trust`): with none, the verifier loads no trust anchors and honours no receipt. The two
+repositories that embed a version 1 verifier never give it one. Koinoweave (`kw-weave-intake`)
+builds every verifier call with an empty `tsa_trust`; Traceweave (`agent_os/weave_import`) builds
+it from `VerifyOptions::new()` and never sets `tsa_trust`. An AI review ran both option-building
+paths and both are empty, so no receipt is honoured and a `key-compromise`-revoked key is simply
+invalid — exactly what the co-located case under S-19 showed (`E_KEY_COMPROMISED`, rejected). The
+S-01 receipt rescue is therefore not reachable in either repository.
+
+A full timestamp receipt was not built against the two repositories; this rests on the executed
+option-building and on the verifier loading no anchor when `tsa_trust` is empty. This was run with
+the public test keys; it is not an independent audit.
+
 ## Limits of this advisory
 
 The audit, the change and two reviews of an earlier form of this text were made by AI agents; the second reviewer was asked to refute

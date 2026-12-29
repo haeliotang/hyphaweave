@@ -93,6 +93,13 @@ no change to its code:
   `N_NO_HUMAN_SIGNATURE`). It projects nothing into its own state and grants no capability, so
   the only consequence is the one named above: a reader who relies on the verdict and
   `actor.type` rather than on the key id is misled, exactly as at the verifier.
+- **A forged erasure can block a legitimate capability (denial, not escalation).** The same
+  undeclared key can instead sign a valid `weave.erasure` of the granter's own human declaration
+  (the second S-20 form, a rotation supplying the key's material). Koinoweave accepts that
+  container, and derivation of a legitimate grant by that granter is then refused (`KWW-3018`:
+  the granter declaration is erased). So an attacker with no declared key can stop a legitimate
+  grant from becoming a capability. This was run against Koinoweave; Traceweave has no derivation
+  to block.
 
 This was run with the public test keys; it is not an independent audit.
 
