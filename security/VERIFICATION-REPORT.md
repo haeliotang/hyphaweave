@@ -12,7 +12,7 @@ The report for the retired version 1 and for the drafts of version 2 is
 
 ## What was run
 
-Commit `a0f05c13aa2afc3617ea58c0881c0e969f49a5c3`, 2026-12-29, in a new clone with a new Python environment and a new Cargo target directory. The download caches and the
+Commit `0c155d6226baee68e047d7ad4e53f17858552485`, 2026-12-29, in a new clone with a new Python environment and a new Cargo target directory. The download caches and the
 machine were not new. Apple M1 Pro, macOS 27.3, Python 3.12.12, Rust 1.94.0. The run left the work tree
 unchanged. The commit that adds this report changes no other file.
 
@@ -23,24 +23,25 @@ unchanged. The commit that adds this report changes no other file.
 | Archived version 1 material unchanged (`check_frozen.py`) | 712 files, 202 cases, pass |
 | Schemas, external samples, known-answer tests, REUSE | pass |
 | Crypto inventory | current: 14 algorithms in 47 files |
-| Secret scan | self-test finds 14 planted secrets; 11,255 files scanned, 17 listed test-key files, nothing else |
-| Regenerate the version 2 vectors | 637 cases, 0 differences |
-| Conformance, Python and Rust | 637 cases, 0 failed; the two reports are byte-identical |
+| Secret scan | self-test finds 14 planted secrets; 11,466 files scanned, 17 listed test-key files, nothing else |
+| Regenerate the version 2 vectors | 662 cases, 0 differences |
+| Conformance, Python and Rust | 662 cases, 0 failed; the two reports are byte-identical |
 | Answers inherited from version 1 (`gen_inherited.py --check`, then both test suites) | 516 entries |
-| Python tests | 1,322 passed |
-| Rust format, clippy, tests | pass; 136 tests passed, 1 ignored there and run separately (byte flip, below) |
+| Python tests | 1,325 passed |
+| Rust format, clippy, tests | pass; 138 tests passed, 1 ignored there and run separately (byte flip, below) |
 | Build with Rust 1.88.0, the stated minimum | pass |
 | Differential fuzzing, Python against Rust | 4,500 inputs (seed 991230: 3,000; seed 1: 1,500), 0 findings |
-| Byte flip, Rust | 168 cases, 2,005,640 octets changed, 0 not noticed; 1,245 octets that the format leaves free are exempt |
-| Ablation, Python: remove one check at a time | 346 entries: 253 noticed by vectors, 88 by tests, 5 marked equivalent, 0 unnoticed |
-| Ablation, Rust: remove one check at a time | 91 entries: 89 noticed by vectors, 2 marked equivalent, 0 unnoticed |
+| Byte flip, Rust | 176 cases, 2,502,047 octets changed, 0 not noticed; 1,245 octets that the format leaves free are exempt |
+| Ablation, Python: remove one check at a time | 356 entries: 263 noticed by vectors, 88 by tests, 5 marked equivalent, 0 unnoticed |
+| Ablation, Rust: remove one check at a time | 98 entries: 96 noticed by vectors, 2 marked equivalent, 0 unnoticed |
 
 ## Findings of this run
 
 No wrong verdict of either verifier was found in this run. The runs made on the way to this commit found faults in the tests, now fixed:
 
 - the generator of the inherited table silently skipped 71 receipt cases; it now counts them and names any it cannot use (445 entries became 516);
-- ablation found 13 checks that could be removed unnoticed. One was redundant and was removed, one is equivalent, the others got direct tests;
+- ablation found 14 checks that could be removed unnoticed. One was redundant and was removed, one is equivalent, the others got direct tests or
+  vectors. The last one was the check of the SLH-DSA key of a timestamp authority;
 - the byte-flip test computed the free octets of a zip wrongly and failed twice; the exemption now follows the specification.
 
 Limits of the evidence:
@@ -67,7 +68,7 @@ Limits of the evidence:
 
 ## Not run
 
-GitHub CI, the official CycloneDX schema, a public timestamp authority with ML-DSA-65, any external audit.
+GitHub CI, the official CycloneDX schema, a public timestamp authority with ML-DSA-65 or SLH-DSA-SHA2-192s, any external audit.
 
 ## Repeat it
 
