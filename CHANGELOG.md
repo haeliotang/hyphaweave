@@ -7,14 +7,14 @@ All notable changes to this repository are recorded here, newest first.
 
 Links and paths in the sections about version 1 point to where files were at that time; most are now in `archive/v1/`.
 
-## v2.0.0: `weave-record/2` is the only format; version 1 is retired (NOT YET RELEASED)
+## v2.0.0: `weave-record/2` is the only format; version 1 is retired — RELEASE-DATE
 
 Decision 2026-12-29 #4. This takes the place of 1.1.0, which was never released.
 
 **Breaking.** Both verifiers accept only `weave-record/2` and refuse version 1 files. There is no conversion: a version 1 container
 can be sealed in a version 2 record, or its content signed again. The verifiers of releases 1.0.0 to 1.0.2 accept forgeries
-([S-01](security/advisories/S-01-advisory-DRAFT.md), [S-19](security/advisories/S-19-advisory-DRAFT.md),
-[S-20](security/advisories/S-20-advisory-DRAFT.md)); do not use them.
+([S-01](security/advisories/S-01-advisory.md), [S-19](security/advisories/S-19-advisory.md),
+[S-20](security/advisories/S-20-advisory.md)); do not use them.
 
 This ends the promise of version 1.0 that a verifier never abandons an old version.
 
@@ -51,10 +51,10 @@ specification text**. The format identifier `weave-record/1`, the error-code reg
 with `--spec-version 1.0`, and the frozen set `vectors/frozen/v1.0/` is unchanged and is the set of version 1.0.
 
 **Verdicts change by default.** Three findings about version 1.0, all rated high, are published with this
-release: [S-01](security/advisories/S-01-advisory-DRAFT.md) (a timestamp receipt covers the manifest digest and
+release: [S-01](security/advisories/S-01-advisory.md) (a timestamp receipt covers the manifest digest and
 not the signatures, so §9.4 can rescue a signature made after a key was compromised),
-[S-19](security/advisories/S-19-advisory-DRAFT.md) (§9.5 orders revocations by the time they claim, so a stolen
-key can disable the revocation that names it) and [S-20](security/advisories/S-20-advisory-DRAFT.md) (a key that
+[S-19](security/advisories/S-19-advisory.md) (§9.5 orders revocations by the time they claim, so a stolen
+key can disable the revocation that names it) and [S-20](security/advisories/S-20-advisory.md) (a key that
 only a rotation record names can sign as any class, and two undeclared keys with one rotation record pass a
 supplied keyset). All three follow from the text of version 1.0. Version 1.1 changes four rules:
 

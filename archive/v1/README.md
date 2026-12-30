@@ -14,9 +14,9 @@ affected, because the verifiers followed the text.
 
 | | Weakness | Advisory |
 |---|---|---|
-| S-01 | a timestamp covers the content and not the signatures, so content stamped in advance can be signed later with a stolen key | [S-01](../../security/advisories/S-01-advisory-DRAFT.md) |
-| S-19 | revocations are ordered by the time they claim, so a stolen key can disable its own revocation | [S-19](../../security/advisories/S-19-advisory-DRAFT.md) |
-| S-20 | a key that nobody declared can act as a person | [S-20](../../security/advisories/S-20-advisory-DRAFT.md) |
+| S-01 | a timestamp covers the content and not the signatures, so content stamped in advance can be signed later with a stolen key | [S-01](../../security/advisories/S-01-advisory.md) |
+| S-19 | revocations are ordered by the time they claim, so a stolen key can disable its own revocation | [S-19](../../security/advisories/S-19-advisory.md) |
+| S-20 | a key that nobody declared can act as a person | [S-20](../../security/advisories/S-20-advisory.md) |
 
 A stricter text, version 1.1, refused these attacks but also refused honest signatures, and it still rested on Ed25519 and
 SHA-256 alone. It was never released. As the format had no users outside the project, the owner replaced it.

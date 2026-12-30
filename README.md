@@ -18,15 +18,14 @@ keeps its own internal storage. This repository holds the specification, JSON Sc
 
 ## Status
 
-- **Version 2.0 of the format is adopted (2026-12-29); release 2.0.0 is not made yet.** Until then a correction can still change the
-  text.
+- **Version 2.0 of the format was adopted on 2026-12-29 and released on RELEASE-DATE** (release 2.0.0).
 - **Reviewed by AI only.** The design, both verifiers and their reviews were made by AI agents. There was no independent
   cryptographic review or audit, and no library used here is claimed to have a FIPS validation. Read
   [the residual risks](security/RESIDUAL-RISKS.md) first.
-- **There is no writer yet.** This repository verifies; it does not create keys or records for real use.
+- **No writer is released yet.** This repository verifies; it does not create keys or records for real use.
 - **`weave-record/1` is retired.** Its design has three weaknesses rated high
-  ([S-01](security/advisories/S-01-advisory-DRAFT.md), [S-19](security/advisories/S-19-advisory-DRAFT.md),
-  [S-20](security/advisories/S-20-advisory-DRAFT.md)), which affect releases 1.0.0 to 1.0.2. The current verifiers refuse version 1 files.
+  ([S-01](security/advisories/S-01-advisory.md), [S-19](security/advisories/S-19-advisory.md),
+  [S-20](security/advisories/S-20-advisory.md)), which affect releases 1.0.0 to 1.0.2. The current verifiers refuse version 1 files.
   Text, test cases and history are in [`archive/v1/`](archive/v1/README.md).
 
 ## What version 2 protects

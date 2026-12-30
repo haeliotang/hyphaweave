@@ -3,7 +3,7 @@
 
 # Contributing
 
-The repository is public, and version 2.0 of the format is adopted but not released. The Inceptless Contributor License Agreement (CLA) is in force as
+The repository is public, and version 2.0 of the format is released. The Inceptless Contributor License Agreement (CLA) is in force as
 version 1.0 (2026-11-10, decision #27); every external contribution must pass
 the CLA check before it can be merged. The rules below describe how this
 repository is built and reviewed.

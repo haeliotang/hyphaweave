@@ -49,8 +49,8 @@ Two principles run through everything:
 
 | Part | Content | Status |
 | --- | --- | --- |
-| **Records**: `weave-record/2` | Specification and schemas for the envelope, references, containers, erasure and authorization; test cases; two offline verifiers (Python and Rust) | **Version 2.0, adopted 2026-12-29, not yet released.** It replaces version 1, whose acceptance (J1, J2) does not carry over |
-| **Identities and consent** | Record kinds `weave.identity`, `weave.grant`, `weave.consent.*`; trust from a local policy file (no central CA) | Specified and verified here; keys, key files and signing belong to a writer library, which does not support version 2 yet |
+| **Records**: `weave-record/2` | Specification and schemas for the envelope, references, containers, erasure and authorization; test cases; two offline verifiers (Python and Rust) | **Version 2.0, adopted 2026-12-29, released RELEASE-DATE.** It replaces version 1, whose acceptance (J1, J2) does not carry over |
+| **Identities and consent** | Record kinds `weave.identity`, `weave.grant`, `weave.consent.*`; trust from a local policy file (no central CA) | Specified and verified here; keys, key files and signing belong to a writer library, whose support of version 2 is not released yet |
 | **Offline transport** | A shared component (framing, fragment reassembly, deduplication, TTL relay queue, QR text packages) that carries containers | **Not extracted or shipped here**, and not scheduled |
 
 Records are the core; the other two depend on them. Keys and consent are

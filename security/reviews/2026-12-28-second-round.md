@@ -25,7 +25,7 @@ Each has a test case that fails without the fix.
 
 | Finding | Who was wrong | Change |
 |---|---|---|
-| **S-20 (high).** A key that only a rotation record names can sign as any class; two undeclared keys pass a supplied keyset | the text of version 1.0 | version 1.1, §5.3; [advisory](../advisories/S-20-advisory-DRAFT.md) |
+| **S-20 (high).** A key that only a rotation record names can sign as any class; two undeclared keys pass a supplied keyset | the text of version 1.0 | version 1.1, §5.3; [advisory](../advisories/S-20-advisory.md) |
 | 19 zip archives judged differently | the text leaves the points open | version 1.1, §11.9 |
 | A placeholder could name the erasure record of another record as its proof | Rust | `E_ERASE_DIGEST_MISMATCH` |
 | A second placeholder could carry an erased digest under another identity | both | refused |

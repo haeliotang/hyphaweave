@@ -1,12 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# Not yet published: a version 1 timestamp does not prove when a signature was made
+# A version 1 timestamp does not prove when a signature was made
 
 | | |
 |---|---|
-| Identifier | S-01 (advisory number: to be assigned at publication) |
-| Status | **not published**; to be published with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
+| Identifier | S-01 ([GHSA-25wj-7fmj-8h45](https://github.com/haeliotang/hyphaweave/security/advisories/GHSA-25wj-7fmj-8h45)) |
+| Status | published on RELEASE-DATE with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
 | Affected | `weave-record/1` version 1.0, section 9.4 (compromise rescue); both verifiers, releases 1.0.0 to 1.0.2 |
 | Not affected | any verification in which no key has a valid `key-compromise` revocation; `weave-record/2` |
 | Kind | design of the format, not an implementation error: both verifiers follow the specification |

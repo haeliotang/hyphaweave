@@ -5,13 +5,12 @@
 
 ## Status of this repository
 
-Hyphaweave publishes `weave-record/2`: specification, JSON Schemas, test cases and two offline verifiers. The format is adopted and not yet
-released. Nothing here has had an independent security audit, and no module is claimed to have a FIPS validation; the reviews were made by AI
-agents. What remains open is in [`security/RESIDUAL-RISKS.md`](security/RESIDUAL-RISKS.md). There is no warranty (see `LICENSING.md`).
+Hyphaweave publishes `weave-record/2`: specification, JSON Schemas, test cases and two offline verifiers. Nothing
+here has had an independent security audit, and no module is claimed to have a FIPS validation; the reviews were made by AI agents. What remains open is in [`security/RESIDUAL-RISKS.md`](security/RESIDUAL-RISKS.md). There is no warranty (see `LICENSING.md`).
 
 | Version | State |
 |---|---|
-| 2.0.0 (`weave-record/2`) | adopted, not yet released |
+| 2.0.0 (`weave-record/2`) | released RELEASE-DATE |
 | 1.0.0 to 1.0.2 (`weave-record/1`) | **vulnerable and retired**, no fix: do not use them. See [`security/advisories/`](security/advisories/) |
 
 ## Reporting a vulnerability

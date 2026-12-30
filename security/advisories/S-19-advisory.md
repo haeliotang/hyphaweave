@@ -1,12 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com> -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# Not yet published: a stolen key can disable its own revocation in version 1
+# A stolen key can disable its own revocation in version 1
 
 | | |
 |---|---|
-| Identifier | S-19 (advisory number: to be assigned at publication) |
-| Status | **not published**; to be published with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
+| Identifier | S-19 ([GHSA-qvxm-rwvv-wm7v](https://github.com/haeliotang/hyphaweave/security/advisories/GHSA-qvxm-rwvv-wm7v)) |
+| Status | published on RELEASE-DATE with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
 | Affected | `weave-record/1` version 1.0, section 9.5 (order of revocations); both verifiers, releases 1.0.0 to 1.0.2 |
 | Not affected | `weave-record/2` |
 | Kind | design of the format: both verifiers follow the specification |

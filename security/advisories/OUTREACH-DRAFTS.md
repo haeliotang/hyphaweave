@@ -3,7 +3,8 @@
 
 # Drafts of texts that leave the project
 
-**Nothing here has been sent.** Each text needs the founder's word, a recipient chosen by the founder, and a last look
+**Nothing here was sent in this form.** Text 1 was replaced by the three advisories [S-01](S-01-advisory.md),
+[S-19](S-19-advisory.md) and [S-20](S-20-advisory.md). Each text needs the founder's word, a recipient chosen by the founder, and a last look
 at the release number.
 
 ## 1. Private security advisory on GitHub
