@@ -6,7 +6,7 @@
 | | |
 |---|---|
 | Identifier | S-19 ([GHSA-qvxm-rwvv-wm7v](https://github.com/haeliotang/hyphaweave/security/advisories/GHSA-qvxm-rwvv-wm7v)) |
-| Status | published on RELEASE-DATE with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
+| Status | published on 2027-01-01 with release 2.0.0, together with the other two of S-01, S-19 and S-20 |
 | Affected | `weave-record/1` version 1.0, section 9.5 (order of revocations); both verifiers, releases 1.0.0 to 1.0.2 |
 | Not affected | `weave-record/2` |
 | Kind | design of the format: both verifiers follow the specification |

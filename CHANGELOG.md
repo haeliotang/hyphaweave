@@ -7,7 +7,7 @@ All notable changes to this repository are recorded here, newest first.
 
 Links and paths in the sections about version 1 point to where files were at that time; most are now in `archive/v1/`.
 
-## v2.0.0: `weave-record/2` is the only format; version 1 is retired — RELEASE-DATE
+## v2.0.0: `weave-record/2` is the only format; version 1 is retired — 2027-01-01
 
 Decision 2026-12-29 #4. This takes the place of 1.1.0, which was never released.
 

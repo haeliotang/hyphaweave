@@ -18,7 +18,7 @@ keeps its own internal storage. This repository holds the specification, JSON Sc
 
 ## Status
 
-- **Version 2.0 of the format was adopted on 2026-12-29 and released on RELEASE-DATE** (release 2.0.0).
+- **Version 2.0 of the format was adopted on 2026-12-29 and released on 2027-01-01** (release 2.0.0).
 - **Reviewed by AI only.** The design, both verifiers and their reviews were made by AI agents. There was no independent
   cryptographic review or audit, and no library used here is claimed to have a FIPS validation. Read
   [the residual risks](security/RESIDUAL-RISKS.md) first.

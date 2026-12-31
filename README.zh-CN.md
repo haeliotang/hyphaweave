@@ -16,7 +16,7 @@ Hyphaweave 定义 `weave-record/2`：一种在相互独立的项目之间交换�
 
 ## 状态
 
-- **格式 2.0 版于 2026-12-29 采纳，RELEASE-DATE 发布**（2.0.0）。
+- **格式 2.0 版于 2026-12-29 采纳，2027-01-01 发布**（2.0.0）。
 - **只经过 AI 审查。** 设计、两个核验器和各轮审查都由 AI 完成，没有独立的密码学评审或审计；所用的库也都不声称通过 FIPS 验证。请先读[残余风险](security/RESIDUAL-RISKS.md)。
 - **写入工具尚未发布。** 本仓库只做核验，不为真实用途生成密钥或记录。
 - **`weave-record/1` 已退役。** 它的设计有三个评级为高的弱点（[S-01](security/advisories/S-01-advisory.md)、[S-19](security/advisories/S-19-advisory.md)、[S-20](security/advisories/S-20-advisory.md)），1.0.0 至 1.0.2 各发布版都受影响。现在的核验器拒绝第 1 版文件。正文、测试用例和历史在 [`archive/v1/`](archive/v1/README.md)。

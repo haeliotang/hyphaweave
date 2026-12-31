@@ -3,7 +3,7 @@
 
 # Cryptographic architecture
 
-Status: `weave-record/2` was adopted on 2026-12-29 as the only format and released on RELEASE-DATE. `weave-record/1` is retired
+Status: `weave-record/2` was adopted on 2026-12-29 as the only format and released on 2027-01-01. `weave-record/1` is retired
 ([archive](../archive/v1/README.md)); the verifiers have no code for it. The decisions and their reasons are in [ADR 0001](../docs/adr/0001-cryptographic-agility-and-weave-record-2.md);
 the normative text is [`spec/weave-record-2.md`](../spec/weave-record-2.md). This page only maps them.
 

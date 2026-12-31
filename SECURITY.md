@@ -10,7 +10,7 @@ here has had an independent security audit, and no module is claimed to have a F
 
 | Version | State |
 |---|---|
-| 2.0.0 (`weave-record/2`) | released RELEASE-DATE |
+| 2.0.0 (`weave-record/2`) | released 2027-01-01 |
 | 1.0.0 to 1.0.2 (`weave-record/1`) | **vulnerable and retired**, no fix: do not use them. See [`security/advisories/`](security/advisories/) |
 
 ## Reporting a vulnerability
