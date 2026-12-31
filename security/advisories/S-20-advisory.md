@@ -82,7 +82,8 @@ Two repositories in this project embed a version 1 verifier, both pinned to rele
 Koinoweave (`kw-weave-intake`) derives a KW-001 capability from a human-signed root grant, and
 Traceweave (`agent_os/weave_import`) imports and stores containers. An AI review built the
 first S-20 container above from the public test keys and ran both, each in a throwaway copy with
-no change to its code:
+no change to its code: Koinoweave at commit `d3cb1c6` and Traceweave at commit `1ca102d`. The
+points below describe these commits; what Koinoweave changed afterwards follows them.
 
 - **Koinoweave does not mint a capability from an S-20 grant.** The container is imported and
   stored (the verifier reports it `valid`), but `kw weave grant derive` refuses it (`KWW-3003`):
@@ -100,6 +101,17 @@ no change to its code:
   the granter declaration is erased). So an attacker with no declared key can stop a legitimate
   grant from becoming a capability. This was run against Koinoweave; Traceweave has no derivation
   to block.
+
+**Koinoweave has since changed its import** (commit `a3f24ec`, its ADR 0013, still marked as proposed).
+It accepts a container only if every key that signed a record or the manifest is declared, or is
+linked by rotations to a declared key and acts in the class of that key. Otherwise it refuses the
+container (`KWW-2017`) and stores nothing. So neither the forged grant nor the forged erasure above
+is imported any more. The tests of that commit, which include the forged erasure, passed in a
+separate copy. Three things stay open there:
+
+- On 2026-12-31 the change was on a development branch of Koinoweave and not on its `main`.
+- A container that an earlier build accepted is not checked again.
+- A sender with a declared key can still stop a grant of somebody else in this way.
 
 This was run with the public test keys; it is not an independent audit.
 
