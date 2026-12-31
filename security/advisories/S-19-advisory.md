@@ -94,7 +94,8 @@ The two repositories that embed a version 1 verifier — Koinoweave (`kw-weave-i
 Traceweave (`agent_os/weave_import`), both pinned to release 1.0.2 — import only a container the
 verifier reports `valid`. An AI review built the cases from the public test keys and, each in a
 throwaway copy with no change to its code, ran Koinoweave on both variants above and Traceweave
-on the first one ("revoke the revoker"):
+on the first one ("revoke the revoker"). The commits were `d3cb1c6` (Koinoweave) and `1ca102d`
+(Traceweave):
 
 - **The trick does not derive a capability.** In both variants the disabling record leaves an
   invalid record in the same container — the owner's disabled revocation (`E_KEY_REVOKED`), or,
@@ -104,14 +105,20 @@ on the first one ("revoke the revoker"):
   both variants; Traceweave rejected the "revoke the revoker" container (its variant-2 case was
   not run).
 
-A separate limitation of Koinoweave came out of the same run and is not S-19. A `key-compromise`
-revocation of a granter key stops a grant only when it rides in the same container as the grant,
-and there it makes the whole container invalid, so the grant is never stored. Delivered on its
-own the revocation imports successfully, but Koinoweave does not apply a key revocation that
-lives in another container, so a grant that was already imported keeps deriving. The supported
-way to stop a grant is to revoke that grant (a `weave.grant` revocation, which Koinoweave honours
-across imports) or to remove the trust root from the keyset. This is a matter for Koinoweave, not
-a flaw in the format.
+A separate limitation of Koinoweave came out of the same run and is not S-19. At `d3cb1c6`, a
+`key-compromise` revocation of a granter key stops a grant only when it rides in the same container
+as the grant, and there it makes the whole container invalid, so the grant is never stored.
+Delivered on its own the revocation imports successfully, but Koinoweave does not apply a key
+revocation that lives in another container, so a grant that was already imported keeps deriving. The
+supported way to stop a grant is to revoke that grant (a `weave.grant` revocation, which Koinoweave
+honours across imports) or to remove the trust root from the keyset. This is a matter for
+Koinoweave, not a flaw in the format.
+
+**Koinoweave has since removed this limitation** (commit `69c4c02`, its ADR 0011; on its `main` since
+2026-12-31). A `key-compromise` revocation of the granter key in any accepted import now stops the
+derivation of every grant signed by that key (`KWW-3019`), and a key revocation that cannot be
+verified any more stops it too. The tests of that change passed in a separate copy. A build from
+before this change still behaves as described above.
 
 This was run with the public test keys; S-01 was not exercised against these two repositories,
 and this is not an independent audit.

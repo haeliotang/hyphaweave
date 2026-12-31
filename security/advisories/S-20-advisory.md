@@ -102,14 +102,14 @@ points below describe these commits; what Koinoweave changed afterwards follows 
   grant from becoming a capability. This was run against Koinoweave; Traceweave has no derivation
   to block.
 
-**Koinoweave has since changed its import** (commit `a3f24ec`, its ADR 0013, still marked as proposed).
-It accepts a container only if every key that signed a record or the manifest is declared, or is
+**Koinoweave has since changed its import** (commit `a3f24ec`, its ADR 0013; on its `main` since
+2026-12-31). It accepts a container only if every key that signed a record or the manifest is declared, or is
 linked by rotations to a declared key and acts in the class of that key. Otherwise it refuses the
 container (`KWW-2017`) and stores nothing. So neither the forged grant nor the forged erasure above
 is imported any more. The tests of that commit, which include the forged erasure, passed in a
-separate copy. Three things stay open there:
+separate copy. A build from before this change still behaves as described above, and two things
+stay open:
 
-- On 2026-12-31 the change was on a development branch of Koinoweave and not on its `main`.
 - A container that an earlier build accepted is not checked again.
 - A sender with a declared key can still stop a grant of somebody else in this way.
 
