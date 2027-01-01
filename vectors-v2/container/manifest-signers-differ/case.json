@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The first failing steps of two manifest signers differ: one cites a missing event (S1, unverifiable), one a superseded event (S2, invalid). The invalid outcome is the code.",
+  "exit_code": 1,
+  "id": "container/manifest-signers-differ",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

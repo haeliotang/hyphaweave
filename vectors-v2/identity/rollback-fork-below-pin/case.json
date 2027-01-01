@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "pin-rollback"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The context has only the thief's branch; the pin names the owner's event.",
+  "exit_code": 1,
+  "id": "identity/rollback-fork-below-pin",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

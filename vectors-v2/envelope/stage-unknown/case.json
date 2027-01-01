@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "A stage outside the vocabulary.",
+  "exit_code": 1,
+  "id": "envelope/stage-unknown",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

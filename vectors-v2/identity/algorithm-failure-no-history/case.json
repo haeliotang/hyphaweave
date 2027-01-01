@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "algorithm-failure without history_cutoff.",
+  "exit_code": 1,
+  "id": "identity/algorithm-failure-no-history",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

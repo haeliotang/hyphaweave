@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "reference",
+  "context": "context",
+  "description": "A reference to the placeholder's own record digest: its verdict is erased, not valid.",
+  "exit_code": 0,
+  "id": "reference/to-placeholder",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

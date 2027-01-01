@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The SLH-DSA signature of a recovery is changed.",
+  "exit_code": 1,
+  "id": "identity/recovery-signature-bad",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

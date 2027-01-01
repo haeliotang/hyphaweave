@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "A no-break space between licence tokens.",
+  "exit_code": 1,
+  "id": "envelope/labels-licence-space",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

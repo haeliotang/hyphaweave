@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "A program withdraws a consent that it gave.",
+  "exit_code": 1,
+  "id": "consent/revoked-by-program",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

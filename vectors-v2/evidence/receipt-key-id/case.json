@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The signer is named by a subjectKeyIdentifier.",
+  "exit_code": 0,
+  "id": "evidence/receipt-key-id",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "consent",
+  "context": "context",
+  "description": "A program gives consent.",
+  "exit_code": 1,
+  "id": "consent/by-program",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

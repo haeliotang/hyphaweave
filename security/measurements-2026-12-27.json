@@ -1,0 +1,182 @@
+{
+ "library_operations": {
+  "ed25519 (weave-record/1)": {
+   "keygen": {
+    "median_ms": 0.0284,
+    "min_ms": 0.0283,
+    "p95_ms": 0.0287,
+    "runs": 200
+   },
+   "public_key_bytes": 32,
+   "sign": {
+    "median_ms": 0.0277,
+    "min_ms": 0.0276,
+    "p95_ms": 0.0302,
+    "runs": 200
+   },
+   "signature_bytes": 64,
+   "verify": {
+    "median_ms": 0.0818,
+    "min_ms": 0.0815,
+    "p95_ms": 0.0952,
+    "runs": 200
+   }
+  },
+  "mldsa65-ed25519-sha512": {
+   "keygen": {
+    "median_ms": 0.1268,
+    "min_ms": 0.1253,
+    "p95_ms": 0.1383,
+    "runs": 200
+   },
+   "public_key_bytes": 1984,
+   "sign": {
+    "median_ms": 0.2938,
+    "min_ms": 0.1583,
+    "p95_ms": 0.8434,
+    "runs": 200
+   },
+   "signature_bytes": 3373,
+   "verify": {
+    "median_ms": 0.1557,
+    "min_ms": 0.1553,
+    "p95_ms": 0.1741,
+    "runs": 200
+   }
+  },
+  "slhdsa-sha2-192s": {
+   "keygen": {
+    "median_ms": 12.4713,
+    "min_ms": 12.353,
+    "p95_ms": 12.6075,
+    "runs": 10
+   },
+   "public_key_bytes": 48,
+   "sign": {
+    "median_ms": 176.3427,
+    "min_ms": 175.7401,
+    "p95_ms": 177.2972,
+    "runs": 10
+   },
+   "signature_bytes": 16224,
+   "verify": {
+    "median_ms": 1.0323,
+    "min_ms": 1.0242,
+    "p95_ms": 1.0799,
+    "runs": 10
+   }
+  }
+ },
+ "machine": {
+  "cpus": 8,
+  "cryptography": "51.0.1",
+  "load_average_at_end": [
+   2.1015625,
+   2.3291015625,
+   3.7109375
+  ],
+  "load_average_at_start": [
+   1.82275390625,
+   2.36328125,
+   3.84228515625
+  ],
+  "processor": "arm64",
+  "pycryptodome": "4.8.0",
+  "python": "3.12.12",
+  "system": "macOS-27.3-arm64-arm-64bit"
+ },
+ "message_bytes": 456,
+ "processes": {
+  "hyphaweave-verify": {
+   "--version": {
+    "cpu_median_ms": 191.95,
+    "median_ms": 195.502,
+    "min_ms": 193.9702,
+    "p95_ms": 198.1369,
+    "peak_rss_mib": 41.4,
+    "runs": 7
+   },
+   "container, 1 records": {
+    "cpu_median_ms": 290.3,
+    "median_ms": 294.1722,
+    "min_ms": 289.4965,
+    "p95_ms": 296.7946,
+    "peak_rss_mib": 48.0,
+    "runs": 7
+   },
+   "container, 1001 records": {
+    "cpu_median_ms": 6387.3,
+    "median_ms": 6403.5704,
+    "min_ms": 6350.576,
+    "p95_ms": 6437.4398,
+    "peak_rss_mib": 80.1,
+    "runs": 7
+   },
+   "container, 101 records": {
+    "cpu_median_ms": 902.76,
+    "median_ms": 907.4117,
+    "min_ms": 905.1175,
+    "p95_ms": 919.3591,
+    "peak_rss_mib": 49.9,
+    "runs": 7
+   }
+  },
+  "hyphaweave-verify-rs": {
+   "--version": {
+    "cpu_median_ms": 1.85,
+    "median_ms": 3.442,
+    "min_ms": 3.1965,
+    "p95_ms": 3.6134,
+    "peak_rss_mib": 1.6,
+    "runs": 7
+   },
+   "container, 1 records": {
+    "cpu_median_ms": 3.39,
+    "median_ms": 4.9337,
+    "min_ms": 4.8063,
+    "p95_ms": 5.0361,
+    "peak_rss_mib": 3.1,
+    "runs": 7
+   },
+   "container, 1001 records": {
+    "cpu_median_ms": 298.87,
+    "median_ms": 301.878,
+    "min_ms": 300.1692,
+    "p95_ms": 306.3311,
+    "peak_rss_mib": 27.3,
+    "runs": 7
+   },
+   "container, 101 records": {
+    "cpu_median_ms": 33.37,
+    "median_ms": 35.4592,
+    "min_ms": 34.8675,
+    "p95_ms": 36.0983,
+    "peak_rss_mib": 6.1,
+    "runs": 7
+   }
+  }
+ },
+ "storage": [
+  {
+   "bytes": 29426,
+   "identity_log_bytes": 23759,
+   "note_bytes_signed": null,
+   "note_bytes_unsigned": null,
+   "records": 1
+  },
+  {
+   "bytes": 592806,
+   "identity_log_bytes": 23759,
+   "note_bytes_signed": 5362,
+   "note_bytes_unsigned": 394,
+   "records": 101
+  },
+  {
+   "bytes": 5665206,
+   "identity_log_bytes": 23759,
+   "note_bytes_signed": 5362,
+   "note_bytes_unsigned": 394,
+   "records": 1001
+  }
+ ]
+}

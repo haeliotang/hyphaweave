@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The authority has an RSA key with the exponent 3.",
+  "exit_code": 1,
+  "id": "evidence/receipt-rsa-exponent-3",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

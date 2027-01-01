@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": null,
+  "description": "An inception with keys in the wrong order.",
+  "exit_code": 1,
+  "id": "identity/keys-unsorted",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

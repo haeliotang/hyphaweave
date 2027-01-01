@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z1: a ZIP64 sentinel in the local header beside a data descriptor.",
+  "exit_code": 1,
+  "id": "container/zip-zip64-descriptor-local-sentinel",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

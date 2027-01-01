@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "policy",
+  "context": "context",
+  "description": "After the cutoff a signature without evidence does not count.",
+  "exit_code": 1,
+  "id": "policy/deprecated-cutoff-past",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

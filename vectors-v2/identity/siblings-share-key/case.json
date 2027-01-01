@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "Two sibling rotations bring in the same new key; the pin selects one.",
+  "exit_code": 0,
+  "id": "identity/siblings-share-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

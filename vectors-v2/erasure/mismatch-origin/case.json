@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "Only the origin of the placeholder differs from the erasure record.",
+  "exit_code": 1,
+  "id": "erasure/mismatch-origin",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

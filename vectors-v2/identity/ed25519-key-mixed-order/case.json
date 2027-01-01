@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "identity",
+  "context": null,
+  "description": "The Ed25519 component of a key is a point of mixed order; the bare equation holds.",
+  "exit_code": 1,
+  "id": "identity/ed25519-key-mixed-order",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "cross-protocol-replay"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "Two good components that sign different records.",
+  "exit_code": 1,
+  "id": "signature/mixed-components",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "A manifest signer of an unregistered suite.",
+  "exit_code": 1,
+  "id": "container/manifest-suite-unknown",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

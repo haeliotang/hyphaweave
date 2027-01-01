@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery with a recovery key that was not committed to.",
+  "exit_code": 1,
+  "id": "identity/recovery-wrong-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The same receipt without an anchor says nothing.",
+  "exit_code": 0,
+  "id": "evidence/stale-untrusted",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

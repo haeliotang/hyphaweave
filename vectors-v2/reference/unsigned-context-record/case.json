@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "reference",
+  "context": "context",
+  "description": "A reference to an unsigned record that is only in --context: the container does not speak for it.",
+  "exit_code": 0,
+  "id": "reference/unsigned-context-record",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

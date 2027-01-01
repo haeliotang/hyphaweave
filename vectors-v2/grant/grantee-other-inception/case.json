@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The grant names another inception than the anchor of the grantee.",
+  "exit_code": 1,
+  "id": "grant/grantee-other-inception",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

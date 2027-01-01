@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "No signer is the actor.",
+  "exit_code": 1,
+  "id": "envelope/signers-not-actor",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

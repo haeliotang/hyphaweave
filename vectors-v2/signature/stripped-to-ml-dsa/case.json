@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "Only the ML-DSA-65 component is left.",
+  "exit_code": 1,
+  "id": "signature/stripped-to-ml-dsa",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

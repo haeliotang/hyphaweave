@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "An ML-DSA-65 receipt, renewed by an SLH-DSA one: lattice.",
+  "exit_code": 0,
+  "id": "evidence/lattice-renewed-by-hash-based",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

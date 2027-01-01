@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "A signer names the unregistered suite ml-dsa-65: refused, never ignored.",
+  "exit_code": 1,
+  "id": "signature/suite-ml-dsa-65",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

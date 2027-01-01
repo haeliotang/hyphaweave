@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "Three renewals of an SLH-DSA receipt: the strongest one counts.",
+  "exit_code": 0,
+  "id": "evidence/hash-based-strongest-renewal",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

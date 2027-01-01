@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-seal"
+  ],
+  "category": "seal",
+  "context": "context",
+  "description": "A tree has no blob.",
+  "exit_code": 1,
+  "id": "seal/tree-with-blob",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

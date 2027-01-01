@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A planned recovery may not leave the composite suite.",
+  "exit_code": 1,
+  "id": "identity/recovery-to-slh-dsa-planned",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

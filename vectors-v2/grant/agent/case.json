@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "An agent acts under a grant; the grant introduces its log.",
+  "exit_code": 0,
+  "id": "grant/agent",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

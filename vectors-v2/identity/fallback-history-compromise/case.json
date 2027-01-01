@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The history_cutoff of key-compromise ends the SLH-DSA keys too.",
+  "exit_code": 1,
+  "id": "identity/fallback-history-compromise",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

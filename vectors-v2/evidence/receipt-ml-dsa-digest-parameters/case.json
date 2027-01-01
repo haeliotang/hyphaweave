@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "id-ml-dsa-65 with NULL parameters of the digest algorithm.",
+  "exit_code": 1,
+  "id": "evidence/receipt-ml-dsa-digest-parameters",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

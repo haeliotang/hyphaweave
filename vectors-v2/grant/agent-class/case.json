@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The grantee is a program that acts as an agent.",
+  "exit_code": 1,
+  "id": "grant/agent-class",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

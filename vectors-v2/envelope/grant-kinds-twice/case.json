@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "A grant with a kind twice.",
+  "exit_code": 1,
+  "id": "envelope/grant-kinds-twice",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

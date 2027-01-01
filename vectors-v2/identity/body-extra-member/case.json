@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": null,
+  "description": "Bodies of registered kinds are closed.",
+  "exit_code": 1,
+  "id": "identity/body-extra-member",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z1: the central sizes are ZIP64 values and the data descriptor has 4-octet sizes.",
+  "exit_code": 1,
+  "id": "container/zip-zip64-descriptor-narrow",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

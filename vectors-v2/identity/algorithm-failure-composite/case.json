@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "algorithm-failure with composite keys.",
+  "exit_code": 1,
+  "id": "identity/algorithm-failure-composite",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "consent",
+  "context": "context",
+  "description": "The cited consent is not in the context.",
+  "exit_code": 0,
+  "id": "consent/unresolved",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "Only the Ed25519 component is left.",
+  "exit_code": 1,
+  "id": "container/manifest-signature-stripped",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

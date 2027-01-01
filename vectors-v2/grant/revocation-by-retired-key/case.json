@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "The key of the revocation has a retired cutoff: the revocation keeps its effect.",
+  "exit_code": 1,
+  "id": "grant/revocation-by-retired-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

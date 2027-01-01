@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "A revocation by the granter that is itself invalid (its reference has another id).",
+  "exit_code": 0,
+  "id": "grant/revocation-invalid-ignored",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

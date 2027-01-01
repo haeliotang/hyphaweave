@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "consent",
+  "context": "context",
+  "description": "valid_from is later than valid_until.",
+  "exit_code": 1,
+  "id": "consent/window",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

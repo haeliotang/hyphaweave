@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The log of the agent forks; a grant does not decide between the branches.",
+  "exit_code": 1,
+  "id": "grant/agent-fork",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "An agent-only member for a human.",
+  "exit_code": 1,
+  "id": "envelope/actor-human-with-model",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "The erased record is still in the container.",
+  "exit_code": 1,
+  "id": "erasure/container-original-kept",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

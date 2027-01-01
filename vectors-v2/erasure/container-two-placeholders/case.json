@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "Two placeholders name one digest.",
+  "exit_code": 1,
+  "id": "erasure/container-two-placeholders",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

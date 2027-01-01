@@ -264,7 +264,7 @@ mod tests {
     use super::*;
 
     // RFC 8032 §7.1 test vectors, transcribed from the stored RFC text
-    // (`vectors/external/rfc8032/rfc8032.txt`). The integration test parses
+    // (`vectors-v2/external/rfc8032/rfc8032.txt`). The integration test parses
     // the same file; the copies here keep the unit tests self-contained.
     const TEST_1_SEED: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
     const TEST_1_PUBLIC: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
@@ -397,7 +397,7 @@ mod tests {
     ];
 
     /// The eight canonical encodings of the small-order points
-    /// (`vectors/keys/edge-points/index.json`).
+    /// (`archive/v1/vectors/keys/edge-points/index.json`).
     const SMALL_ORDER_ENCODINGS: [&str; 8] = [
         "0000000000000000000000000000000000000000000000000000000000000000",
         "0000000000000000000000000000000000000000000000000000000000000080",
@@ -416,7 +416,7 @@ mod tests {
     /// `y = p` (not reduced modulo `p`).
     const NONCANONICAL_Y_P_ENCODING: &str =
         "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f";
-    /// A mixed-order public key from `vectors/keys/edge-points/`.
+    /// A mixed-order public key from `archive/v1/vectors/keys/edge-points/`.
     const MIXED_ORDER_A_ENCODING: &str =
         "95bdb6042e891155f3f55a3336f7d8b08fd2b5d61bfb79bf59f662bb36c3a288";
     /// Compressed encoding of the Ed25519 base point (a prime-order group

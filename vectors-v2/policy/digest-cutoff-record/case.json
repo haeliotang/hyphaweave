@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": null,
+  "description": "A record target after the digest cutoff (without --context, which would be a usage error).",
+  "exit_code": 1,
+  "id": "policy/digest-cutoff-record",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

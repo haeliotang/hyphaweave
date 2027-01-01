@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": null,
+  "description": "The same event without an anchor or a grant.",
+  "exit_code": 1,
+  "id": "identity/untrusted",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

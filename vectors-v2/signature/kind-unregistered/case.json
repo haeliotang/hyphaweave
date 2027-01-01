@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "A weave. kind that the specification does not register.",
+  "exit_code": 1,
+  "id": "signature/kind-unregistered",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

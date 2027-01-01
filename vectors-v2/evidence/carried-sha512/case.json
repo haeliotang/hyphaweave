@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A carried set with a sha512 receipt is left out.",
+  "exit_code": 1,
+  "id": "evidence/carried-sha512",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

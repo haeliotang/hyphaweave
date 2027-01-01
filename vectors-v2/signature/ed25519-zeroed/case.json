@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "stripping",
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "The Ed25519 component is replaced by zeros.",
+  "exit_code": 1,
+  "id": "signature/ed25519-zeroed",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

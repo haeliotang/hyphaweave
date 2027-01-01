@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "One of two signatures is removed.",
+  "exit_code": 1,
+  "id": "signature/cosigner-removed",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

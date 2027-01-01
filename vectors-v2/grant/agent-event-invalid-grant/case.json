@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "A grant that is not valid introduces nothing.",
+  "exit_code": 1,
+  "id": "grant/agent-event-invalid-grant",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

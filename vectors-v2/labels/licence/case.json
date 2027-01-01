@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "labels",
+  "context": "context",
+  "description": "A nested licence expression.",
+  "exit_code": 0,
+  "id": "labels/licence",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

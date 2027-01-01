@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": null,
+  "description": "A public key that does not give its key id.",
+  "exit_code": 1,
+  "id": "identity/public-key-mismatch",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

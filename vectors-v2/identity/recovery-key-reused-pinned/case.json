@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A pin after the genuine recovery defeats the reuse.",
+  "exit_code": 0,
+  "id": "identity/recovery-key-reused-pinned",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

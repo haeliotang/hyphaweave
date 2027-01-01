@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stolen-control-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The old control key signs a second rotation after the recovery: no effect.",
+  "exit_code": 0,
+  "id": "identity/rotation-in-closed-epoch",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

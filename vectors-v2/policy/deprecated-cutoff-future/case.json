@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "The cutoff has not come yet.",
+  "exit_code": 0,
+  "id": "policy/deprecated-cutoff-future",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

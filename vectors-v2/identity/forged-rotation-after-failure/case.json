@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "recovery-precedence"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "Forged composite rotations are superseded by the recovery.",
+  "exit_code": 0,
+  "id": "identity/forged-rotation-after-failure",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

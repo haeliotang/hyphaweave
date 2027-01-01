@@ -211,13 +211,6 @@ pub fn is_uri_hint(text: &str) -> bool {
     has_content
 }
 
-/// True when `text` is a valid UTF-8 string of at most `limit` scalar values
-/// (used for body string-length rules).
-#[must_use]
-pub fn scalars_at_most(text: &str, limit: usize) -> bool {
-    text.chars().count() <= limit
-}
-
 /// True when `text` has between `min` and `max` Unicode scalar values.
 #[must_use]
 pub fn scalars_between(text: &str, min: usize, max: usize) -> bool {

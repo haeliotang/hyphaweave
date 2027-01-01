@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "The delegated grant itself after the revocation of its parent.",
+  "exit_code": 1,
+  "id": "grant/delegated-grant-of-revoked-root",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

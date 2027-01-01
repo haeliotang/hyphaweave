@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "The consent is left out and a stranger withdraws it: undecided, not withdrawn.",
+  "exit_code": 1,
+  "id": "consent/revoked-by-other-hidden-consent",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

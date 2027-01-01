@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "backdating"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The thief backdates the record: claims never decide.",
+  "exit_code": 1,
+  "id": "identity/key-compromised-backdated",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

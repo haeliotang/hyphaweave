@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "json",
+  "context": "context",
+  "description": "The integer 2^53.",
+  "exit_code": 1,
+  "id": "json/integer-range",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

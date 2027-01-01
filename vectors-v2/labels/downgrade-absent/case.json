@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "labels",
+  "context": "context",
+  "description": "A derived record has no sensitivity.",
+  "exit_code": 1,
+  "id": "labels/downgrade-absent",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

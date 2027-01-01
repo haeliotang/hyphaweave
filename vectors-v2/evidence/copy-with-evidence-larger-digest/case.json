@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "Two copies of a grant of a compromised key; only the one with the larger file digest has evidence.",
+  "exit_code": 0,
+  "id": "evidence/copy-with-evidence-larger-digest",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

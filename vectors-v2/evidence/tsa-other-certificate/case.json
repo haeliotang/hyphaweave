@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The anchor names another certificate of the same key.",
+  "exit_code": 0,
+  "id": "evidence/tsa-other-certificate",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

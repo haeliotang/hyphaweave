@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "A file outside the layout and a wrong CRC-32: the layout is tested first and alone.",
+  "exit_code": 1,
+  "id": "container/zip-layout-before-crc",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

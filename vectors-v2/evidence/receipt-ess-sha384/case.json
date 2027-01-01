@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "signingCertificateV2 uses SHA-384.",
+  "exit_code": 0,
+  "id": "evidence/receipt-ess-sha384",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "A withdrawal with a bad signature does not count.",
+  "exit_code": 0,
+  "id": "consent/revocation-ignored",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

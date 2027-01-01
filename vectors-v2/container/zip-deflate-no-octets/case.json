@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z9: an empty file with the method deflate and no octets.",
+  "exit_code": 1,
+  "id": "container/zip-deflate-no-octets",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "The cited digest is that of an ordinary record.",
+  "exit_code": 1,
+  "id": "signature/event-is-no-event",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The attribute contentType occurs twice.",
+  "exit_code": 1,
+  "id": "evidence/receipt-twice-content-type",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

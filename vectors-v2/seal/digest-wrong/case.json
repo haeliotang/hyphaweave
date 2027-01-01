@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-seal"
+  ],
+  "category": "seal",
+  "context": "context",
+  "description": "The seal has the digest of other bytes.",
+  "exit_code": 1,
+  "id": "seal/digest-wrong",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/manifest.json",
+  "title": "weave-record/2 container manifest",
+  "description": "manifest.json of a container. Version 2.0. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md. A schema failure does not determine the error code; the text does.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "origin",
+    "created_at",
+    "records",
+    "blobs",
+    "previous_manifest",
+    "signers"
+  ],
+  "properties": {
+    "format": {
+      "const": "weave-record/2"
+    },
+    "origin": {
+      "$ref": "common.json#/$defs/origin"
+    },
+    "created_at": {
+      "$ref": "common.json#/$defs/ts"
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest",
+          "file_digest",
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "common.json#/$defs/digest"
+          },
+          "file_digest": {
+            "$ref": "common.json#/$defs/digest"
+          },
+          "id": {
+            "$ref": "common.json#/$defs/record_id"
+          },
+          "kind": {
+            "$ref": "common.json#/$defs/kind_name"
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 50000,
+      "uniqueItems": true
+    },
+    "blobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest",
+          "size"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "common.json#/$defs/digest"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          }
+        }
+      },
+      "minItems": 0,
+      "maxItems": 10000,
+      "uniqueItems": true
+    },
+    "previous_manifest": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "digest",
+            "format"
+          ],
+          "properties": {
+            "digest": {
+              "$ref": "common.json#/$defs/digest"
+            },
+            "format": {
+              "const": "weave-record/2"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "digest",
+            "format"
+          ],
+          "properties": {
+            "digest": {
+              "$ref": "common.json#/$defs/v1_digest"
+            },
+            "format": {
+              "const": "weave-record/1"
+            }
+          }
+        }
+      ]
+    },
+    "signers": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "common.json#/$defs/signer"
+          },
+          {
+            "properties": {
+              "event": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true
+    }
+  }
+}

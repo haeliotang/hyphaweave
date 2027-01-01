@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "json",
+  "context": "context",
+  "description": "A canonical signed record of a project kind.",
+  "exit_code": 0,
+  "id": "json/canonical",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

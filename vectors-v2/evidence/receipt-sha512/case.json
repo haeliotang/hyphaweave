@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A receipt with a sha512 imprint over every file.",
+  "exit_code": 0,
+  "id": "evidence/receipt-sha512",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

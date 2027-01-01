@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z9: a complete literal and length code of 287 symbols.",
+  "exit_code": 1,
+  "id": "container/zip-deflate-287-literals",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

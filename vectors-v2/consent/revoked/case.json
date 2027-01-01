@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "The consent was withdrawn.",
+  "exit_code": 1,
+  "id": "consent/revoked",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

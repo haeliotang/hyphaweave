@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The publisher has no anchor.",
+  "exit_code": 1,
+  "id": "container/publisher-untrusted",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

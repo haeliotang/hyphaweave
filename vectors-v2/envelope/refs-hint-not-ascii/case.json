@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "A hint with a character outside ASCII.",
+  "exit_code": 1,
+  "id": "envelope/refs-hint-not-ascii",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

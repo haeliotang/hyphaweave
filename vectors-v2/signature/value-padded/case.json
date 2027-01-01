@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "The base64url value has padding.",
+  "exit_code": 1,
+  "id": "signature/value-padded",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

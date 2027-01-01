@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A rotation declares a cutoff for a key that it keeps.",
+  "exit_code": 1,
+  "id": "identity/cutoff-for-kept-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

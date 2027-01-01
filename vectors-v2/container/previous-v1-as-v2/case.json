@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-predecessor"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "A version 1 predecessor is linked as version 2.",
+  "exit_code": 1,
+  "id": "container/previous-v1-as-v2",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

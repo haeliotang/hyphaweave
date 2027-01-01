@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The anchor of alice names the inception event of bob.",
+  "exit_code": 1,
+  "id": "identity/anchor-names-foreign-event",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

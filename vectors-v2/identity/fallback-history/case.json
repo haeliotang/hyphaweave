@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A composite key from before the failure needs evidence before history_cutoff, also where the suite is approved.",
+  "exit_code": 1,
+  "id": "identity/fallback-history",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

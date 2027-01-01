@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "pin-rollback"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The context has only an old copy of the log (pin rollback).",
+  "exit_code": 1,
+  "id": "identity/rollback-below-pin",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

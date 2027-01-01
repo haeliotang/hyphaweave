@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A kept record key gets another valid_until.",
+  "exit_code": 1,
+  "id": "identity/rotation-changes-kept-entry",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

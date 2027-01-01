@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "The policy file need not be canonical; its digest is that of the canonical form.",
+  "exit_code": 0,
+  "id": "policy/not-canonical",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

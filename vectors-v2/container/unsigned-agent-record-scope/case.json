@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The publisher does not replace the grant.",
+  "exit_code": 1,
+  "id": "container/unsigned-agent-record-scope",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

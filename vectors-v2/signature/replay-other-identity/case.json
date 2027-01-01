@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "cross-protocol-replay"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "A signature that names another identity. Everything else is right.",
+  "exit_code": 1,
+  "id": "signature/replay-other-identity",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The SLH-DSA key is a BIT STRING with an unused bit.",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-key-unused-bits",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

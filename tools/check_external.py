@@ -5,7 +5,7 @@
 """Gate 4: cross-check the reference verifier against official external data.
 
 This tool is **not** a vector generator and it does not use the repository's own
-vectors.  It reads the unmodified third-party data under ``vectors/external/``
+vectors.  It reads the unmodified third-party data under ``vectors-v2/external/``
 and checks that the reference verifier agrees with it, using the documented
 stricter-profile mapping:
 
@@ -13,7 +13,7 @@ stricter-profile mapping:
   ``cyberphone/json-canonicalization``.  The four integer-only documents must
   canonicalize to the official output bytes; the two documents containing
   floating-point numbers must be **rejected** (``E_JSON_NUMBER_NOT_INTEGER``)
-  because ``weave-record/1`` only represents integers.
+  because a record only represents integers.
 * RFC 8032 §7.1: all five Ed25519 test vectors must verify.
 * Project Wycheproof Ed25519: ``valid`` -> accept, ``invalid`` -> reject and
   ``acceptable`` -> **reject** (decided profile Q1, Inceptless decision
@@ -56,7 +56,9 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
-EXTERNAL = REPO / "vectors" / "external"
+EXTERNAL = REPO / "vectors-v2" / "external"
+#: The directories of this tool; ``v2/check_kat.py`` reads the others.
+SOURCES = ("rfc8032", "rfc8785-jcs", "wycheproof-ed25519")
 
 REJECTION_CODE_PREFIXES = ("E_SIG_", "E_KEY_", "E_ENV_SIG")
 
@@ -130,9 +132,7 @@ def check_external_data() -> None:
     """Re-hash every retrieved official file and the SOURCE.json manifests."""
     if not EXTERNAL.is_dir():
         raise CheckFailure("missing external data directory: %s" % EXTERNAL)
-    source_dirs = sorted(path for path in EXTERNAL.iterdir() if path.is_dir())
-    if not source_dirs:
-        raise CheckFailure("no external data sources under %s" % EXTERNAL)
+    source_dirs = [EXTERNAL / name for name in SOURCES]
     for source_dir in source_dirs:
         source_json = source_dir / "SOURCE.json"
         sums_file = source_dir / "SHA256SUMS"
@@ -515,7 +515,7 @@ def _wycheproof_expected_accept(result: str) -> bool | None:
 
 
 def check_wycheproof(verify) -> None:
-    path = EXTERNAL / "wycheproof" / "testvectors_v1" / "ed25519_test.json"
+    path = EXTERNAL / "wycheproof-ed25519" / "testvectors_v1" / "ed25519_test.json"
     if not path.is_file():
         raise CheckFailure("missing Wycheproof file: %s" % path)
     document = load_json(path)

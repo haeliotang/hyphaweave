@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "cross-protocol-replay"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "A signature whose message names another key. Everything else is right.",
+  "exit_code": 1,
+  "id": "signature/replay-other-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

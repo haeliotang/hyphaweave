@@ -1,12 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! RFC 3161 timestamp verification (§12).
-//!
-//! The renewal chain of one manifest is verified in the complete check order of
-//! §12.2 (W6): the file checks of every listed receipt, then the chain shape
-//! (check 14), then checks 1–13 and 15 per receipt in chain order. The first
-//! failing check is that receipt's only code.
+//! The parsing, certificate and CMS checks of an RFC 3161 receipt (§12.2),
+//! which weave-record-2 §9.4 uses; see [`crate::v2::receipt`].
 //!
 //! Check 1 is a real strict-DER check (W3, X1, X6, X7). Its rules come from
 //! X.690 and the ASN.1 module definitions of RFC 3161, RFC 5652, RFC 5280 and
@@ -33,15 +29,11 @@
 //! Only the cryptographic primitives are rented: SHA-2 from `sha2`, RSA
 //! PKCS#1 v1.5 from `rsa`, ECDSA P-256/P-384 from `p256`/`p384`.
 
-use std::collections::BTreeMap;
-
 use sha2::{Digest, Sha256, Sha384, Sha512};
 
 use crate::der::{self, universal, Class, DerError, Tlv};
-use crate::digest;
 use crate::error_codes::{e, Code};
 use crate::limits;
-use crate::options::UsageError;
 use crate::time::Timestamp;
 
 // --------------------------------------------------------------------------
@@ -49,26 +41,26 @@ use crate::time::Timestamp;
 // --------------------------------------------------------------------------
 
 const ID_SIGNED_DATA: &str = "1.2.840.113549.1.7.2";
-const ID_CT_TSTINFO: &str = "1.2.840.113549.1.9.16.1.4";
+pub(crate) const ID_CT_TSTINFO: &str = "1.2.840.113549.1.9.16.1.4";
 const ID_CONTENT_TYPE: &str = "1.2.840.113549.1.9.3";
 const ID_MESSAGE_DIGEST: &str = "1.2.840.113549.1.9.4";
 const ID_SIGNING_CERTIFICATE_V2: &str = "1.2.840.113549.1.9.16.2.47";
 const ID_SHA224: &str = "2.16.840.1.101.3.4.2.4";
-const ID_SHA256: &str = "2.16.840.1.101.3.4.2.1";
-const ID_SHA384: &str = "2.16.840.1.101.3.4.2.2";
-const ID_SHA512: &str = "2.16.840.1.101.3.4.2.3";
-const RSA_ENCRYPTION: &str = "1.2.840.113549.1.1.1";
+pub(crate) const ID_SHA256: &str = "2.16.840.1.101.3.4.2.1";
+pub(crate) const ID_SHA384: &str = "2.16.840.1.101.3.4.2.2";
+pub(crate) const ID_SHA512: &str = "2.16.840.1.101.3.4.2.3";
+pub(crate) const RSA_ENCRYPTION: &str = "1.2.840.113549.1.1.1";
 const SHA224_WITH_RSA: &str = "1.2.840.113549.1.1.14";
-const SHA256_WITH_RSA: &str = "1.2.840.113549.1.1.11";
-const SHA384_WITH_RSA: &str = "1.2.840.113549.1.1.12";
-const SHA512_WITH_RSA: &str = "1.2.840.113549.1.1.13";
+pub(crate) const SHA256_WITH_RSA: &str = "1.2.840.113549.1.1.11";
+pub(crate) const SHA384_WITH_RSA: &str = "1.2.840.113549.1.1.12";
+pub(crate) const SHA512_WITH_RSA: &str = "1.2.840.113549.1.1.13";
 const ECDSA_WITH_SHA224: &str = "1.2.840.10045.4.3.1";
-const ECDSA_WITH_SHA256: &str = "1.2.840.10045.4.3.2";
-const ECDSA_WITH_SHA384: &str = "1.2.840.10045.4.3.3";
+pub(crate) const ECDSA_WITH_SHA256: &str = "1.2.840.10045.4.3.2";
+pub(crate) const ECDSA_WITH_SHA384: &str = "1.2.840.10045.4.3.3";
 const ECDSA_WITH_SHA512: &str = "1.2.840.10045.4.3.4";
-const ID_EC_PUBLIC_KEY: &str = "1.2.840.10045.2.1";
-const PRIME256V1: &str = "1.2.840.10045.3.1.7";
-const SECP384R1: &str = "1.3.132.0.34";
+pub(crate) const ID_EC_PUBLIC_KEY: &str = "1.2.840.10045.2.1";
+pub(crate) const PRIME256V1: &str = "1.2.840.10045.3.1.7";
+pub(crate) const SECP384R1: &str = "1.3.132.0.34";
 const ID_KP_TIME_STAMPING: &str = "1.3.6.1.5.5.7.3.8";
 const ID_CE_KEY_USAGE: &str = "2.5.29.15";
 const ID_CE_EXT_KEY_USAGE: &str = "2.5.29.37";
@@ -80,445 +72,13 @@ const ESS_DEFAULT_HASH_ALGORITHM: [u8; 13] = [
     0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
 ];
 
-fn is_oid(content: &[u8], dotted: &str) -> bool {
+pub(crate) fn is_oid(content: &[u8], dotted: &str) -> bool {
     content == der::oid(dotted).as_slice()
 }
 
 // --------------------------------------------------------------------------
-// Public model
+// Accuracy (check 13)
 // --------------------------------------------------------------------------
-
-/// State of one timestamp receipt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReceiptState {
-    /// Checks 1–15 of §12.2 passed, with usable accuracy.
-    Verified,
-    /// Structure and CMS pass, but the receipt is not verified-and-trusted (no
-    /// matching anchor) or its accuracy is unusable evidence (T3).
-    PresentUnverified,
-    /// A file, chain, format or cryptographic check failed.
-    Invalid,
-}
-
-/// Outcome of verifying one receipt.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReceiptOutcome {
-    /// Receipt state.
-    pub state: ReceiptState,
-    /// `genTime` truncated to whole milliseconds, filled once checks 1–4 passed
-    /// (§14.6).
-    pub gen_time: Option<Timestamp>,
-    /// `accuracy` in integer microseconds when it is usable evidence (absent
-    /// `accuracy` = 0); `None` when unusable or not established.
-    pub accuracy_us: Option<i64>,
-    /// The receipt's only reported code (§12.2 W6): the first failing check, or
-    /// `E_TS_UNTRUSTED` for a present-unverified receipt.
-    pub error: Option<Code>,
-}
-
-/// One `timestamps[]` entry of the attestation file (§11.3).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AttestationTimestamp {
-    /// `sha256:<hex>` of the raw receipt bytes.
-    pub digest: String,
-    /// Container-relative receipt path.
-    pub path: String,
-    /// Path of the previous receipt in the renewal chain, or `None` for the
-    /// first receipt.
-    pub renews: Option<String>,
-}
-
-/// Result of the timestamp phase of one manifest.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChainEvidence {
-    /// One outcome per `timestamps[]` entry, in attestation order.
-    pub receipts: Vec<ReceiptOutcome>,
-    /// The report order of the receipts (§12.4): positions in the attestation
-    /// array, in chain order from the head when the file checks and check 14
-    /// passed, otherwise in array order.
-    pub order: Vec<usize>,
-    /// `E_TS_RENEWAL` when the chain shape (check 14) failed.
-    pub chain_error: Option<Code>,
-    /// True only when every receipt is verified, trusted and usable.
-    pub anchor_verified: bool,
-    /// True when `receipts` holds only the outcome that carries the
-    /// `E_TS_FILE` of an unlisted `.tsr` while no receipt is listed (S2/F54):
-    /// there is then no timestamp evidence at all for §9.4.
-    pub none_listed: bool,
-}
-
-/// The three §9.4 outcomes of the compromise rescue rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Rescue {
-    /// A verified, trusted, usable receipt satisfies `genTime + accuracy < T`.
-    Rescued,
-    /// Receipts are present, but none is verified, trusted and usable (case 2).
-    Untrusted,
-    /// No evidence at all, or the trusted usable evidence does not rescue
-    /// (case 3).
-    Fails,
-}
-
-impl ChainEvidence {
-    /// Empty evidence, used when a target has no timestamp chain (record
-    /// target, L0/L1 container).
-    #[must_use]
-    pub fn none() -> Self {
-        Self {
-            receipts: Vec::new(),
-            order: Vec::new(),
-            chain_error: None,
-            anchor_verified: false,
-            none_listed: false,
-        }
-    }
-
-    /// True when any receipt is listed.
-    #[must_use]
-    pub fn has_receipts(&self) -> bool {
-        !self.receipts.is_empty()
-    }
-
-    /// The §9.4 compromise rule for a revocation effective at `t_ms` (Unix
-    /// milliseconds): `genTime_ms × 1000 + accuracy_us < T_ms × 1000`, with
-    /// checked fixed-width arithmetic (S11, T3). An overflow never rescues.
-    #[must_use]
-    pub fn rescue(&self, t_ms: i64) -> Rescue {
-        if self.receipts.is_empty() || self.none_listed {
-            return Rescue::Fails;
-        }
-        let Some(boundary) = t_ms.checked_mul(1_000) else {
-            return Rescue::Fails;
-        };
-        let mut any_usable_trusted = false;
-        for receipt in &self.receipts {
-            if receipt.state != ReceiptState::Verified {
-                continue;
-            }
-            let (Some(gen_time), Some(accuracy_us)) = (receipt.gen_time, receipt.accuracy_us)
-            else {
-                continue;
-            };
-            any_usable_trusted = true;
-            let bound = gen_time
-                .to_unix_millis()
-                .checked_mul(1_000)
-                .and_then(|value| value.checked_add(accuracy_us));
-            if bound.is_some_and(|bound| bound < boundary) {
-                return Rescue::Rescued;
-            }
-        }
-        if any_usable_trusted {
-            Rescue::Fails
-        } else {
-            Rescue::Untrusted
-        }
-    }
-
-    /// The timestamp phase's reported codes: the codes of every failing
-    /// receipt together (§12.2 W6), sorted and unique.
-    #[must_use]
-    pub fn reported_codes(&self) -> Vec<Code> {
-        if let Some(code) = self.chain_error {
-            return vec![code];
-        }
-        let mut codes: Vec<Code> = self
-            .receipts
-            .iter()
-            .filter_map(|receipt| receipt.error)
-            .collect();
-        codes.sort_unstable();
-        codes.dedup();
-        codes
-    }
-}
-
-/// Runs the whole timestamp phase over one manifest digest (§12.2 W6).
-///
-/// `files` maps container-relative paths to receipt bytes. `trust_anchors`
-/// holds the SHA-256 digests of the DER encodings of the `--tsa-trust`
-/// certificates (§12.3).
-#[must_use]
-pub fn verify_chain(
-    entries: &[AttestationTimestamp],
-    manifest_digest: &[u8; 32],
-    files: &BTreeMap<String, Vec<u8>>,
-    trust_anchors: &[[u8; 32]],
-) -> ChainEvidence {
-    if entries.is_empty() {
-        return ChainEvidence::none();
-    }
-    // (1) File checks for every listed receipt.
-    let mut file_errors: Vec<Option<Code>> = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let error = match files.get(&entry.path) {
-            None => Some(e::TS_FILE),
-            Some(bytes) if bytes.len() > limits::MAX_TIMESTAMP_BYTES => Some(e::JSON_SIZE),
-            Some(bytes) if digest::sha256_digest_string(bytes) != entry.digest => Some(e::TS_FILE),
-            Some(_) => None,
-        };
-        file_errors.push(error);
-    }
-    let array_order: Vec<usize> = (0..entries.len()).collect();
-    if file_errors.iter().any(Option::is_some) {
-        return ChainEvidence {
-            receipts: file_errors
-                .into_iter()
-                .map(|error| ReceiptOutcome {
-                    state: ReceiptState::Invalid,
-                    gen_time: None,
-                    accuracy_us: None,
-                    error,
-                })
-                .collect(),
-            order: array_order,
-            chain_error: None,
-            anchor_verified: false,
-            none_listed: false,
-        };
-    }
-    // (2) Chain shape (check 14): the chain order comes from the `renews`
-    // links alone, never from the array order (§12.4).
-    let order = match renewal_chain_order(entries) {
-        Ok(order) => order,
-        Err(code) => {
-            return ChainEvidence {
-                receipts: entries
-                    .iter()
-                    .map(|_| ReceiptOutcome {
-                        state: ReceiptState::Invalid,
-                        gen_time: None,
-                        accuracy_us: None,
-                        error: None,
-                    })
-                    .collect(),
-                order: array_order,
-                chain_error: Some(code),
-                anchor_verified: false,
-                none_listed: false,
-            };
-        }
-    };
-    // (3) Per receipt, in chain order; each outcome is stored at the
-    // receipt's position in the attestation array.
-    let mut outcomes: Vec<Option<ReceiptOutcome>> = vec![None; entries.len()];
-    for (step, &position) in order.iter().enumerate() {
-        let bytes = files
-            .get(&entries[position].path)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let imprint = if step == 0 {
-            *manifest_digest
-        } else {
-            let previous = files
-                .get(&entries[order[step - 1]].path)
-                .map(Vec::as_slice)
-                .unwrap_or_default();
-            digest::sha256_concat(&[previous, manifest_digest.as_slice()])
-        };
-        outcomes[position] = Some(verify_receipt(bytes, &imprint, trust_anchors));
-    }
-    let receipts: Vec<ReceiptOutcome> = outcomes
-        .into_iter()
-        .map(|outcome| {
-            outcome.unwrap_or(ReceiptOutcome {
-                state: ReceiptState::Invalid,
-                gen_time: None,
-                accuracy_us: None,
-                error: None,
-            })
-        })
-        .collect();
-    let anchor_verified = receipts
-        .iter()
-        .all(|receipt| receipt.state == ReceiptState::Verified);
-    ChainEvidence {
-        receipts,
-        order,
-        chain_error: None,
-        anchor_verified,
-        none_listed: false,
-    }
-}
-
-/// Check 14 (§12.2, §12.4): the attestation positions in chain order, or
-/// `E_TS_RENEWAL`.
-///
-/// The walk starts at the first receipt whose `renews` is null and follows,
-/// from each receipt, the first receipt that renews it, for at most `n`
-/// steps. The chain is single and complete exactly when the walk visits every
-/// listed receipt once: a second head, a fork, a cycle, a `renews` that names
-/// an unlisted receipt or a head that renews itself all leave a receipt
-/// unvisited. Along the chain the receipt number strictly increases, compared
-/// as (number of digits, digits) since the number has no leading zero, so
-/// numbers of any size compare without conversion.
-fn renewal_chain_order(entries: &[AttestationTimestamp]) -> Result<Vec<usize>, Code> {
-    let count = entries.len();
-    let mut order = Vec::with_capacity(count);
-    let mut visited = vec![false; count];
-    let mut current = entries.iter().position(|entry| entry.renews.is_none());
-    while let Some(position) = current {
-        if visited[position] || order.len() == count {
-            break;
-        }
-        visited[position] = true;
-        order.push(position);
-        let path = entries[position].path.as_str();
-        current = entries
-            .iter()
-            .position(|entry| entry.renews.as_deref() == Some(path));
-    }
-    if order.len() != count || visited.iter().any(|seen| !seen) {
-        return Err(e::TS_RENEWAL);
-    }
-    let increases = order.windows(2).all(|pair| {
-        receipt_number_key(&entries[pair[0]].path) < receipt_number_key(&entries[pair[1]].path)
-    });
-    if increases {
-        Ok(order)
-    } else {
-        Err(e::TS_RENEWAL)
-    }
-}
-
-/// Sort key of the receipt number `n` of `signatures/timestamp-<n>.tsr`:
-/// (number of digits, digits). A path outside the grammar (reachable only
-/// when a test hook skips `E_MANIFEST_SCHEMA`) sorts after every number.
-fn receipt_number_key(path: &str) -> (usize, &str) {
-    match path
-        .strip_prefix("signatures/timestamp-")
-        .and_then(|rest| rest.strip_suffix(".tsr"))
-    {
-        Some(number) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => {
-            (number.len(), number)
-        }
-        _ => (usize::MAX, ""),
-    }
-}
-
-// --------------------------------------------------------------------------
-// Per-receipt checks 1–13 and 15
-// --------------------------------------------------------------------------
-
-fn invalid(error: Code, gen_time: Option<Timestamp>) -> ReceiptOutcome {
-    ReceiptOutcome {
-        state: ReceiptState::Invalid,
-        gen_time,
-        accuracy_us: None,
-        error: Some(error),
-    }
-}
-
-/// Verifies one receipt against the §12.2 table in its fixed order.
-#[must_use]
-pub fn verify_receipt(
-    bytes: &[u8],
-    expected_imprint: &[u8; 32],
-    trust_anchors: &[[u8; 32]],
-) -> ReceiptOutcome {
-    // Check 1 (1a–1e).
-    let Ok(token) = check_one(bytes) else {
-        return invalid(e::TS_SCHEMA, None);
-    };
-    // Check 2: content type and the TSTInfo (1a–1c on its own, version 1).
-    if !is_oid(token.econtent_type, ID_CT_TSTINFO) {
-        return invalid(e::TS_SCHEMA, None);
-    }
-    let Some(econtent) = token.econtent else {
-        return invalid(e::TS_SCHEMA, None);
-    };
-    let Ok(tst) = decode_tst_info(econtent) else {
-        return invalid(e::TS_SCHEMA, None);
-    };
-    if tst.version != [0x01] {
-        return invalid(e::TS_SCHEMA, None);
-    }
-    // Check 3.
-    if !is_oid(tst.imprint_algorithm, ID_SHA256) {
-        return invalid(e::TS_SCHEMA, None);
-    }
-    // Check 4.
-    if tst.hashed_message != expected_imprint.as_slice() {
-        return invalid(e::TS_IMPRINT, None);
-    }
-    // Checks 1–4 passed: genTime is reported from here on (§14.6).
-    let gen_time = parse_generalized_time(tst.gen_time);
-    // Check 5.
-    if !is_oid(token.signer.digest_algorithm, ID_SHA256) {
-        return invalid(e::TS_SCHEMA, gen_time);
-    }
-    // Check 6.
-    let Some(scheme) = signature_scheme(token.signer.signature_algorithm) else {
-        return invalid(e::TS_CERT, gen_time);
-    };
-    // Check 7.
-    let Some(certificate) = token.signer_certificate.as_ref() else {
-        return invalid(e::TS_CMS, gen_time);
-    };
-    // Checks 8 and 9.
-    let Some(signed_attributes) = token.signer.signed_attributes else {
-        return invalid(e::TS_CMS, gen_time);
-    };
-    if let Err(code) = check_signed_attributes(&token, certificate, econtent) {
-        return invalid(code, gen_time);
-    }
-    // Check 10: the signature over DER(SET OF SignedAttributes) (RFC 5652
-    // §5.4): the implicit [0] tag is replaced by the universal SET tag.
-    let signed = der::encode(0x31, signed_attributes);
-    if !verify_signature(scheme, certificate.spki, &signed, token.signer.signature) {
-        return invalid(e::TS_CMS, gen_time);
-    }
-    // Check 11.
-    if !certificate_profile_ok(certificate) {
-        return invalid(e::TS_CERT, gen_time);
-    }
-    // Check 12 (genTime itself is check 13; an invalid genTime fails there).
-    if let Some(gen_time) = gen_time {
-        let millis = gen_time.to_unix_millis();
-        let (Some(not_before), Some(not_after)) = (
-            certificate_time_millis(certificate.not_before),
-            certificate_time_millis(certificate.not_after),
-        ) else {
-            return invalid(e::TS_CERT, Some(gen_time));
-        };
-        if millis < not_before || millis > not_after {
-            return invalid(e::TS_CERT, Some(gen_time));
-        }
-    }
-    // Check 13: genTime and the accuracy format; an over-bound or overflowing
-    // total is unusable evidence, not a format error (T3).
-    let Some(gen_time) = gen_time else {
-        return invalid(e::TS_SCHEMA, None);
-    };
-    let accuracy = match accuracy_micros(tst.accuracy) {
-        Ok(accuracy) => accuracy,
-        Err(()) => return invalid(e::TS_SCHEMA, Some(gen_time)),
-    };
-    let Some(accuracy_us) = accuracy else {
-        return ReceiptOutcome {
-            state: ReceiptState::PresentUnverified,
-            gen_time: Some(gen_time),
-            accuracy_us: None,
-            error: Some(e::TS_UNTRUSTED),
-        };
-    };
-    // Check 15: trust (§12.3).
-    let leaf = digest::sha256(certificate.raw);
-    if !trust_anchors.contains(&leaf) {
-        return ReceiptOutcome {
-            state: ReceiptState::PresentUnverified,
-            gen_time: Some(gen_time),
-            accuracy_us: Some(accuracy_us),
-            error: Some(e::TS_UNTRUSTED),
-        };
-    }
-    ReceiptOutcome {
-        state: ReceiptState::Verified,
-        gen_time: Some(gen_time),
-        accuracy_us: Some(accuracy_us),
-        error: None,
-    }
-}
 
 /// One accuracy component: `Err(())` format error, `Ok(None)` too large for a
 /// fixed-width value (unusable), `Ok(Some(v))` its value.
@@ -546,7 +106,7 @@ fn accuracy_component(content: Option<&[u8]>, ranged: bool) -> Result<Option<i64
 /// §12.2 check 13 accuracy: `Ok(Some(us))` usable, `Ok(None)` unusable
 /// (above `MAX_TS_ACCURACY` or overflowing in checked arithmetic), `Err(())` a
 /// format error.
-fn accuracy_micros(accuracy: Option<Accuracy<'_>>) -> Result<Option<i64>, ()> {
+pub(crate) fn accuracy_micros(accuracy: Option<Accuracy<'_>>) -> Result<Option<i64>, ()> {
     let Some(accuracy) = accuracy else {
         return Ok(Some(0));
     };
@@ -567,17 +127,17 @@ fn accuracy_micros(accuracy: Option<Accuracy<'_>>) -> Result<Option<i64>, ()> {
 // Check 1: schema walk (1b/1c), status and versions (1d), signer certificate (1e)
 // --------------------------------------------------------------------------
 
-type DerResult<T> = Result<T, DerError>;
+pub(crate) type DerResult<T> = Result<T, DerError>;
 
 /// A cursor over the components of a SEQUENCE.
-struct Seq<'a> {
+pub(crate) struct Seq<'a> {
     items: Vec<Tlv<'a>>,
     position: usize,
 }
 
 impl<'a> Seq<'a> {
     /// A universal, constructed SEQUENCE.
-    fn new(tlv: &Tlv<'a>) -> DerResult<Self> {
+    pub(crate) fn new(tlv: &Tlv<'a>) -> DerResult<Self> {
         if !tlv.is_universal(universal::SEQUENCE) || !tlv.tag.constructed {
             return Err(DerError("expected SEQUENCE"));
         }
@@ -599,7 +159,7 @@ impl<'a> Seq<'a> {
         })
     }
 
-    fn next(&mut self) -> DerResult<Tlv<'a>> {
+    pub(crate) fn next(&mut self) -> DerResult<Tlv<'a>> {
         let item = *self
             .items
             .get(self.position)
@@ -619,7 +179,7 @@ impl<'a> Seq<'a> {
         }
     }
 
-    fn finish(&self) -> DerResult<()> {
+    pub(crate) fn finish(&self) -> DerResult<()> {
         if self.position == self.items.len() {
             Ok(())
         } else {
@@ -633,7 +193,7 @@ impl<'a> Seq<'a> {
 /// is rebuilt from its content octets by the X.690 rules for its type"). In a
 /// receipt 1a has already judged every TLV; for a `--tsa-trust` anchor, which
 /// gets 1a on its `extnValue`s only (§14.1), this is where they are judged.
-fn universal_primitive<'a>(tlv: &Tlv<'a>, number: u64) -> DerResult<&'a [u8]> {
+pub(crate) fn universal_primitive<'a>(tlv: &Tlv<'a>, number: u64) -> DerResult<&'a [u8]> {
     if tlv.is_universal(number) && !tlv.tag.constructed {
         der::check_typed_content(number, tlv.content)?;
         Ok(tlv.content)
@@ -675,7 +235,7 @@ fn oid_value<'a>(tlv: &Tlv<'a>) -> DerResult<&'a [u8]> {
     universal_primitive(tlv, universal::OID)
 }
 
-fn integer_value<'a>(tlv: &Tlv<'a>) -> DerResult<&'a [u8]> {
+pub(crate) fn integer_value<'a>(tlv: &Tlv<'a>) -> DerResult<&'a [u8]> {
     universal_primitive(tlv, universal::INTEGER)
 }
 
@@ -711,17 +271,24 @@ fn explicit_single<'a>(tlv: &Tlv<'a>) -> DerResult<Tlv<'a>> {
 
 /// `AlgorithmIdentifier ::= SEQUENCE { algorithm OID, parameters ANY OPTIONAL }`
 /// with an open-type `parameters`.
-struct AlgorithmId<'a> {
-    oid: &'a [u8],
-    parameters: Option<Tlv<'a>>,
+pub(crate) struct AlgorithmId<'a> {
+    pub(crate) oid: &'a [u8],
+    pub(crate) parameters: Option<Tlv<'a>>,
 }
 
-fn algorithm_identifier<'a>(tlv: &Tlv<'a>) -> DerResult<AlgorithmId<'a>> {
+pub(crate) fn algorithm_identifier<'a>(tlv: &Tlv<'a>) -> DerResult<AlgorithmId<'a>> {
     let mut seq = Seq::new(tlv)?;
     let oid = oid_value(&seq.next()?)?;
     let parameters = seq.optional(|_| true);
     seq.finish()?;
     Ok(AlgorithmId { oid, parameters })
+}
+
+/// True when `parameters` are absent or `NULL`.
+fn absent_or_null(parameters: &Option<Tlv<'_>>) -> bool {
+    parameters
+        .as_ref()
+        .is_none_or(|tlv| tlv.raw == [0x05, 0x00])
 }
 
 /// `Name ::= SEQUENCE OF RelativeDistinguishedName`, each a SET OF
@@ -861,6 +428,8 @@ fn policy_information(tlv: &Tlv<'_>) -> DerResult<()> {
 /// One decoded `ESSCertIDv2`.
 struct EssCertId<'a> {
     hash_algorithm: Option<&'a [u8]>,
+    /// The `parameters` of `hashAlgorithm` are absent or `NULL`.
+    hash_parameters_ok: bool,
     cert_hash: &'a [u8],
     issuer_serial: Option<(Vec<&'a [u8]>, &'a [u8])>,
 }
@@ -872,6 +441,7 @@ fn signing_certificate_v2<'a>(tlv: &Tlv<'a>) -> DerResult<Vec<EssCertId<'a>>> {
     let mut ids = Vec::new();
     for item in sequence_of(&seq.next()?)? {
         let mut cert_id = Seq::new(&item)?;
+        let mut hash_parameters_ok = true;
         let hash_algorithm = match cert_id.optional(|tlv| tlv.is_universal(universal::SEQUENCE)) {
             Some(algorithm) => {
                 // §12.2 1c: `{id-sha256}` without parameters is the DEFAULT
@@ -879,7 +449,9 @@ fn signing_certificate_v2<'a>(tlv: &Tlv<'a>) -> DerResult<Vec<EssCertId<'a>>> {
                 if algorithm.raw == ESS_DEFAULT_HASH_ALGORITHM {
                     return Err(DerError("ESSCertIDv2 DEFAULT encoded"));
                 }
-                Some(algorithm_identifier(&algorithm)?.oid)
+                let identifier = algorithm_identifier(&algorithm)?;
+                hash_parameters_ok = absent_or_null(&identifier.parameters);
+                Some(identifier.oid)
             }
             None => None,
         };
@@ -902,6 +474,7 @@ fn signing_certificate_v2<'a>(tlv: &Tlv<'a>) -> DerResult<Vec<EssCertId<'a>>> {
         cert_id.finish()?;
         ids.push(EssCertId {
             hash_algorithm,
+            hash_parameters_ok,
             cert_hash,
             issuer_serial,
         });
@@ -916,7 +489,7 @@ fn signing_certificate_v2<'a>(tlv: &Tlv<'a>) -> DerResult<Vec<EssCertId<'a>>> {
 }
 
 /// One decoded attribute: type and values.
-struct Attribute<'a> {
+pub(crate) struct Attribute<'a> {
     attribute_type: &'a [u8],
     values: Vec<Tlv<'a>>,
 }
@@ -954,21 +527,25 @@ fn attributes<'a>(tlv: &Tlv<'a>) -> DerResult<Vec<Attribute<'a>>> {
 
 /// The signer identifier: issuer and serial, or a subject key identifier.
 #[derive(Clone, Copy)]
-enum SignerId<'a> {
+pub(crate) enum SignerId<'a> {
     IssuerSerial { issuer: &'a [u8], serial: &'a [u8] },
     KeyIdentifier(&'a [u8]),
 }
 
 /// The signer of the token.
-struct SignerInfo<'a> {
+pub(crate) struct SignerInfo<'a> {
     version: &'a [u8],
     sid: SignerId<'a>,
-    digest_algorithm: &'a [u8],
+    pub(crate) digest_algorithm: &'a [u8],
     /// Content of the `[0] IMPLICIT SignedAttributes` (the SET OF components).
-    signed_attributes: Option<&'a [u8]>,
+    pub(crate) signed_attributes: Option<&'a [u8]>,
     signed_attribute_list: Vec<Attribute<'a>>,
-    signature_algorithm: &'a [u8],
-    signature: &'a [u8],
+    pub(crate) signature_algorithm: &'a [u8],
+    pub(crate) signature: &'a [u8],
+    /// Whether `digestAlgorithm` has `parameters` (read by version 2 only).
+    pub(crate) digest_parameters: bool,
+    /// Whether `signatureAlgorithm` has `parameters` (read by version 2 only).
+    pub(crate) signature_parameters: bool,
 }
 
 /// §12.2 1c (X6, X7): the form of the signer's algorithm parameters. The
@@ -1055,6 +632,8 @@ fn signer_info<'a>(tlv: &Tlv<'a>) -> DerResult<SignerInfo<'a>> {
         signed_attribute_list,
         signature_algorithm: signature_algorithm.oid,
         signature,
+        digest_parameters: digest_algorithm.parameters.is_some(),
+        signature_parameters: signature_algorithm.parameters.is_some(),
     })
 }
 
@@ -1091,13 +670,13 @@ fn certificate_list(tlv: &Tlv<'_>) -> DerResult<()> {
 }
 
 /// The decoded signer certificate (1e).
-struct Certificate<'a> {
-    raw: &'a [u8],
+pub(crate) struct Certificate<'a> {
+    pub(crate) raw: &'a [u8],
     issuer: &'a [u8],
     serial: &'a [u8],
-    not_before: Tlv<'a>,
-    not_after: Tlv<'a>,
-    spki: &'a [u8],
+    pub(crate) not_before: Tlv<'a>,
+    pub(crate) not_after: Tlv<'a>,
+    pub(crate) spki: &'a [u8],
     extensions: Vec<(&'a [u8], &'a [u8])>,
 }
 
@@ -1213,16 +792,35 @@ fn names_signer(component: &Tlv<'_>, sid: SignerId<'_>) -> bool {
     peek().unwrap_or(false)
 }
 
-/// The decoded token, after 1a–1e.
-struct Token<'a> {
-    econtent_type: &'a [u8],
-    econtent: Option<&'a [u8]>,
-    signer: SignerInfo<'a>,
-    signer_certificate: Option<Certificate<'a>>,
+/// The rule of weave-record-2 §9.4: with a key identifier, a component has to
+/// pass 1e itself; issuer and serial number are compared as in version 1.
+pub(crate) fn names_signer_v2(component: &Tlv<'_>, sid: SignerId<'_>) -> bool {
+    let SignerId::KeyIdentifier(wanted) = sid else {
+        return names_signer(component, sid);
+    };
+    certificate(component).is_ok_and(|certificate| {
+        certificate.extensions.iter().any(|(id, value)| {
+            is_oid(id, ID_CE_SUBJECT_KEY_IDENTIFIER)
+                && der::read_single(value)
+                    .and_then(|inner| octet_string(&inner).map(|found| found == wanted))
+                    .unwrap_or(false)
+        })
+    })
 }
 
-/// Check 1 (1a–1e). Any failure is `E_TS_SCHEMA`.
-fn check_one(bytes: &[u8]) -> DerResult<Token<'_>> {
+/// The decoded token, after 1a–1e.
+pub(crate) struct Token<'a> {
+    pub(crate) econtent_type: &'a [u8],
+    pub(crate) econtent: Option<&'a [u8]>,
+    pub(crate) signer: SignerInfo<'a>,
+    pub(crate) signer_certificate: Option<Certificate<'a>>,
+}
+
+/// [`check_one`] with another rule for the component that the `sid` names.
+pub(crate) fn check_one_with(
+    bytes: &[u8],
+    names: fn(&Tlv<'_>, SignerId<'_>) -> bool,
+) -> DerResult<Token<'_>> {
     // 1a.
     der::check_universal_rules(bytes)?;
     // 1b/1c: TimeStampResp ::= SEQUENCE { status PKIStatusInfo,
@@ -1335,7 +933,7 @@ fn check_one(bytes: &[u8]) -> DerResult<Token<'_>> {
     // 1e: the first component the sid names is the signer certificate.
     let signer_certificate = match certificates
         .iter()
-        .find(|component| names_signer(component, signer.sid))
+        .find(|component| names(component, signer.sid))
     {
         Some(component) => Some(certificate(component)?),
         None => None,
@@ -1349,32 +947,37 @@ fn check_one(bytes: &[u8]) -> DerResult<Token<'_>> {
 }
 
 /// The decoded TSTInfo fields used by checks 2–4 and 13.
-struct TstInfo<'a> {
-    version: &'a [u8],
-    imprint_algorithm: &'a [u8],
-    hashed_message: &'a [u8],
-    gen_time: &'a [u8],
-    accuracy: Option<Accuracy<'a>>,
+pub(crate) struct TstInfo<'a> {
+    pub(crate) version: &'a [u8],
+    pub(crate) imprint_algorithm: &'a [u8],
+    /// Whether the `parameters` of the imprint algorithm are absent or `NULL`
+    /// (read by version 2 only).
+    pub(crate) imprint_parameters_ok: bool,
+    pub(crate) hashed_message: &'a [u8],
+    pub(crate) gen_time: &'a [u8],
+    pub(crate) accuracy: Option<Accuracy<'a>>,
 }
 
 /// `Accuracy ::= SEQUENCE { seconds INTEGER OPTIONAL, millis [0] INTEGER
 /// OPTIONAL, micros [1] INTEGER OPTIONAL }` (implicit tags).
 #[derive(Clone, Copy)]
-struct Accuracy<'a> {
+pub(crate) struct Accuracy<'a> {
     seconds: Option<&'a [u8]>,
     millis: Option<&'a [u8]>,
     micros: Option<&'a [u8]>,
 }
 
 /// Check 2: 1a–1c on the encapsulated TSTInfo bytes on their own (W3).
-fn decode_tst_info(bytes: &[u8]) -> DerResult<TstInfo<'_>> {
+pub(crate) fn decode_tst_info(bytes: &[u8]) -> DerResult<TstInfo<'_>> {
     der::check_universal_rules(bytes)?;
     let root = der::read_single(bytes)?;
     let mut seq = Seq::new(&root)?;
     let version = integer_value(&seq.next()?)?;
     oid_value(&seq.next()?)?;
     let mut imprint = Seq::new(&seq.next()?)?;
-    let imprint_algorithm = algorithm_identifier(&imprint.next()?)?.oid;
+    let imprint_identifier = algorithm_identifier(&imprint.next()?)?;
+    let imprint_algorithm = imprint_identifier.oid;
+    let imprint_parameters_ok = absent_or_null(&imprint_identifier.parameters);
     let hashed_message = octet_string(&imprint.next()?)?;
     imprint.finish()?;
     integer_value(&seq.next()?)?;
@@ -1424,6 +1027,7 @@ fn decode_tst_info(bytes: &[u8]) -> DerResult<TstInfo<'_>> {
     Ok(TstInfo {
         version,
         imprint_algorithm,
+        imprint_parameters_ok,
         hashed_message,
         gen_time,
         accuracy,
@@ -1435,43 +1039,25 @@ fn decode_tst_info(bytes: &[u8]) -> DerResult<TstInfo<'_>> {
 // --------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum HashAlgorithm {
+pub(crate) enum HashAlgorithm {
     Sha256,
     Sha384,
     Sha512,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SignatureScheme {
-    RsaPkcs1V15(HashAlgorithm),
-    Ecdsa(HashAlgorithm),
-}
-
-/// Check 6: RSA PKCS#1 v1.5 with SHA-256/384/512 or ECDSA with SHA-256/384.
-/// `rsaEncryption` uses the signer digest, which check 5 pinned to SHA-256.
-fn signature_scheme(oid: &[u8]) -> Option<SignatureScheme> {
-    if is_oid(oid, RSA_ENCRYPTION) || is_oid(oid, SHA256_WITH_RSA) {
-        Some(SignatureScheme::RsaPkcs1V15(HashAlgorithm::Sha256))
-    } else if is_oid(oid, SHA384_WITH_RSA) {
-        Some(SignatureScheme::RsaPkcs1V15(HashAlgorithm::Sha384))
-    } else if is_oid(oid, SHA512_WITH_RSA) {
-        Some(SignatureScheme::RsaPkcs1V15(HashAlgorithm::Sha512))
-    } else if is_oid(oid, ECDSA_WITH_SHA256) {
-        Some(SignatureScheme::Ecdsa(HashAlgorithm::Sha256))
-    } else if is_oid(oid, ECDSA_WITH_SHA384) {
-        Some(SignatureScheme::Ecdsa(HashAlgorithm::Sha384))
-    } else {
-        None
-    }
-}
-
 /// Checks 8 and 9: content-type and `messageDigest` attributes, and an ESS
 /// `signingCertificateV2` whose first `ESSCertIDv2` names the signer
 /// certificate.
-fn check_signed_attributes(
+///
+/// `message_digest_hash` is the algorithm of `messageDigest` (SHA-256 in
+/// version 1). `strict_ess` adds the version 2 rule that the `parameters` of
+/// the ESS hash algorithm are absent or `NULL`; version 1 has no such rule.
+pub(crate) fn check_signed_attributes(
     token: &Token<'_>,
     certificate: &Certificate<'_>,
     econtent: &[u8],
+    message_digest_hash: HashAlgorithm,
+    strict_ess: bool,
 ) -> Result<(), Code> {
     let list = &token.signer.signed_attribute_list;
     let single = |dotted: &str| -> Result<Option<Tlv<'_>>, Code> {
@@ -1494,6 +1080,9 @@ fn check_signed_attributes(
     let ess = single(ID_SIGNING_CERTIFICATE_V2)?.ok_or(e::TS_CMS)?;
     let ids = signing_certificate_v2(&ess).map_err(|_| e::TS_SCHEMA)?;
     let first = ids.first().ok_or(e::TS_CMS)?;
+    if strict_ess && !first.hash_parameters_ok {
+        return Err(e::TS_CMS);
+    }
     let hash = match first.hash_algorithm {
         None => Sha256::digest(certificate.raw).to_vec(),
         Some(oid) if is_oid(oid, ID_SHA256) => Sha256::digest(certificate.raw).to_vec(),
@@ -1509,27 +1098,15 @@ fn check_signed_attributes(
             return Err(e::TS_CMS);
         }
     }
-    // Check 9: messageDigest = SHA-256(eContent).
-    if message_digest.content != &Sha256::digest(econtent)[..] {
+    // Check 9: messageDigest = SHA-256(eContent) (version 2: the signer's
+    // digest algorithm).
+    if message_digest.content != digest_with(message_digest_hash, econtent).as_slice() {
         return Err(e::TS_CMS);
     }
     Ok(())
 }
 
-/// Check 10. A key the algorithm cannot use fails here (W6).
-fn verify_signature(
-    scheme: SignatureScheme,
-    spki: &[u8],
-    message: &[u8],
-    signature: &[u8],
-) -> bool {
-    match scheme {
-        SignatureScheme::RsaPkcs1V15(hash) => verify_rsa(spki, hash, message, signature),
-        SignatureScheme::Ecdsa(hash) => verify_ecdsa(spki, hash, message, signature),
-    }
-}
-
-fn digest_with(algorithm: HashAlgorithm, data: &[u8]) -> Vec<u8> {
+pub(crate) fn digest_with(algorithm: HashAlgorithm, data: &[u8]) -> Vec<u8> {
     match algorithm {
         HashAlgorithm::Sha256 => Sha256::digest(data).to_vec(),
         HashAlgorithm::Sha384 => Sha384::digest(data).to_vec(),
@@ -1554,7 +1131,7 @@ const SHA512_DIGEST_INFO_PREFIX: [u8; 19] = [
 /// The unsigned big-endian magnitude of a positive DER INTEGER content
 /// (leading `0x00` sign octets removed). `None` for an empty, non-minimal,
 /// negative or zero INTEGER.
-fn positive_integer_magnitude(content: &[u8]) -> Option<&[u8]> {
+pub(crate) fn positive_integer_magnitude(content: &[u8]) -> Option<&[u8]> {
     der::check_integer(content).ok()?;
     if content[0] & 0x80 != 0 {
         return None;
@@ -1569,7 +1146,7 @@ fn positive_integer_magnitude(content: &[u8]) -> Option<&[u8]> {
 }
 
 /// Compares two unsigned big-endian magnitudes without leading zero octets.
-fn magnitude_cmp(left: &[u8], right: &[u8]) -> std::cmp::Ordering {
+pub(crate) fn magnitude_cmp(left: &[u8], right: &[u8]) -> std::cmp::Ordering {
     left.len().cmp(&right.len()).then_with(|| left.cmp(right))
 }
 
@@ -1645,7 +1222,12 @@ fn ecdsa_signature_within_bounds(signature: &[u8], order: &[u8]) -> bool {
     bounds().unwrap_or(false)
 }
 
-fn verify_rsa(spki: &[u8], hash: HashAlgorithm, message: &[u8], signature: &[u8]) -> bool {
+pub(crate) fn verify_rsa(
+    spki: &[u8],
+    hash: HashAlgorithm,
+    message: &[u8],
+    signature: &[u8],
+) -> bool {
     use rsa::pkcs8::DecodePublicKey;
     if !rsa_key_within_bounds(spki) {
         return false;
@@ -1666,7 +1248,12 @@ fn verify_rsa(spki: &[u8], hash: HashAlgorithm, message: &[u8], signature: &[u8]
     public_key.verify(scheme, &digest, signature).is_ok()
 }
 
-fn verify_ecdsa(spki: &[u8], hash: HashAlgorithm, message: &[u8], signature: &[u8]) -> bool {
+pub(crate) fn verify_ecdsa(
+    spki: &[u8],
+    hash: HashAlgorithm,
+    message: &[u8],
+    signature: &[u8],
+) -> bool {
     use signature::hazmat::PrehashVerifier;
     let parsed = (|| -> DerResult<(Vec<u8>, Vec<u8>)> {
         let tlv = der::read_single(spki)?;
@@ -1718,7 +1305,7 @@ fn verify_ecdsa(spki: &[u8], hash: HashAlgorithm, message: &[u8], signature: &[u
 
 /// Check 11: `id-kp-timeStamping` EKU required; a present KeyUsage must
 /// contain `digitalSignature`.
-fn certificate_profile_ok(certificate: &Certificate<'_>) -> bool {
+pub(crate) fn certificate_profile_ok(certificate: &Certificate<'_>) -> bool {
     let find = |dotted: &str| {
         certificate
             .extensions
@@ -1750,9 +1337,28 @@ fn certificate_profile_ok(certificate: &Certificate<'_>) -> bool {
     }
 }
 
+/// A DER time as `YYYYMMDDHHMMSS` and its fraction digits, which compare exactly:
+/// DER has no trailing zero in a fraction.
+pub(crate) fn exact_time(content: &[u8], is_utc: bool) -> Option<(String, String)> {
+    let text = std::str::from_utf8(content).ok()?.strip_suffix('Z')?;
+    let century = match text.get(..2) {
+        Some(year) if is_utc && year >= "50" => "19",
+        Some(_) if is_utc => "20",
+        _ => "",
+    };
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    Some((format!("{century}{whole}"), fraction.to_owned()))
+}
+
+/// [`exact_time`] of a certificate `Time` that exists.
+pub(crate) fn exact_certificate_time(time: Tlv<'_>) -> Option<(String, String)> {
+    certificate_time_millis(time)?;
+    exact_time(time.content, time.is_universal(universal::UTC_TIME))
+}
+
 /// Converts a certificate `Time` to Unix milliseconds (RFC 5280 §4.1.2.5:
 /// UTCTime years 50–99 are 19YY, 00–49 are 20YY).
-fn certificate_time_millis(time: Tlv<'_>) -> Option<i64> {
+pub(crate) fn certificate_time_millis(time: Tlv<'_>) -> Option<i64> {
     let text = std::str::from_utf8(time.content).ok()?;
     let (year, rest) = if time.is_universal(universal::UTC_TIME) {
         let short: u16 = text.get(0..2)?.parse().ok()?;
@@ -1779,7 +1385,7 @@ fn certificate_time_millis(time: Tlv<'_>) -> Option<i64> {
 
 /// Check 13: a DER GeneralizedTime converted to milliseconds by truncating
 /// sub-millisecond digits; `None` when it is not a valid date and time.
-fn parse_generalized_time(content: &[u8]) -> Option<Timestamp> {
+pub(crate) fn parse_generalized_time(content: &[u8]) -> Option<Timestamp> {
     if !der::is_generalized_time_form(content) {
         return None;
     }
@@ -1804,69 +1410,6 @@ fn parse_generalized_time(content: &[u8]) -> Option<Timestamp> {
         text.get(12..14)?
     );
     Timestamp::parse(&literal)
-}
-
-// --------------------------------------------------------------------------
-// `--tsa-trust` (§12.3, §14.1)
-// --------------------------------------------------------------------------
-
-const PEM_BEGIN: &str = "-----BEGIN CERTIFICATE-----";
-const PEM_END: &str = "-----END CERTIFICATE-----";
-
-/// Loads `--tsa-trust` anchors: one or more PEM certificates per file. Returns
-/// the SHA-256 digests of the DER encodings (§12.3).
-///
-/// # Errors
-/// A [`UsageError`] when a file contains no certificate, text outside PEM
-/// certificate blocks, an unterminated block, or a block that does not decode
-/// as an X.509 certificate (W4): it is never treated as an empty anchor set.
-pub fn load_trust_anchors(file_contents: &[Vec<u8>]) -> Result<Vec<[u8; 32]>, UsageError> {
-    let usage = |reason: &str| UsageError(format!("--tsa-trust: {reason}"));
-    let mut anchors = Vec::new();
-    for contents in file_contents {
-        let text = std::str::from_utf8(contents).map_err(|_| usage("the file is not PEM text"))?;
-        let mut rest = text;
-        let mut count = 0usize;
-        loop {
-            let trimmed = rest.trim_start();
-            if trimmed.is_empty() {
-                break;
-            }
-            let Some(body) = trimmed.strip_prefix(PEM_BEGIN) else {
-                return Err(usage("data outside PEM CERTIFICATE blocks"));
-            };
-            let Some(end) = body.find(PEM_END) else {
-                return Err(usage("unterminated PEM certificate block"));
-            };
-            let encoded: String = body[..end]
-                .chars()
-                .filter(|character| !character.is_ascii_whitespace())
-                .collect();
-            let der_bytes = crate::b64::decode_standard_padded(&encoded)
-                .ok_or_else(|| usage("a PEM block is not valid base64"))?;
-            // §14.1 (S2/F62/F63): an anchor decodes as an X.509 certificate
-            // under exactly the rules of §12.2 1e — the module walk with the
-            // 1b/1c rules (typed primitives in their canonical content), the
-            // version constraints and the 1a rules for every `extnValue`. The
-            // open types (an `AttributeTypeAndValue.value`, for example) are
-            // judged by their framing only, so 1a is not applied to the whole
-            // certificate here.
-            let decodes = der::check_framing(&der_bytes).is_ok()
-                && der::read_single(&der_bytes)
-                    .ok()
-                    .is_some_and(|tlv| certificate(&tlv).is_ok());
-            if !decodes {
-                return Err(usage("a PEM block does not decode as an X.509 certificate"));
-            }
-            anchors.push(digest::sha256(&der_bytes));
-            count += 1;
-            rest = &body[end + PEM_END.len()..];
-        }
-        if count == 0 {
-            return Err(usage("the file contains no certificate"));
-        }
-    }
-    Ok(anchors)
 }
 
 #[cfg(test)]
@@ -1928,80 +1471,6 @@ mod tests {
             )),
             Ok(None)
         );
-    }
-
-    fn chain_entry(number: &str, renews: Option<&str>) -> AttestationTimestamp {
-        AttestationTimestamp {
-            digest: format!("sha256:{:0>64}", number.len()),
-            path: format!("signatures/timestamp-{number}.tsr"),
-            renews: renews.map(|other| format!("signatures/timestamp-{other}.tsr")),
-        }
-    }
-
-    /// §12.4 [P6]: the chain order comes from `renews`; the number strictly
-    /// increases along it, compared as (digit count, digits).
-    #[test]
-    fn renewal_chain_order_follows_renews() {
-        let array = [chain_entry("10", Some("2")), chain_entry("2", None)];
-        assert_eq!(renewal_chain_order(&array), Ok(vec![1, 0]));
-        let decreasing = [chain_entry("10", None), chain_entry("2", Some("10"))];
-        assert_eq!(renewal_chain_order(&decreasing), Err(e::TS_RENEWAL));
-        let three = [
-            chain_entry("1", None),
-            chain_entry("10", Some("2")),
-            chain_entry("2", Some("1")),
-        ];
-        assert_eq!(renewal_chain_order(&three), Ok(vec![0, 2, 1]));
-        let big = "1".repeat(4301);
-        let beyond = [chain_entry("1", None), chain_entry(&big, Some("1"))];
-        assert_eq!(renewal_chain_order(&beyond), Ok(vec![0, 1]));
-    }
-
-    /// The walk is bounded by the number of receipts, so the function stays
-    /// total when a test hook lets a repeated `path` through (§14.7).
-    #[test]
-    fn renewal_chain_order_is_total_on_repeated_paths() {
-        let repeated = [chain_entry("1", None), chain_entry("1", Some("1"))];
-        assert_eq!(renewal_chain_order(&repeated), Err(e::TS_RENEWAL));
-        let looping = [
-            chain_entry("1", None),
-            chain_entry("2", Some("1")),
-            chain_entry("2", Some("2")),
-        ];
-        assert_eq!(renewal_chain_order(&looping), Err(e::TS_RENEWAL));
-        let no_head = [chain_entry("1", Some("1")), chain_entry("1", Some("1"))];
-        assert_eq!(renewal_chain_order(&no_head), Err(e::TS_RENEWAL));
-    }
-
-    #[test]
-    fn rescue_rule_is_strict_and_checked() {
-        let receipt = |state, gen_ms: i64, accuracy_us: Option<i64>| ReceiptOutcome {
-            state,
-            gen_time: Timestamp::from_unix_millis(gen_ms),
-            accuracy_us,
-            error: None,
-        };
-        let evidence = |receipts| ChainEvidence {
-            receipts,
-            order: Vec::new(),
-            chain_error: None,
-            anchor_verified: false,
-            none_listed: false,
-        };
-        assert_eq!(ChainEvidence::none().rescue(1_000), Rescue::Fails);
-        let verified = evidence(vec![receipt(ReceiptState::Verified, 1_000, Some(0))]);
-        assert_eq!(verified.rescue(1_001), Rescue::Rescued);
-        assert_eq!(verified.rescue(1_000), Rescue::Fails);
-        let untrusted = evidence(vec![receipt(
-            ReceiptState::PresentUnverified,
-            1_000,
-            Some(0),
-        )]);
-        assert_eq!(untrusted.rescue(5_000), Rescue::Untrusted);
-        let unusable = evidence(vec![receipt(ReceiptState::Verified, 1_000, None)]);
-        assert_eq!(unusable.rescue(5_000), Rescue::Untrusted);
-        let huge = evidence(vec![receipt(ReceiptState::Verified, 1_000, Some(i64::MAX))]);
-        assert_eq!(huge.rescue(5_000), Rescue::Fails);
     }
 
     #[test]

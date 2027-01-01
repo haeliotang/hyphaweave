@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "The manifest claims version 1 (downgrade).",
+  "exit_code": 1,
+  "id": "container/manifest-v1-format",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

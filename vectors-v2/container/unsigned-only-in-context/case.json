@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "A copy of the unsigned record in the context is not authenticated by it; the target's own file is.",
+  "exit_code": 0,
+  "id": "container/unsigned-only-in-context",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

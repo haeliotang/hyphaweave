@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "ML-DSA-65 with SHA-256 as digest algorithm.",
+  "exit_code": 1,
+  "id": "evidence/ml-dsa-sha256",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

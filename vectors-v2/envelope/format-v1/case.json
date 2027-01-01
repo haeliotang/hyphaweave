@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "envelope",
+  "context": "context",
+  "description": "The version 1 format value is refused, never tried (no downgrade).",
+  "exit_code": 1,
+  "id": "envelope/format-v1",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

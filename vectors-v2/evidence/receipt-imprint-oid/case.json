@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The right 48 octets under the name of SHA-512.",
+  "exit_code": 1,
+  "id": "evidence/receipt-imprint-oid",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

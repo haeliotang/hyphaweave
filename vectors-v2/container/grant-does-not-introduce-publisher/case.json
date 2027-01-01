@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "A grant introduces an agent for its records, not for a manifest.",
+  "exit_code": 1,
+  "id": "container/grant-does-not-introduce-publisher",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

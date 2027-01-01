@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "Proofs of possession do not give the suite notice.",
+  "exit_code": 0,
+  "id": "identity/possession-suite-deprecated",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

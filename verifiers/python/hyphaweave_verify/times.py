@@ -73,6 +73,3 @@ def is_valid_timestamp(value: object) -> bool:
     return True
 
 
-def timestamp_sort_key(value: str) -> tuple[int, int, int, int, int, int, int]:
-    """Return a comparable key for a valid TS literal."""
-    return parse_timestamp(value)

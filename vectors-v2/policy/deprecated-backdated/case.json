@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "backdating"
+  ],
+  "category": "policy",
+  "context": "context",
+  "description": "A claimed time before the cutoff changes nothing (backdating).",
+  "exit_code": 1,
+  "id": "policy/deprecated-backdated",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

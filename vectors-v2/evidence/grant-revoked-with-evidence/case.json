@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The agent's record existed before the grant was revoked.",
+  "exit_code": 0,
+  "id": "evidence/grant-revoked-with-evidence",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

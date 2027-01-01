@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "backdating"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "recorded_at is not before the evidence bound.",
+  "exit_code": 0,
+  "id": "evidence/time-claim",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

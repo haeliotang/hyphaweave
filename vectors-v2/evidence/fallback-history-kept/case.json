@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A record from before the failure of ML-DSA: its ML-DSA-65 receipt was renewed in time with SLH-DSA.",
+  "exit_code": 0,
+  "id": "evidence/fallback-history-kept",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

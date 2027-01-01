@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hyphaweave-verify-python"
-version = "1.0.2"
-description = "Reference verifier for the weave-record/1 exchange format (version 1.0)"
+version = "2.0.0"
+description = "Offline verifier for the weave-record/2 exchange format"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Inceptless", email = "support@inceptless.com" }]
-keywords = ["weave-record", "canonical-json", "ed25519", "verifier"]
+keywords = ["weave-record", "canonical-json", "post-quantum", "verifier"]
 classifiers = [
-  "Development Status :: 5 - Production/Stable",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
@@ -21,19 +21,20 @@ classifiers = [
 # Pinned exactly: the verifier output must be reproducible on any machine that
 # installs these versions. See verifiers/python/README.md for the purpose of each.
 dependencies = [
-  "cryptography==46.0.5",
+  "cryptography==51.0.1",
+  "pycryptodome==4.8.0",
   "jsonschema==4.23.0",
   "asn1crypto==1.5.1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==8.4.2"]
+dev = ["pytest==9.2.0"]
 
 [project.scripts]
 hyphaweave-verify = "hyphaweave_verify.cli:main"
 
 [tool.setuptools]
-packages = ["hyphaweave_verify"]
+packages = ["hyphaweave_verify", "hyphaweave_verify.v2"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

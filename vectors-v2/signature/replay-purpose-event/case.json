@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "cross-protocol-replay"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "A signature made for an identity event. Everything else is right.",
+  "exit_code": 1,
+  "id": "signature/replay-purpose-event",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

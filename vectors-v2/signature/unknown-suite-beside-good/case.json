@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "A good signature does not excuse a second signer of an unknown suite.",
+  "exit_code": 1,
+  "id": "signature/unknown-suite-beside-good",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "It declares a cutoff for each last key too.",
+  "exit_code": 1,
+  "id": "identity/final-deactivation-without-cutoff",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

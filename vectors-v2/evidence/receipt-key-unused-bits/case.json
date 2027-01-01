@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The key of the certificate is a BIT STRING with an unused bit.",
+  "exit_code": 1,
+  "id": "evidence/receipt-key-unused-bits",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-seal"
+  ],
+  "category": "seal",
+  "context": "context",
+  "description": "The sealed blob is not in the manifest.",
+  "exit_code": 1,
+  "id": "seal/blob-not-listed",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

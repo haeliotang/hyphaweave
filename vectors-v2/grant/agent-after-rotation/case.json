@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The grant names the inception, so it survives a key change of the agent.",
+  "exit_code": 0,
+  "id": "grant/agent-after-rotation",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The digest is SHA-256, the signature algorithm SHA-384.",
+  "exit_code": 1,
+  "id": "evidence/mixed-hashes",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

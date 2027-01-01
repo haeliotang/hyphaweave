@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The same without the renewal: the ML-DSA-65 receipt gives no evidence any more.",
+  "exit_code": 1,
+  "id": "evidence/fallback-history-lost",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

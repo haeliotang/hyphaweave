@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "One bad record makes the container invalid; the others keep their verdicts.",
+  "exit_code": 1,
+  "id": "container/one-invalid-record",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

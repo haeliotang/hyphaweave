@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "After the failure of ML-DSA: a record of the fallback epoch with an SLH-DSA receipt.",
+  "exit_code": 0,
+  "id": "evidence/fallback-epoch-stamped",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

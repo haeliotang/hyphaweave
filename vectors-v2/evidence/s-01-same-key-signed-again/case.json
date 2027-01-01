@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "s-01-sign-after-timestamp"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "S-01: another good signature of the same manifest and key replaces the stamped one.",
+  "exit_code": 1,
+  "id": "evidence/s-01-same-key-signed-again",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

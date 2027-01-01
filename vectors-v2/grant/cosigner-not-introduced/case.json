@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The grant introduces its grantee only, not a second agent that signs the same record.",
+  "exit_code": 1,
+  "id": "grant/cosigner-not-introduced",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

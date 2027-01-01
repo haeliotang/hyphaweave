@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A damaged copy of an event beside the good one: the good one is used.",
+  "exit_code": 0,
+  "id": "identity/damaged-copy",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stolen-control-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A record of the thief's branch after the recovery.",
+  "exit_code": 1,
+  "id": "identity/thief-record-after-recovery",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

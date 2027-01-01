@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A rotation that replaces the control key; the old and the new key sign.",
+  "exit_code": 0,
+  "id": "identity/rotation-of-control",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "envelope",
+  "context": "context",
+  "description": "A signature entry with an alg member as in version 1.",
+  "exit_code": 1,
+  "id": "envelope/sigs-with-alg",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

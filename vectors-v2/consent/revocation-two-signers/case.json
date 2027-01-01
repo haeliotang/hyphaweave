@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "revocation-bypass",
+    "second-signer-of-revocation"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "A withdrawal with a cosigner: a missing log of the cosigner could undo it.",
+  "exit_code": 1,
+  "id": "consent/revocation-two-signers",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

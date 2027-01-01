@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "The key of the revocation was declared compromised: a thief's revocation is undone.",
+  "exit_code": 0,
+  "id": "grant/revocation-by-compromised-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "signature",
+  "context": "context",
+  "description": "The signatures are removed, the signers stay.",
+  "exit_code": 1,
+  "id": "signature/signatures-removed",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

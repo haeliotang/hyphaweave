@@ -1,0 +1,9 @@
+{
+  "acvp-mldsa65-cryptography": [3, 12],
+  "acvp-mldsa65-pycryptodome": [3, 12],
+  "acvp-slhdsa-sha2-192s-pycryptodome": [2, 12],
+  "rfc10073-components": [6, 8],
+  "rfc10073-composite": [3, 10],
+  "wycheproof-mldsa65-cryptography": [79, 131],
+  "wycheproof-mldsa65-pycryptodome": [79, 131]
+}

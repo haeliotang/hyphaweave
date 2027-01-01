@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A receipt over the manifest, the record files and the signatures.",
+  "exit_code": 0,
+  "id": "evidence/receipt",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

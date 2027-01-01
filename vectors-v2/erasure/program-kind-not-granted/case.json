@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "erasure",
+  "context": "context",
+  "description": "The grant of a program has erase but not the kind weave.erasure.",
+  "exit_code": 1,
+  "id": "erasure/program-kind-not-granted",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

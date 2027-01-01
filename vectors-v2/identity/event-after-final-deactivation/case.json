@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery after a deactivation with the recovery key.",
+  "exit_code": 1,
+  "id": "identity/event-after-final-deactivation",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

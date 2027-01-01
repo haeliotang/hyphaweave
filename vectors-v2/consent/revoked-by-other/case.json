@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "Another person withdraws the consent.",
+  "exit_code": 1,
+  "id": "consent/revoked-by-other",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

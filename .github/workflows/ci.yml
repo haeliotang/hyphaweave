@@ -1,12 +1,17 @@
 # SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 # SPDX-License-Identifier: Apache-2.0
 #
-# H0 revision-2 gates: specification, vectors, verifier and repository checks.
+# Gates of weave-record/2: specification, vectors, verifier and repository checks.
 # The repository is public and this workflow is defined here; this file does not
 # claim that a particular GitHub Actions run passed, and every command below also
 # runs locally from the repository root (see CONTRIBUTING.md). Dependency
 # versions are pinned by verifiers/python/constraints.txt; Python 3.12 is
 # covered by this workflow when it runs.
+#
+# Supply chain: Python packages are installed only from
+# verifiers/python/requirements-ci.txt, with hash checking. Cargo commands use
+# the committed Cargo.lock (--locked). Third-party actions are pinned to a full
+# commit SHA; the comment after it names the release that the SHA was taken from.
 name: CI
 
 on:
@@ -14,86 +19,226 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # New advisories appear without a change in this repository. A scheduled run
+  # executes only the advisory jobs; every other job has a condition against it.
+  schedule:
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
 
 jobs:
   gates:
-    name: H0 gates (Python 3.12)
+    name: Gates (Python 3.12)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install reference verifier and tooling
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -c verifiers/python/constraints.txt -e "verifiers/python[dev]"
-          python -m pip install reuse==5.0.2
-
-      - name: Generator determinism
-        run: |
-          python tools/make_keys.py --check
-          python tools/gen_vectors.py --check
-          python tools/gen_vectors_extra.py --check
-          python tools/gen_index.py --check
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
 
       - name: Python tests
         run: python -m pytest verifiers/python/tests -q
 
-      - name: Conformance vectors
-        run: hyphaweave-verify vectors vectors
-
-      - name: Frozen set SHA-256 manifest
-        working-directory: vectors/frozen/v1.0
-        run: sha256sum -c --strict SHA256SUMS
-
-      - name: Frozen set file set and case count
+      - name: The archived frozen set of version 1 did not change
         run: python tools/check_frozen.py
-
-      - name: Frozen set vectors
-        run: hyphaweave-verify vectors vectors/frozen/v1.0
 
       - name: Schema self-check
         run: python tools/check_schemas.py
 
+      - name: Cryptography inventory (CycloneDX CBOM, lock files, policy)
+        run: python tools/crypto_inventory.py --check
+
+      - name: No private keys except the listed public test keys
+        run: |
+          python tools/check_secrets.py --self-test
+          python tools/check_secrets.py
+
+      - name: weave-record/2 known-answer tests of the libraries
+        run: python tools/v2/check_kat.py
+
+      - name: weave-record/2 generator determinism
+        run: python tools/v2/gen_vectors.py --check
+
+      - name: Expectations taken from the archived version 1 vectors
+        run: python tools/v2/gen_inherited.py --check
+
+      - name: weave-record/2 conformance vectors
+        run: python tools/v2/run_conformance.py --verifier hyphaweave-verify
+
       - name: External data cross-check
         run: python tools/check_external.py
-
-      - name: True source ablation
-        run: python tools/anti_verification.py
-
-      - name: Byte-flip gate (every byte of every positive vector)
-        run: python tools/byte_flip_gate.py
-
-      - name: Crash fuzz gate (deterministic malformed-input batch + corpus, exit codes 0-2)
-        run: python tools/crash_fuzz.py
-
-      - name: Specification examples
-        run: python tools/check_spec_examples.py
 
       - name: REUSE lint
         run: reuse lint
 
-  rust:
-    name: H1 Rust verifier (stable toolchain)
+  # The slowest gates run in jobs of their own.
+  v2-ablation:
+    name: weave-record/2 single-check removals (both verifiers)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    # CI uses the default CARGO_HOME and target directory. The .tmp-work/cargo-home
-    # setting described in verifiers/rust/ARCHITECTURE.md is a local sandbox
-    # workaround only and must not be used here.
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
       - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
+
+      - name: Install reference verifier and tooling
+        run: |
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
+
+      - name: Every removed check is noticed by a vector or a test
+        run: python tools/v2/ablate.py --work-dir "$RUNNER_TEMP/ablate" --jobs 3 --minutes 300
+
+  python-advisories:
+    name: Python advisories (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the hash-checked requirements
+        run: python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+
+      - name: Audit the pinned requirements
+        # Reads the versions and hashes from the file; resolves nothing.
+        run: python -m pip_audit --require-hashes --disable-pip -r verifiers/python/requirements-ci.txt
+
+  osv-advisories:
+    name: OSV advisories (Python and Rust lock files)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: osv-scanner@2.8.1
+          fallback: none
+
+      - name: Scan both lock files against the OSV database
+        run: |
+          osv-scanner scan source \
+            --lockfile requirements.txt:verifiers/python/requirements-ci.txt \
+            --lockfile Cargo.lock:verifiers/rust/Cargo.lock
+
+  rust-advisories:
+    name: Rust licences, sources and advisories (cargo-deny, cargo-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Install supply-chain tools
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-deny@0.22.3,cargo-audit@0.23.0
+          fallback: none
+
+      - name: Licence, bans, sources and advisory policy
+        working-directory: verifiers/rust
+        run: cargo deny --locked check
+
+      - name: RustSec advisory audit
+        working-directory: verifiers/rust
+        # No ignored advisories (H1-FIX1 R2: rsa 0.10, p256/p384 0.14).
+        run: cargo audit
+
+  rust-msrv:
+    name: Rust 1.88 build (minimum supported version)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust 1.88.0 toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: "1.88.0"
+
+      - name: Build the workspace with the locked dependencies
+        run: |
+          rustc --version
+          cargo build --locked --manifest-path verifiers/rust/Cargo.toml --workspace
+
+  rust-gates:
+    name: Rust byte-flip gate
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+
+      - name: Every byte of every valid vector
+        run: >
+          cargo test --locked --release --manifest-path verifiers/rust/Cargo.toml
+          -p hyphaweave-verify --test byte_flip -- --include-ignored --nocapture
+
+  rust:
+    name: Rust verifier (stable toolchain)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
           components: rustfmt, clippy
 
       - name: Rust formatting
@@ -102,50 +247,35 @@ jobs:
         run: cargo fmt --manifest-path verifiers/rust/Cargo.toml --all --check
 
       - name: Rust lints (clippy, warnings are errors)
-        run: cargo clippy --manifest-path verifiers/rust/Cargo.toml --all-targets -- -D warnings
-
-      - name: Rust library without the test-hooks feature (lints, warnings are errors)
-        run: cargo clippy --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify --lib -- -D warnings
+        run: cargo clippy --locked --manifest-path verifiers/rust/Cargo.toml --all-targets -- -D warnings
 
       - name: Rust unit and integration tests
-        run: cargo test --manifest-path verifiers/rust/Cargo.toml --workspace
+        run: cargo test --locked --manifest-path verifiers/rust/Cargo.toml --workspace
 
-      - name: Rust verifier over the conformance vectors
-        run: |
-          cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors
-          cargo run --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs -- vectors vectors/frozen/v1.0
-
-      - name: Install supply-chain tools
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny,cargo-audit
-
-      - name: Licence, bans, sources and advisory policy
-        working-directory: verifiers/rust
-        run: cargo deny check
-
-      - name: RustSec advisory audit
-        working-directory: verifiers/rust
-        # No ignored advisories (H1-FIX1 R2: rsa 0.10, p256/p384 0.14).
-        run: cargo audit
-
-      - name: Rust crash-fuzz gate (deterministic mutants, no panic, no timeout, exit codes 0-2)
-        run: |
-          cargo build --release --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs
-          python3 verifiers/rust/scripts/crash_fuzz.py --binary verifiers/rust/target/release/hyphaweave-verify-rs --count 2000 --jobs 2
-
-      - name: Set up Python for the reference verifier (gate 3 black box)
-        uses: actions/setup-python@v5
+      - name: Set up Python for the reference verifier (as a black box)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install reference verifier (used as a black box only)
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -c verifiers/python/constraints.txt -e "verifiers/python[dev]"
+          python -m pip install --require-hashes -r verifiers/python/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e verifiers/python
+          python -m pip check
 
-      - name: Two-implementation report comparison (gate 3)
-        # Runs only after the Rust verifier passed the vector steps above; the
-        # script re-checks that precondition and compares every case's report
-        # bytes after normalizing the §14.6 verifier identity object.
-        run: python verifiers/rust/scripts/compare_reports.py --include-frozen
+      - name: Build the Rust verifier
+        run: cargo build --locked --release --manifest-path verifiers/rust/Cargo.toml -p hyphaweave-verify-rs
+
+      - name: weave-record/2 vectors, both verifiers and their reports compared
+        # No normalisation: version 2 reports name no program (section 12).
+        run: |
+          python tools/v2/run_conformance.py \
+            --verifier hyphaweave-verify \
+            --against verifiers/rust/target/release/hyphaweave-verify-rs
+
+      - name: weave-record/2 differential fuzzing (fixed seed, 1500 mutants)
+        run: |
+          python tools/v2/diff_fuzz.py \
+            --verifier hyphaweave-verify \
+            --against verifiers/rust/target/release/hyphaweave-verify-rs \
+            --seed 1 --count 1500 --jobs 2

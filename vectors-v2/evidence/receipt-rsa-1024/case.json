@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The authority has an RSA key of 1024 bits.",
+  "exit_code": 1,
+  "id": "evidence/receipt-rsa-1024",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

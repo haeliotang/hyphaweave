@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "usage",
+  "context": "context",
+  "description": "The anchors are not sorted. Exit code 2, no report.",
+  "exit_code": 2,
+  "id": "usage/policy-anchors-unsorted",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": null
+}

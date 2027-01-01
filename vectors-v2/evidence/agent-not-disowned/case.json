@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The granter ended the agent's grant without that word: the agent's revocations keep their effect.",
+  "exit_code": 1,
+  "id": "evidence/agent-not-disowned",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

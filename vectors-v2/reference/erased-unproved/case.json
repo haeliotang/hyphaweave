@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "reference",
+  "context": "context",
+  "description": "The placeholder of the target has no attestation: the state is unverifiable.",
+  "exit_code": 0,
+  "id": "reference/erased-unproved",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

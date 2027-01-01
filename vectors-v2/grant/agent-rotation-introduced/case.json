@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "A later event of the agent's log: the grant names the inception that prev leads to.",
+  "exit_code": 0,
+  "id": "grant/agent-rotation-introduced",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

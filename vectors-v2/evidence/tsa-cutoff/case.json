@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The authority is not trusted any more and nothing renews the receipt.",
+  "exit_code": 0,
+  "id": "evidence/tsa-cutoff",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

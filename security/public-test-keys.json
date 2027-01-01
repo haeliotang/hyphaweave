@@ -1,0 +1,143 @@
+{
+  "format": "hyphaweave-public-test-keys/1",
+  "note": "Files that contain private test keys which are public on purpose. None of them may ever protect anything. tools/check_secrets.py fails when a listed file changes; review the change before updating its sha256. Never add a real key here.",
+  "files": [
+    {
+      "path": "vectors-v2/external/acvp/ML-DSA-65-sigVer-external-pure.json",
+      "sha256": "f480b4eb485717e9c5af0b0424af05c237864968b79a72861dbaca639ad9463f",
+      "rules": [
+        "seed"
+      ],
+      "reason": "Published NIST ACVP test vectors, with source and commit in SOURCE.json."
+    },
+    {
+      "path": "vectors-v2/external/acvp/SLH-DSA-SHA2-192s-sigVer-external-pure.json",
+      "sha256": "d973ac9763195a1873e1bda42d1f0e53ba5a5c280ce6a014b7367f8c7a797d42",
+      "rules": [
+        "seed"
+      ],
+      "reason": "Published NIST ACVP test vectors, with source and commit in SOURCE.json."
+    },
+    {
+      "path": "vectors-v2/external/rfc10073/id-MLDSA65-Ed25519-SHA512.txt",
+      "sha256": "9f64def19716c831598e861f6935e568b5a0ff3c0c05a5514257076c56606974",
+      "rules": [
+        "seed"
+      ],
+      "reason": "Published test vector of RFC 10073."
+    },
+    {
+      "path": "vectors-v2/external/rfc8032/rfc8032.txt",
+      "sha256": "ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3",
+      "rules": [
+        "seed"
+      ],
+      "reason": "Published test vectors of RFC 8032, unmodified."
+    },
+    {
+      "path": "archive/v1/vectors/keys/agent-1.seed",
+      "sha256": "a19732665ee4e7a0534e3c38f4aee605f4d797676334cb0e37ce89611f9d0c7d",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/agent-2.seed",
+      "sha256": "9c7e79cf9448fd2051ed157fd2b357dbb78500b27daadce138270c621ebf5ec3",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/device-1.seed",
+      "sha256": "032bf42772b8822ffbaba17b57e2a3dc0732841d73b382e4334c16b825d0bcd5",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/edge-points/mixed-order-a.seed",
+      "sha256": "97d643d66e1d93ff4d629fb8f94a3458d3cb72aba784017ad5fc710d2b619b73",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/human-1.seed",
+      "sha256": "d9614a29794b023a6eddb730f3d50f9da44329a3c17ad1fbf60c6f63871b5c1e",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/human-2.seed",
+      "sha256": "05110a502539f93390ccba18c997462241ca60262f1b0cf43108e0d963217228",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/key-compromised.seed",
+      "sha256": "67503958330d8bdd0291812d518fb8a220d12cd269d8c6a3fbf0f8dfd71cf81d",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/key-new.seed",
+      "sha256": "5b40dc38c17b25b07b2a325468289a36cd8d1978b19e4beccc3041d171e740fd",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/key-old.seed",
+      "sha256": "51fd255e8575b3bcfe1891e9df201c03ccbd1afc34e7907d80a054ed08837f5c",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/org-1.seed",
+      "sha256": "b9716662454c219b4c38328e92ab390521f9991b4087d55276ee6590bed1bd6e",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/program-1.seed",
+      "sha256": "449e4e1be1820d51b41592aaee7a9fab55bfe6ea63d9399cbed1b49518904abe",
+      "rules": [
+        "filename"
+      ],
+      "reason": "Public test key: SHA-256 of a published label (archive/v1/vectors/keys/README.md); tools/make_keys.py --check at commit 9c5e2d8 proves the derivation."
+    },
+    {
+      "path": "archive/v1/vectors/keys/tsa/tsa.key.pem",
+      "sha256": "49a9b51647ee2e0bb34f95e7dc220dc4610819e418ab28f808e557fc4be07c18",
+      "rules": [
+        "filename",
+        "pem"
+      ],
+      "reason": "Private key of the test time-stamping authority; its public certificate is in the vectors. Documented in vectors/keys/README.md."
+    },
+    {
+      "path": "verifiers/rust/hyphaweave-verify/src/ed25519.rs",
+      "sha256": "b59498a33fc35f8be65c4367cb6baaa94e841aa3aa586cff57d7005ccafb397e",
+      "rules": [
+        "seed"
+      ],
+      "reason": "The seeds of the RFC 8032 section 7.1 test vectors, in unit tests. Compare with vectors/external/rfc8032/rfc8032.txt."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "One signer has a bad signature, the event of the other is missing: the invalid outcome is reported.",
+  "exit_code": 1,
+  "id": "signature/invalid-before-unverifiable",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "downgrade"
+  ],
+  "category": "policy",
+  "context": "context",
+  "description": "A prohibited suite never counts.",
+  "exit_code": 1,
+  "id": "policy/prohibited",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

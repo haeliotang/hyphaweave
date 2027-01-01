@@ -5,11 +5,11 @@
 
 [package]
 name = "hyphaweave-verify-rs"
-version = "1.0.2"
-description = "weave-record/1 verifier CLI (H1, independent implementation)"
+version = "2.0.0"
+description = "weave-record/2 verifier CLI (H1, independent implementation)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-hyphaweave-verify = { path = "../hyphaweave-verify", features = ["test-hooks"] }
+hyphaweave-verify = { path = "../hyphaweave-verify" }

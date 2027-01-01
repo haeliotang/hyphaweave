@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "grant",
+  "context": "context",
+  "description": "The same without an anchor of the agent: a grant that the reference contradicts gives no root.",
+  "exit_code": 1,
+  "id": "grant/grant-other-id-not-anchored",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

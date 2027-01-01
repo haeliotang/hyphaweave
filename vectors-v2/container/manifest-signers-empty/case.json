@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "stripping"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "The signers are removed (stripping).",
+  "exit_code": 1,
+  "id": "container/manifest-signers-empty",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

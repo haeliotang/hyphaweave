@@ -108,7 +108,16 @@ struct CentralRecord {
     disk_start: u32,
     local_offset: u64,
     external_attributes: u32,
-    zip64: bool,
+    /// A size field holds the ZIP64 sentinel (weave-record-2 §8.2 Z1).
+    zip64_sizes: bool,
+}
+
+/// The central directory after phase 2.
+struct CentralDirectory {
+    /// At most one record more than the entry limit: an archive above it fails
+    /// in phase 3, so the rest is framed but not kept.
+    records: Vec<CentralRecord>,
+    count: usize,
 }
 
 fn slice(bytes: &[u8], offset: usize, length: usize) -> Option<&[u8]> {
@@ -311,6 +320,20 @@ fn zip64_fields(extra: &[u8], wanted: [bool; 4]) -> Option<[Option<u64>; 4]> {
     }
 }
 
+/// weave-record-2 §8.2 Z4: an extra field is a sequence of complete fields.
+fn is_complete_extra(mut extra: &[u8]) -> bool {
+    while !extra.is_empty() {
+        let Some(size) = u16_at(extra, 2) else {
+            return false;
+        };
+        let Some(rest) = extra.get(4 + usize::from(size)..) else {
+            return false;
+        };
+        extra = rest;
+    }
+    true
+}
+
 /// Decodes an entry name: UTF-8 when general-purpose bit 11 is set; otherwise
 /// each byte maps to one scalar value (an injective mapping, so duplicate
 /// detection and path checks are byte-faithful). `None` when not decodable.
@@ -322,8 +345,9 @@ fn decode_name(bytes: &[u8], flags: u16) -> Option<String> {
 }
 
 /// Phase 2: parse every central-directory record.
-fn parse_central_directory(bytes: &[u8], end: &EndRecords) -> Result<Vec<CentralRecord>, Code> {
+fn parse_central_directory(bytes: &[u8], end: &EndRecords) -> Result<CentralDirectory, Code> {
     let mut records = Vec::new();
+    let mut count = 0usize;
     let mut position = end.cd_offset;
     let cd_end = end.cd_offset + end.cd_size;
     while position < cd_end {
@@ -354,15 +378,23 @@ fn parse_central_directory(bytes: &[u8], end: &EndRecords) -> Result<Vec<Central
             .to_vec();
         let extra = slice(bytes, position + CENTRAL_FIXED + name_length, extra_length)
             .ok_or(e::CONTAINER_ZIP)?;
+        if !is_complete_extra(extra) {
+            return Err(e::CONTAINER_ZIP);
+        }
         let wanted = [
             uncompressed32 == 0xFFFF_FFFF,
             compressed32 == 0xFFFF_FFFF,
             local_offset32 == 0xFFFF_FFFF,
-            disk_start16 == 0xFFFF,
+            // Z3 judges the disk field itself.
+            false,
         ];
         let fields = zip64_fields(extra, wanted).ok_or(e::CONTAINER_ZIP)?;
-        let zip64 = wanted.iter().any(|needed| *needed);
         let name = decode_name(&name_bytes, flags).ok_or(e::CONTAINER_ZIP)?;
+        position = record_end;
+        count += 1;
+        if records.len() > limits::MAX_CONTAINER_ENTRIES {
+            continue;
+        }
         records.push(CentralRecord {
             name_bytes,
             name,
@@ -377,18 +409,13 @@ fn parse_central_directory(bytes: &[u8], end: &EndRecords) -> Result<Vec<Central
             }),
             local_offset: fields[2].unwrap_or(u64::from(local_offset32)),
             external_attributes,
-            zip64,
+            zip64_sizes: wanted[0] || wanted[1],
         });
-        position = record_end;
     }
-    if position != cd_end || u64::try_from(records.len()).ok() != Some(end.total_entries) {
+    if position != cd_end || u64::try_from(count).ok() != Some(end.total_entries) {
         return Err(e::CONTAINER_ZIP);
     }
-    Ok(records)
-}
-
-fn is_readable(name: &str) -> bool {
-    name.starts_with("readable/")
+    Ok(CentralDirectory { records, count })
 }
 
 /// A directory entry of §11.9 rule 4: the name ends with `/`. This alone
@@ -405,7 +432,8 @@ fn has_dos_directory_attribute(record: &CentralRecord) -> bool {
     record.external_attributes & 0x10 != 0
 }
 
-/// Parses an archive through phases 1–4 of §11.9 (W7).
+/// Parses an archive through phases 1–4 of §11.9 (W7) with the rules Z1–Z7 of
+/// weave-record-2 §8.2. Z9 is in [`crate::v2::deflate`].
 ///
 /// # Errors
 /// `E_CONTAINER_ZIP` for a phase 1, 2 or 4 failure and `E_CONTAINER_SIZE` for
@@ -414,14 +442,14 @@ pub fn open(bytes: &[u8]) -> Result<ZipArchive<'_>, Code> {
     // Phase 1.
     let end = locate_end(bytes)?;
     // Phase 2.
-    let records = parse_central_directory(bytes, &end)?;
+    let CentralDirectory { records, count } = parse_central_directory(bytes, &end)?;
     // Phase 3: the §13 limits; nothing after this phase is checked.
-    if records.len() > limits::MAX_CONTAINER_ENTRIES {
+    if count > limits::MAX_CONTAINER_ENTRIES {
         return Err(e::CONTAINER_SIZE);
     }
     let declared_total = records
         .iter()
-        .filter(|record| !is_readable(&record.name) && !is_directory_record(record))
+        .filter(|record| !is_directory_record(record))
         .fold(0u64, |total, record| {
             total.saturating_add(record.uncompressed_size)
         });
@@ -547,6 +575,9 @@ fn check_local_header(bytes: &[u8], record: &CentralRecord) -> Result<(usize, us
     let name = slice(bytes, offset + LOCAL_FIXED, name_length).ok_or(e::CONTAINER_ZIP)?;
     let extra =
         slice(bytes, offset + LOCAL_FIXED + name_length, extra_length).ok_or(e::CONTAINER_ZIP)?;
+    if !is_complete_extra(extra) {
+        return Err(e::CONTAINER_ZIP);
+    }
     if name != record.name_bytes.as_slice() || flags != record.flags || method != record.method {
         return Err(e::CONTAINER_ZIP);
     }
@@ -568,7 +599,7 @@ fn check_local_header(bytes: &[u8], record: &CentralRecord) -> Result<(usize, us
             position += 4;
         }
         let descriptor_crc = u32_at(bytes, position).ok_or(e::CONTAINER_ZIP)?;
-        let (compressed, uncompressed, length) = if record.zip64 {
+        let (compressed, uncompressed, length) = if record.zip64_sizes {
             (
                 u64_at(bytes, position + 4).ok_or(e::CONTAINER_ZIP)?,
                 u64_at(bytes, position + 12).ok_or(e::CONTAINER_ZIP)?,
@@ -608,6 +639,16 @@ fn check_local_header(bytes: &[u8], record: &CentralRecord) -> Result<(usize, us
 }
 
 impl ZipArchive<'_> {
+    /// The octets of `entry` as they are stored.
+    #[must_use]
+    pub fn compressed(&self, entry: &ZipEntry) -> Option<&[u8]> {
+        slice(
+            self.bytes,
+            entry.data_start,
+            usize::try_from(entry.compressed_size).ok()?,
+        )
+    }
+
     /// Streams the decompressed content of `entry` to `sink` in bounded
     /// chunks, never producing more than the declared size, and checks the
     /// size and CRC-32. `cap` bounds the declared size before anything is
@@ -673,16 +714,6 @@ impl ZipArchive<'_> {
         }
         Ok(())
     }
-
-    /// Decompresses `entry` into memory under `cap` (see [`Self::stream`]).
-    ///
-    /// # Errors
-    /// As [`Self::stream`].
-    pub fn read(&self, entry: &ZipEntry, cap: u64) -> Result<Vec<u8>, MemberError> {
-        let mut out = Vec::new();
-        self.stream(entry, cap, |chunk| out.extend_from_slice(chunk))?;
-        Ok(out)
-    }
 }
 
 /// Table-driven CRC-32 (IEEE 802.3), as used by the zip format.
@@ -725,12 +756,4 @@ impl Crc32 {
     fn finish(&self) -> u32 {
         !self.value
     }
-}
-
-/// CRC-32 of a byte string (used by tests and the in-crate archive builder).
-#[must_use]
-pub fn crc32(data: &[u8]) -> u32 {
-    let mut crc = Crc32::new();
-    crc.update(data);
-    crc.finish()
 }

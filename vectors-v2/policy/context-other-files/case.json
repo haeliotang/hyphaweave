@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "Files of --context without the ending .json and subdirectories are ignored.",
+  "exit_code": 0,
+  "id": "policy/context-other-files",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

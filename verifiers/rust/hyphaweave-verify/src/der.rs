@@ -70,8 +70,6 @@ pub mod universal {
     pub const NULL: u64 = 5;
     /// OBJECT IDENTIFIER.
     pub const OID: u64 = 6;
-    /// ObjectDescriptor (a GraphicString, X.690 §8.23.5).
-    pub const OBJECT_DESCRIPTOR: u64 = 7;
     /// EXTERNAL (constructed form only, X.690 §8.18).
     pub const EXTERNAL: u64 = 8;
     /// REAL (X.690 §8.5, §11.3).
@@ -291,24 +289,6 @@ pub fn check_universal_rules(input: &[u8]) -> Result<(), DerError> {
                 return Err(DerError("SET OF not in DER order"));
             }
             work.extend(components);
-        }
-    }
-    Ok(())
-}
-
-/// Framing only (§12.2 1c, open types; §14.1 anchors): `input` is exactly one
-/// TLV, every TLV has a valid identifier and a definite minimal length, and
-/// the content of every constructed TLV is a sequence of such TLVs. No
-/// content rule of 1a is applied. The walk is iterative.
-///
-/// # Errors
-/// The first framing violation found.
-pub fn check_framing(input: &[u8]) -> Result<(), DerError> {
-    let root = read_single(input)?;
-    let mut work: Vec<Tlv<'_>> = vec![root];
-    while let Some(tlv) = work.pop() {
-        if tlv.tag.constructed {
-            work.extend(children(tlv.content)?);
         }
     }
     Ok(())
@@ -992,17 +972,6 @@ mod tests {
         assert!(check_universal_rules(&[0x0F, 0x01, 0xFF]).is_ok());
         assert!(check_universal_rules(&[0x1F, 0x25, 0x01, 0xFF]).is_ok());
         assert!(check_universal_rules(&[0x3F, 0x25, 0x01, 0xFF]).is_err());
-    }
-
-    /// Framing only (§12.2 1c open types; §14.1 anchors): no content rule.
-    #[test]
-    fn framing_ignores_content_rules() {
-        let bad_utf8 = [0x30, 0x03, 0x0C, 0x01, 0xB9];
-        assert!(check_framing(&bad_utf8).is_ok());
-        assert!(check_universal_rules(&bad_utf8).is_err());
-        assert!(check_framing(&[0x30, 0x03, 0x0C, 0x02, 0xB9]).is_err());
-        assert!(check_framing(&[0x30, 0x01, 0x0C]).is_err());
-        assert!(check_framing(&[0x30, 0x00, 0x00]).is_err());
     }
 
     #[test]

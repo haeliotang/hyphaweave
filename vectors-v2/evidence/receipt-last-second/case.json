@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "genTime is notAfter of the certificate.",
+  "exit_code": 0,
+  "id": "evidence/receipt-last-second",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

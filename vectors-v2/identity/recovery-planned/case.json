@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A planned recovery replaces the recovery key; old signatures still count.",
+  "exit_code": 0,
+  "id": "identity/recovery-planned",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

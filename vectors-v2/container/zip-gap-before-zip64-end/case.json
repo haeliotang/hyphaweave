@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z6: octets between the central directory and the ZIP64 end record.",
+  "exit_code": 1,
+  "id": "container/zip-gap-before-zip64-end",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

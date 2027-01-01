@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-predecessor"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "A version 1 predecessor of another project.",
+  "exit_code": 1,
+  "id": "container/previous-v1-other-project",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

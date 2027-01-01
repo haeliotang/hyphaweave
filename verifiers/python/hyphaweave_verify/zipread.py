@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 # SPDX-License-Identifier: Apache-2.0
 
-"""Version-independent ZIP structure parser for container inputs (spec §11.9, T6).
+"""ZIP structure parser for container inputs (weave-record-2 §8.2).
 
 The verifier parses the archive bytes itself: stdlib ``zipfile`` tolerance differs
 between Python versions (notably around ZIP64 end-of-central-directory records),
@@ -21,12 +21,15 @@ so it must not decide a verdict. This module validates the complete structure:
 
 Structural violations raise :class:`ZipStructureError` with ``E_CONTAINER_ZIP``.
 Per-entry path/type checks stay in :mod:`container`.
+
+The rules Z1-Z7 and Z9 of weave-record-2 §8.2 are applied here; Z8 (strict deflate) is
+in :mod:`.v2.container`. "§11.9" and "§13" are sections of the retired version 1 text,
+which weave-record-2 §1.3 incorporates.
 """
 
 from __future__ import annotations
 
 import binascii
-import hashlib
 import struct
 import zlib
 from dataclasses import dataclass
@@ -53,6 +56,7 @@ _READ_CHUNK = 1 << 20
 
 FLAG_ENCRYPTED = 0x0001
 FLAG_DATA_DESCRIPTOR = 0x0008
+FLAG_STRONG_ENCRYPTION = 0x0040
 FLAG_UTF8 = 0x0800
 METHOD_STORED = 0
 METHOD_DEFLATED = 8
@@ -97,6 +101,8 @@ class ZipEntry:
     #: W7: central-directory fields judged in phase 4 (after the §13 limits).
     version_needed: int = 20
     disk_number_start: int = 0
+    #: The central size fields hold a ZIP64 sentinel (weave-record-2 §8.2 Z1).
+    has_zip64_sizes: bool = False
 
     @property
     def unix_mode(self) -> int:
@@ -124,11 +130,16 @@ def _read_exact(handle: BinaryIO, length: int) -> bytes:
 
 
 def _decode_name(raw_name: bytes, flags: int) -> str:
-    """Decode an entry name: UTF-8 when flagged, CP437 otherwise (APPNOTE)."""
+    """Decode an entry name: UTF-8 when flagged, one character per octet otherwise.
+
+    An unflagged name is one character per octet with that
+    octet's value (ISO 8859-1), so two names are equal only for equal text and
+    no code page table decides whether an entry is a duplicate.
+    """
     try:
         if flags & FLAG_UTF8:
             return raw_name.decode("utf-8")
-        return raw_name.decode("cp437")
+        return raw_name.decode("latin-1")
     except UnicodeDecodeError as error:
         raise ZipStructureError("zip entry name is not decodable") from error
 
@@ -144,6 +155,12 @@ def _iter_extra_fields(extra: bytes) -> Iterator[tuple[int, bytes]]:
             raise ZipStructureError("truncated extra field data")
         yield field_id, extra[cursor : cursor + size]
         cursor += size
+
+
+def _require_complete_extra(extra: bytes) -> None:
+    """weave-record-2 §8.2 Z4: the whole extra field is a sequence of complete fields."""
+    for _field_id, _field_data in _iter_extra_fields(extra):
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -242,8 +259,6 @@ def _read_end_records(handle: BinaryIO, eocd_offset: int) -> _EndRecord:
         raise ZipStructureError("ZIP64 EOCD record is too short")
     if zip64_eocd_offset + 12 + zip64_size != locator_offset:
         raise ZipStructureError("ZIP64 EOCD does not end at its locator")
-    version_made = struct.unpack_from("<H", zip64, 12)[0]
-    version_needed = struct.unpack_from("<H", zip64, 14)[0]
     disk = struct.unpack_from("<I", zip64, 16)[0]
     cd_disk = struct.unpack_from("<I", zip64, 20)[0]
     zip64_count_disk = struct.unpack_from("<Q", zip64, 24)[0]
@@ -252,8 +267,6 @@ def _read_end_records(handle: BinaryIO, eocd_offset: int) -> _EndRecord:
     zip64_cd_offset = struct.unpack_from("<Q", zip64, 48)[0]
     if disk != 0 or cd_disk != 0:
         deferred.append("ZIP64 EOCD names a non-zero disk")
-    if (version_made & 0xFF) > 63 or version_needed > 63:
-        deferred.append("ZIP64 version fields are out of range")
     if zip64_count_disk != zip64_count_total:
         deferred.append("ZIP64 disk and total entry counts differ")
     if count_total not in (0xFFFF, zip64_count_total):
@@ -338,7 +351,10 @@ class _CentralDirectory:
 
 
 def _parse_central_directory(
-    handle: BinaryIO, end_record: _EndRecord, *, keep: int | None = None
+    handle: BinaryIO,
+    end_record: _EndRecord,
+    *,
+    keep: int | None = None,
 ) -> _CentralDirectory:
     """Phase 2: frame every central-directory record (W7).
 
@@ -378,6 +394,8 @@ def _parse_central_directory(
         raw_name = _read_exact(handle, name_length)
         extra = _read_exact(handle, extra_length)
         _read_exact(handle, comment_length)
+        _require_complete_extra(extra)
+        has_zip64_sizes = 0xFFFFFFFF in (uncompressed_size, compressed_size)
         uncompressed_size, compressed_size, local_offset = _resolve_zip64_central(
             uncompressed_size=uncompressed_size,
             compressed_size=compressed_size,
@@ -386,7 +404,7 @@ def _parse_central_directory(
         )
         name = _decode_name(raw_name, flags)
         is_directory = raw_name.endswith(b"/")
-        if not is_directory and not _is_readable_entry(name):
+        if not is_directory:
             declared_total += uncompressed_size
         parsed += 1
         if keep is None or len(entries) <= keep:
@@ -407,6 +425,7 @@ def _parse_central_directory(
                     has_data_descriptor=bool(flags & FLAG_DATA_DESCRIPTOR),
                     version_needed=version_needed,
                     disk_number_start=disk_number_start,
+                    has_zip64_sizes=has_zip64_sizes,
                 )
             )
         position += _CENTRAL_HEADER_SIZE + variable_length
@@ -431,6 +450,8 @@ def _check_entry_rules(entry: ZipEntry) -> None:
         raise ZipStructureError("central directory entry names a non-zero disk")
     if entry.flags & FLAG_ENCRYPTED:
         raise ZipStructureError("encrypted entries are not supported")
+    if entry.flags & FLAG_STRONG_ENCRYPTION:
+        raise ZipStructureError("strongly encrypted entries are not supported")
     if entry.method not in (METHOD_STORED, METHOD_DEFLATED):
         raise ZipStructureError("unsupported compression method")
     if entry.is_directory and (entry.uncompressed_size or entry.compressed_size):
@@ -487,6 +508,10 @@ def _validate_local_headers(
         handle.seek(entry.local_offset + _LOCAL_HEADER_SIZE)
         raw_name = _read_exact(handle, name_length)
         extra = _read_exact(handle, extra_length)
+        _require_complete_extra(extra)
+        if entry.has_data_descriptor and (compressed_size or uncompressed_size):
+            # Z1: the fields themselves are zero, not a ZIP64 value behind them.
+            raise ZipStructureError("a data-descriptor entry has non-zero local size fields")
         local_uncompressed, local_compressed = _apply_local_zip64(
             uncompressed_size=uncompressed_size,
             compressed_size=compressed_size,
@@ -507,7 +532,9 @@ def _validate_local_headers(
                 raise ZipStructureError(
                     "a data-descriptor entry has non-zero sizes in its local header"
                 )
-            entry_end = _validate_data_descriptor(handle, entry, data_end, cd_offset)
+            entry_end = _validate_data_descriptor(
+                handle, entry, data_end, cd_offset, wide=entry.has_zip64_sizes
+            )
         else:
             if crc != entry.crc:
                 raise ZipStructureError("local header CRC contradicts the central directory")
@@ -537,29 +564,35 @@ def _validate_local_headers(
                 has_data_descriptor=entry.has_data_descriptor,
                 version_needed=entry.version_needed,
                 disk_number_start=entry.disk_number_start,
+                has_zip64_sizes=entry.has_zip64_sizes,
             )
         )
     return resolved
 
 
 def _validate_data_descriptor(
-    handle: BinaryIO, entry: ZipEntry, data_end: int, cd_offset: int
+    handle: BinaryIO, entry: ZipEntry, data_end: int, cd_offset: int, *, wide: bool = False
 ) -> int:
-    """Validate the data descriptor after an entry's data; return its end offset."""
-    if data_end + 12 > cd_offset:
+    """Validate the data descriptor after an entry's data; return its end offset.
+
+    ``wide``: the two sizes have 8 octets (weave-record-2 §8.2 Z1).
+    """
+    layout = "<IQQ" if wide else "<III"
+    length = struct.calcsize(layout)
+    if data_end + length > cd_offset:
         raise ZipStructureError("truncated data descriptor")
     handle.seek(data_end)
     head = _read_exact(handle, 4)
     if head == DATA_DESCRIPTOR:
-        if data_end + 16 > cd_offset:
+        if data_end + 4 + length > cd_offset:
             raise ZipStructureError("truncated data descriptor")
-        values = _read_exact(handle, 12)
-        end = data_end + 16
+        values = _read_exact(handle, length)
+        end = data_end + 4 + length
     else:
-        values = head + _read_exact(handle, 8)
-        end = data_end + 12
+        values = head + _read_exact(handle, length - 4)
+        end = data_end + length
     descriptor_crc, descriptor_compressed, descriptor_uncompressed = struct.unpack(
-        "<III", values
+        layout, values
     )
     if descriptor_crc != entry.crc:
         raise ZipStructureError("data descriptor CRC contradicts the central directory")
@@ -596,10 +629,6 @@ def _validate_byte_coverage(entries: list[ZipEntry], end_record: _EndRecord) -> 
 # ---------------------------------------------------------------------------
 
 
-def _is_readable_entry(name: str) -> bool:
-    return name == "readable" or name.startswith("readable/")
-
-
 def parse_zip(
     handle: BinaryIO,
     *,
@@ -631,9 +660,14 @@ def parse_zip(
     end_record = _read_end_records(handle, eocd_offset)
     if end_record.cd_offset + end_record.cd_size > size:
         raise ZipStructureError("central directory extends past the end of the file")
-    _check_prefix(handle, size, eocd_offset, end_record)
+    if end_record.count_total != 0:  # Z7
+        _check_prefix(handle, size, eocd_offset, end_record)
     # Phase 2: central-directory framing.
-    directory = _parse_central_directory(handle, end_record, keep=max_entries)
+    directory = _parse_central_directory(
+        handle,
+        end_record,
+        keep=max_entries,
+    )
     # Phase 3: the §13 limits, before every remaining structural rule (V7/W7).
     if max_entries is not None and directory.count > max_entries:
         raise ZipLimitError("zip entry count exceeds MAX_CONTAINER_ENTRIES")
@@ -654,12 +688,10 @@ def parse_zip(
         _check_entry_rules(entry)
     entries = _validate_local_headers(handle, entries, end_record.cd_offset)
     _validate_byte_coverage(entries, end_record)
+    end = end_record.cd_offset + end_record.cd_size
+    if end != (end_record.zip64_eocd_offset if end_record.has_zip64 else eocd_offset):  # Z6
+        raise ZipStructureError("octets between the central directory and the end record")
     return ZipArchive(entries=tuple(entries), has_zip64=end_record.has_zip64)
-
-
-def entry_container_end(zip_archive: ZipArchive) -> int:  # pragma: no cover - helper
-    """Return the end offset of the last entry (the central directory start)."""
-    return max((entry.entry_end for entry in zip_archive.entries), default=0)
 
 
 # ---------------------------------------------------------------------------
@@ -667,31 +699,13 @@ def entry_container_end(zip_archive: ZipArchive) -> int:  # pragma: no cover - h
 # ---------------------------------------------------------------------------
 
 
-def read_entry_data(handle: BinaryIO, entry: ZipEntry) -> bytes:
-    """Read, decompress and CRC-check one entry; returns its bytes."""
-    data = b"".join(_iter_entry_chunks(handle, entry))
-    if len(data) != entry.uncompressed_size:
-        raise ZipStructureError("decompressed size contradicts the central directory")
-    return data
-
-
-def digest_entry(handle: BinaryIO, entry: ZipEntry) -> tuple[str, int]:
-    """Stream one entry, verify CRC/sizes and return ``(sha256_hex, size)``."""
-    digest = hashlib.sha256()
-    size = 0
-    for chunk in _iter_entry_chunks(handle, entry):
-        digest.update(chunk)
-        size += len(chunk)
-    if size != entry.uncompressed_size:
-        raise ZipStructureError("decompressed size contradicts the central directory")
-    return digest.hexdigest(), size
-
-
 def _iter_entry_chunks(handle: BinaryIO, entry: ZipEntry):
     if entry.flags & FLAG_ENCRYPTED:
         raise ZipStructureError("encrypted entries are not supported")
     if entry.method not in (METHOD_STORED, METHOD_DEFLATED):
         raise ZipStructureError("unsupported compression method")
+    if entry.method == METHOD_DEFLATED and entry.compressed_size == 0:  # Z9
+        raise ZipStructureError("no octets are not a deflate stream")
     if entry.compressed_size == 0 and entry.uncompressed_size == 0:
         if entry.crc != 0:
             raise ZipStructureError("empty entry has a non-zero CRC")

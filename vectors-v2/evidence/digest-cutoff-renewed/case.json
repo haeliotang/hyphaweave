@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": null,
+  "description": "A sha512 receipt from before the digest cutoff.",
+  "exit_code": 0,
+  "id": "evidence/digest-cutoff-renewed",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

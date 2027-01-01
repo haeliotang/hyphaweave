@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z9: a distance code of one code word of two bits.",
+  "exit_code": 1,
+  "id": "container/zip-deflate-incomplete-distance",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

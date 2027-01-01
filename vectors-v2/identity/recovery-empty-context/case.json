@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "SLH-DSA is used with the empty context.",
+  "exit_code": 1,
+  "id": "identity/recovery-empty-context",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

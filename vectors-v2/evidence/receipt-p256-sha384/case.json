@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "Signer algorithm p256 with sha384.",
+  "exit_code": 0,
+  "id": "evidence/receipt-p256-sha384",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

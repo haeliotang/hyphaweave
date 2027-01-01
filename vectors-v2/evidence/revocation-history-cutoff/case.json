@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "A history_cutoff ends the key of the revocation too. The grant has evidence from before it, the revocation has none and must be signed again.",
+  "exit_code": 0,
+  "id": "evidence/revocation-history-cutoff",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "Signer algorithm rsa with sha512.",
+  "exit_code": 0,
+  "id": "evidence/receipt-rsa-sha512",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

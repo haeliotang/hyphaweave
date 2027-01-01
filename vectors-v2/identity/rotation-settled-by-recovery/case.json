@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A fallback recovery settles a composite rotation although the suite is prohibited.",
+  "exit_code": 0,
+  "id": "identity/rotation-settled-by-recovery",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

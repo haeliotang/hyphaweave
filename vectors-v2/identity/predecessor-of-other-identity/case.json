@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "An event whose predecessor belongs to another identity.",
+  "exit_code": 1,
+  "id": "identity/predecessor-of-other-identity",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

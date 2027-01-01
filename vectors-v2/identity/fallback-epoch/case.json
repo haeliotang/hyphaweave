@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "algorithm-failure: the identity continues with SLH-DSA keys while the composite suite is prohibited.",
+  "exit_code": 0,
+  "id": "identity/fallback-epoch",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

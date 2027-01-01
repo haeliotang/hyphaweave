@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Directory entries without data are ignored, also outside the layout.",
+  "exit_code": 0,
+  "id": "container/zip-directory-entry",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

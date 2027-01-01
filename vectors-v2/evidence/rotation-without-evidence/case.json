@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": null,
+  "description": "The same log without a receipt is undecided.",
+  "exit_code": 1,
+  "id": "evidence/rotation-without-evidence",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

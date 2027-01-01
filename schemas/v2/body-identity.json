@@ -1,0 +1,453 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/body-identity.json",
+  "title": "weave.identity body",
+  "description": "One event of an identity log. The conditions of section 5.3 item 3 that a schema can express are included; they have the code E_IDENTITY_EVENT, not E_KIND_BODY_SCHEMA. Version 2.0. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md. An unregistered suite is E_SUITE_UNKNOWN and a wrong public_key is E_KEY_ID (section 5.3), although this schema refuses both.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "class",
+    "seq",
+    "epoch",
+    "prev",
+    "keys",
+    "recovery",
+    "recovery_key",
+    "reason",
+    "cutoffs",
+    "history_cutoff"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "inception",
+        "rotation",
+        "recovery",
+        "deactivation"
+      ]
+    },
+    "class": {
+      "$ref": "common.json#/$defs/class"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1023
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1023
+    },
+    "prev": {
+      "anyOf": [
+        {
+          "$ref": "common.json#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "public_key",
+          "purpose",
+          "valid_until"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "common.json#/$defs/key_id"
+          },
+          "public_key": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "control",
+              "record",
+              "manifest"
+            ]
+          },
+          "valid_until": {
+            "$ref": "common.json#/$defs/ts_or_null"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "key": {
+                  "$ref": "common.json#/$defs/composite_key_id"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "public_key": {
+                  "$ref": "common.json#/$defs/composite_public_key"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "public_key": {
+                  "$ref": "common.json#/$defs/slh_public_key"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "purpose": {
+                  "const": "control"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "valid_until": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 16,
+      "uniqueItems": true
+    },
+    "recovery": {
+      "$ref": "common.json#/$defs/recovery_key_id"
+    },
+    "recovery_key": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "public_key"
+          ],
+          "properties": {
+            "key": {
+              "$ref": "common.json#/$defs/recovery_key_id"
+            },
+            "public_key": {
+              "$ref": "common.json#/$defs/slh_public_key"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reason": {
+      "enum": [
+        "planned",
+        "key-compromise",
+        "algorithm-failure",
+        null
+      ]
+    },
+    "cutoffs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "key",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "common.json#/$defs/ts"
+          },
+          "key": {
+            "$ref": "common.json#/$defs/key_id"
+          },
+          "reason": {
+            "enum": [
+              "retired",
+              "compromised"
+            ]
+          }
+        }
+      },
+      "minItems": 0,
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "history_cutoff": {
+      "$ref": "common.json#/$defs/ts_or_null"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "inception"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "prev": {
+            "type": "null"
+          },
+          "seq": {
+            "const": 0
+          },
+          "epoch": {
+            "const": 0
+          },
+          "keys": {
+            "contains": {
+              "required": [
+                "purpose"
+              ],
+              "properties": {
+                "purpose": {
+                  "const": "control"
+                }
+              }
+            },
+            "minContains": 1,
+            "maxContains": 1,
+            "items": {
+              "properties": {
+                "key": {
+                  "$ref": "common.json#/$defs/composite_key_id"
+                }
+              }
+            }
+          },
+          "recovery_key": {
+            "type": "null"
+          },
+          "reason": {
+            "type": "null"
+          },
+          "cutoffs": {
+            "maxItems": 0
+          },
+          "history_cutoff": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "prev": {
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "rotation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "keys": {
+            "contains": {
+              "required": [
+                "purpose"
+              ],
+              "properties": {
+                "purpose": {
+                  "const": "control"
+                }
+              }
+            },
+            "minContains": 1,
+            "maxContains": 1,
+            "anyOf": [
+              {
+                "items": {
+                  "properties": {
+                    "key": {
+                      "$ref": "common.json#/$defs/composite_key_id"
+                    }
+                  }
+                }
+              },
+              {
+                "items": {
+                  "properties": {
+                    "key": {
+                      "$ref": "common.json#/$defs/recovery_key_id"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "recovery_key": {
+            "type": "null"
+          },
+          "reason": {
+            "type": "null"
+          },
+          "history_cutoff": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "recovery"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "epoch": {
+            "minimum": 1
+          },
+          "keys": {
+            "contains": {
+              "required": [
+                "purpose"
+              ],
+              "properties": {
+                "purpose": {
+                  "const": "control"
+                }
+              }
+            },
+            "minContains": 1,
+            "maxContains": 1
+          },
+          "recovery_key": {
+            "type": "object"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "if": {
+          "properties": {
+            "reason": {
+              "const": "algorithm-failure"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "keys": {
+              "items": {
+                "properties": {
+                  "key": {
+                    "$ref": "common.json#/$defs/recovery_key_id"
+                  }
+                }
+              }
+            },
+            "history_cutoff": {
+              "type": "string"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "keys": {
+              "anyOf": [
+                {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "$ref": "common.json#/$defs/composite_key_id"
+                      }
+                    }
+                  }
+                },
+                {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "$ref": "common.json#/$defs/recovery_key_id"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "planned"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "history_cutoff": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "deactivation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "keys": {
+            "maxItems": 0
+          },
+          "reason": {
+            "type": "null"
+          },
+          "history_cutoff": {
+            "type": "null"
+          }
+        },
+        "if": {
+          "properties": {
+            "recovery_key": {
+              "type": "object"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "epoch": {
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  ]
+}

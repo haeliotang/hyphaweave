@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "revocation-bypass",
+    "second-signer-of-revocation"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "A revocation with a cosigner.",
+  "exit_code": 1,
+  "id": "grant/revocation-two-signers",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

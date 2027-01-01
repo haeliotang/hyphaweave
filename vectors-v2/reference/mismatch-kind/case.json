@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "reference",
+  "context": "context",
+  "description": "A target found by digest has another kind than the reference claims.",
+  "exit_code": 1,
+  "id": "reference/mismatch-kind",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

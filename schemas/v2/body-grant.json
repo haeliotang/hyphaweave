@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/body-grant.json",
+  "title": "weave.grant body",
+  "description": "Grant or revocation of a grant. Version 2.0. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "grant"
+      ],
+      "properties": {
+        "action": {
+          "const": "grant"
+        },
+        "grant": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "grantee",
+            "kinds",
+            "actions",
+            "scope",
+            "valid_until",
+            "depth",
+            "evidence",
+            "remedy"
+          ],
+          "properties": {
+            "grantee": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "identity",
+                "inception"
+              ],
+              "properties": {
+                "identity": {
+                  "$ref": "common.json#/$defs/identity"
+                },
+                "inception": {
+                  "$ref": "common.json#/$defs/digest"
+                }
+              }
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "$ref": "common.json#/$defs/kind_name"
+              },
+              "minItems": 1,
+              "maxItems": 64,
+              "uniqueItems": true
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "propose",
+                  "accept",
+                  "reject",
+                  "withdraw",
+                  "supersede",
+                  "erase"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 6,
+              "uniqueItems": true
+            },
+            "scope": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
+            "valid_until": {
+              "$ref": "common.json#/$defs/ts_or_null"
+            },
+            "depth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 7
+            },
+            "evidence": {
+              "$ref": "common.json#/$defs/ref_v2_or_null"
+            },
+            "remedy": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 1024
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "revoke"
+      ],
+      "properties": {
+        "action": {
+          "const": "revoke"
+        },
+        "revoke": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "grant",
+            "at",
+            "cause",
+            "reason"
+          ],
+          "properties": {
+            "grant": {
+              "$ref": "common.json#/$defs/ref_v2"
+            },
+            "at": {
+              "$ref": "common.json#/$defs/ts"
+            },
+            "cause": {
+              "enum": [
+                "ended",
+                "compromised"
+              ]
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 1024
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

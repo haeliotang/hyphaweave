@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A record key was declared compromised; a record without evidence does not count.",
+  "exit_code": 1,
+  "id": "identity/key-compromised",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

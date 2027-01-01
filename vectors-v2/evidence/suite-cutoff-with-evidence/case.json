@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A receipt from before the suite cutoff keeps the signatures.",
+  "exit_code": 0,
+  "id": "evidence/suite-cutoff-with-evidence",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

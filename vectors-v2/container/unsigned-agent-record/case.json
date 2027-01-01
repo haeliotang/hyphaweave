@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "The authorisation procedure runs for an unsigned agent record too.",
+  "exit_code": 0,
+  "id": "container/unsigned-agent-record",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-seal"
+  ],
+  "category": "seal",
+  "context": "context",
+  "description": "The sealed bytes are not in the container.",
+  "exit_code": 0,
+  "id": "seal/detached",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Two identities sign the manifest; one of them has a bad signature.",
+  "exit_code": 1,
+  "id": "container/two-publishers",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

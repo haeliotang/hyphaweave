@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "A signature that does not verify is invalid in every state of its suite.",
+  "exit_code": 1,
+  "id": "policy/prohibited-bad-signature",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

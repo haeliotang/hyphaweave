@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "policy",
+  "context": "context",
+  "description": "The digest cutoff has not come yet.",
+  "exit_code": 0,
+  "id": "policy/digest-cutoff-future",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

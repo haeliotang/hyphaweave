@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "revocation-bypass",
+    "hidden-consent"
+  ],
+  "category": "consent",
+  "context": "context",
+  "description": "The consent is left out, its withdrawal is present: the withdrawal is not hidden.",
+  "exit_code": 1,
+  "id": "consent/revoked-hidden-consent",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "signingCertificateV2 names another certificate.",
+  "exit_code": 1,
+  "id": "evidence/ess-other-certificate",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

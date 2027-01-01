@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "reused-recovery-key"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "A recovery commits to the recovery key that signs it.",
+  "exit_code": 1,
+  "id": "identity/recovery-commits-to-used-key",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

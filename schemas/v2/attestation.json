@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/attestation.json",
+  "title": "weave-record/2 manifest attestation",
+  "description": "signatures/manifest.sig.json, also evidence/<k>/manifest.sig.json. Version 2.0. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md. Any number of signatures and any string values have the right shape (section 8.4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "digest",
+    "signatures",
+    "timestamps"
+  ],
+  "properties": {
+    "format": {
+      "const": "weave-record/2"
+    },
+    "digest": {
+      "$ref": "common.json#/$defs/digest"
+    },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/signature"
+      }
+    },
+    "timestamps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest",
+          "hash"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "common.json#/$defs/digest"
+          },
+          "hash": {
+            "enum": [
+              "sha384",
+              "sha512"
+            ]
+          }
+        }
+      },
+      "minItems": 0,
+      "maxItems": 64
+    }
+  }
+}

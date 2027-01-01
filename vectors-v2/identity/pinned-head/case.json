@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "The head is pinned: the freshness limitation is not reported.",
+  "exit_code": 0,
+  "id": "identity/pinned-head",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

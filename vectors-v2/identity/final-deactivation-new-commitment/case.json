@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "It names another recovery key than the one that signs it.",
+  "exit_code": 1,
+  "id": "identity/final-deactivation-new-commitment",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

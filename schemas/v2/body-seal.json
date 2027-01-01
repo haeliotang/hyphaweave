@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/body-seal.json",
+  "title": "weave.seal body",
+  "description": "Seal over the exact bytes of a weave-record/1 container. Version 2.0. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sealed_format",
+    "form",
+    "digest",
+    "size",
+    "blob"
+  ],
+  "properties": {
+    "sealed_format": {
+      "const": "weave-record/1"
+    },
+    "form": {
+      "enum": [
+        "zip",
+        "tree"
+      ]
+    },
+    "digest": {
+      "$ref": "common.json#/$defs/digest"
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "blob": {
+      "anyOf": [
+        {
+          "$ref": "common.json#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "form": {
+        "const": "tree"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "blob": {
+        "type": "null"
+      }
+    }
+  }
+}

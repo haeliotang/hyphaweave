@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": null,
+  "description": "The event cited by the manifest signer is missing.",
+  "exit_code": 1,
+  "id": "container/publisher-event-missing",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

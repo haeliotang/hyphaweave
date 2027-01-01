@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "A revocation by the granter under another actor type is none, and there is no notice.",
+  "exit_code": 0,
+  "id": "grant/revocation-as-organization",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

@@ -1,0 +1,15 @@
+{
+  "attacks": [
+    "revocation-bypass",
+    "second-signer-of-revocation"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "A revocation with a second signer is refused by itself; it does not revoke and it is not silently unverifiable.",
+  "exit_code": 1,
+  "id": "container/revocation-second-signer",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

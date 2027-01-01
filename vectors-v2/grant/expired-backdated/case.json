@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "backdating"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "The agent backdates its record: the claim changes nothing.",
+  "exit_code": 1,
+  "id": "grant/expired-backdated",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

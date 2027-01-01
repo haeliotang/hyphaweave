@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "cross-protocol-replay"
+  ],
+  "category": "container",
+  "context": "context",
+  "description": "A record key signs the manifest.",
+  "exit_code": 1,
+  "id": "container/record-key-signs-manifest",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

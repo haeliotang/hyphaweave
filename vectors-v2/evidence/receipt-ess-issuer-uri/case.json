@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "issuerSerial names the issuer by a URI only.",
+  "exit_code": 1,
+  "id": "evidence/receipt-ess-issuer-uri",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

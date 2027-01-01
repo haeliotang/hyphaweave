@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The key is named as one of SLH-DSA-SHA2-192f, which has the same length.",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-key-192f",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "json",
+  "context": "context",
+  "description": "Member names are sorted by UTF-16 code units, not by UTF-8 octets.",
+  "exit_code": 0,
+  "id": "json/unicode-order",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

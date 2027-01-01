@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .errors import CheckSkipper, NO_SKIP, WeaveError
+from .errors import WeaveError
 
 #: Largest integer magnitude representable exactly as an IEEE-754 double.
 MAX_SAFE_INTEGER = 2**53 - 1
@@ -176,13 +176,12 @@ class _Parser:
     surrogate escapes get their own registry codes.
     """
 
-    __slots__ = ("text", "length", "pos", "skipper", "depth")
+    __slots__ = ("text", "length", "pos", "depth")
 
-    def __init__(self, text: str, skipper: CheckSkipper) -> None:
+    def __init__(self, text: str) -> None:
         self.text = text
         self.length = len(text)
         self.pos = 0
-        self.skipper = skipper
         self.depth = 0
 
     # -- helpers ----------------------------------------------------------
@@ -471,14 +470,14 @@ class _Parser:
         return value
 
 
-def parse_text(text: str, *, require_object: bool = False, skipper: CheckSkipper = NO_SKIP) -> Any:
+def parse_text(text: str, *, require_object: bool = False) -> Any:
     """Parse ``text`` strictly and return the value.
 
     Trailing non-whitespace content is ``E_JSON_INVALID``. This function does
     not perform the canonical-file byte comparison; use :func:`parse_file_bytes`
     for files that are digested or signed.
     """
-    value = _Parser(text, skipper).parse()
+    value = _Parser(text).parse()
     if require_object and not isinstance(value, dict):
         raise WeaveError("E_JSON_INVALID", "top-level JSON value must be an object")
     return value
@@ -490,7 +489,6 @@ def parse_file_bytes(
     max_bytes: int | None = None,
     require_object: bool = False,
     size_code: str = "E_JSON_SIZE",
-    skipper: CheckSkipper = NO_SKIP,
 ) -> Any:
     """Parse a canonical JSON *file* and return its value.
 
@@ -509,7 +507,7 @@ def parse_file_bytes(
         text = body.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise WeaveError("E_JSON_INVALID", "input is not valid UTF-8") from exc
-    value = parse_text(text, require_object=require_object, skipper=skipper)
+    value = parse_text(text, require_object=require_object)
     if canonicalize(value) != body:
         raise WeaveError(
             "E_JSON_NOT_CANONICAL",

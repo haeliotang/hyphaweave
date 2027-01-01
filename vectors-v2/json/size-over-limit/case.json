@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "json",
+  "context": "context",
+  "description": "A record file of 1,048,577 octets: no digest of it is reported.",
+  "exit_code": 1,
+  "id": "json/size-over-limit",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

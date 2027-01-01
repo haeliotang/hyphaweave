@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The renewal is classical: the status is classical.",
+  "exit_code": 0,
+  "id": "evidence/lattice-revived-by-classical",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "Hash renewal: the sha512 receipt of the new container renews the carried one.",
+  "exit_code": 0,
+  "id": "evidence/carried-renewed-by-sha512",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

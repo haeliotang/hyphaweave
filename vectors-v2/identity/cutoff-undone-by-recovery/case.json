@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "A cutoff on a superseded branch has no effect (section 5.5).",
+  "exit_code": 0,
+  "id": "identity/cutoff-undone-by-recovery",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

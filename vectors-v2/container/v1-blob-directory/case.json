@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "blobs/sha256 does not exist in version 2.",
+  "exit_code": 1,
+  "id": "container/v1-blob-directory",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

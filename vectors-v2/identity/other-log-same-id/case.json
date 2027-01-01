@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "identity",
+  "context": "context",
+  "description": "Another log that uses the same identity id: only the anchored one counts.",
+  "exit_code": 1,
+  "id": "identity/other-log-same-id",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "unverifiable"
+}

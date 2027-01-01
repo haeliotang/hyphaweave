@@ -22,6 +22,10 @@ rsa = { version = "0.10.0", default-features = false, features = ["encoding", "p
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "alloc"] }
 p384 = { version = "0.14.0", default-features = false, features = ["ecdsa", "alloc"] }
 signature = "3"
+# Post-quantum signatures (FIPS 204 and FIPS 205); verification only, so no
+# random number generator, key encoding or default feature is enabled.
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc"] }
+slh-dsa = { version = "0.2.0", default-features = false, features = ["alloc"] }
 
 # Dependencies (bignum RSA, curve arithmetic, SHA-2) are compiled with
 # optimisations even in the dev profile. Unoptimised, the RSA and ECDSA

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "v1-seal"
+  ],
+  "category": "seal",
+  "context": "context",
+  "description": "The seal with a receipt: the version 1 signatures existed before the bound.",
+  "exit_code": 0,
+  "id": "seal/zip-stamped",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}

@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "genTime is outside the validity of the certificate.",
+  "exit_code": 1,
+  "id": "evidence/certificate-expired",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

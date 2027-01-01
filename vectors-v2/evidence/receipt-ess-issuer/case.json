@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "issuerSerial has another issuer.",
+  "exit_code": 1,
+  "id": "evidence/receipt-ess-issuer",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

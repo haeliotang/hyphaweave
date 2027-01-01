@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z7: an archive without entries, with ZIP64 records.",
+  "exit_code": 1,
+  "id": "container/zip-empty-zip64",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

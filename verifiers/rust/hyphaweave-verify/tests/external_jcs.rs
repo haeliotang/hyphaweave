@@ -4,7 +4,7 @@
 //! External cross-check: RFC 8785 JCS test documents (gate 4).
 //!
 //! The profile mapping is documented in
-//! `vectors/external/rfc8785-jcs/PROVENANCE.md`: four documents are
+//! `vectors-v2/external/rfc8785-jcs/PROVENANCE.md`: four documents are
 //! representable under WR-CJ v1 and must canonicalize byte-for-byte to the
 //! official output; the two documents containing floats must be rejected with
 //! `E_JSON_NUMBER_NOT_INTEGER` instead of producing a float serialization. The
@@ -20,7 +20,8 @@ use hyphaweave_verify::error_codes::e;
 use hyphaweave_verify::json;
 
 fn testdata() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../vectors/external/rfc8785-jcs/testdata")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../vectors-v2/external/rfc8785-jcs/testdata")
 }
 
 fn parse_hex(text: &str) -> Vec<u8> {

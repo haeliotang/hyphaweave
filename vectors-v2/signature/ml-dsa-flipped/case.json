@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "signature",
+  "context": "context",
+  "description": "One bit of the ML-DSA-65 component is changed; Ed25519 alone is not enough.",
+  "exit_code": 1,
+  "id": "signature/ml-dsa-flipped",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "invalid"
+}

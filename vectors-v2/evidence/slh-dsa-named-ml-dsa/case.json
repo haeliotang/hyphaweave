@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The signature algorithm is id-ml-dsa-65, the key is SLH-DSA.",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-named-ml-dsa",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

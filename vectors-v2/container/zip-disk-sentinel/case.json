@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "container",
+  "context": "context",
+  "description": "Z3: the disk number is 0xFFFF and a ZIP64 field gives 0.",
+  "exit_code": 1,
+  "id": "container/zip-disk-sentinel",
+  "input": "container.zip",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "recovery-precedence"
+  ],
+  "category": "identity",
+  "context": "context",
+  "description": "The superseded event is what it claims to be: valid with a notice.",
+  "exit_code": 0,
+  "id": "identity/superseded-event",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

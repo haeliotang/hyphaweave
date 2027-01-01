@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "revocation-bypass"
+  ],
+  "category": "grant",
+  "context": "context",
+  "description": "A recovery supersedes the state that signed the revocation; the owner must sign it again.",
+  "exit_code": 0,
+  "id": "grant/revocation-superseded",
+  "input": "record.json",
+  "policy": "policy.json",
+  "target": "record",
+  "verdict": "valid"
+}

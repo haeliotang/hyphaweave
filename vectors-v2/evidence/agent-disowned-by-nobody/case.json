@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The word compromised in a revocation that does not count changes nothing.",
+  "exit_code": 1,
+  "id": "evidence/agent-disowned-by-nobody",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

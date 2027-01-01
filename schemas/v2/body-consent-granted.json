@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inceptless.com/hyphaweave/schemas/v2/body-consent-granted.json",
+  "title": "weave.consent.granted body",
+  "description": "Informed consent. Version 2.0. Sorting, digests, key ids and all cross-field rules are verifier rules of spec/weave-record-2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "purpose",
+    "scope",
+    "valid_from",
+    "valid_until",
+    "data_subject",
+    "terms"
+  ],
+  "properties": {
+    "purpose": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "scope": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "minItems": 1,
+      "maxItems": 32
+    },
+    "valid_from": {
+      "$ref": "common.json#/$defs/ts"
+    },
+    "valid_until": {
+      "$ref": "common.json#/$defs/ts_or_null"
+    },
+    "data_subject": {
+      "$ref": "common.json#/$defs/ref_v2_or_null"
+    },
+    "terms": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 65536
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

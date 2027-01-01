@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "A trusted receipt is later than evaluation_time.",
+  "exit_code": 1,
+  "id": "evidence/stale-evaluation-time",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "unverifiable"
+}

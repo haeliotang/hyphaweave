@@ -1,0 +1,14 @@
+{
+  "attacks": [
+    "algorithm-confusion"
+  ],
+  "category": "evidence",
+  "context": "context",
+  "description": "The SLH-DSA receipt is signed with the context of record signatures (3.4).",
+  "exit_code": 1,
+  "id": "evidence/slh-dsa-context",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "invalid"
+}

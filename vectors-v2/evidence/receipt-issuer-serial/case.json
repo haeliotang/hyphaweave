@@ -1,0 +1,12 @@
+{
+  "attacks": [],
+  "category": "evidence",
+  "context": "context",
+  "description": "The ESSCertIDv2 has the right issuerSerial.",
+  "exit_code": 0,
+  "id": "evidence/receipt-issuer-serial",
+  "input": "container",
+  "policy": "policy.json",
+  "target": "container",
+  "verdict": "valid"
+}
